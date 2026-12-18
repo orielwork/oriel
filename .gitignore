@@ -1,0 +1,39 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+build/
+*.tsbuildinfo
+
+# caches
+.turbo/
+.vitest/
+coverage/
+
+# runtime data
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# secrets and local env
+.env
+.env.*
+!.env.example
+
+# nix / direnv
+.direnv/
+result
+result-*
+
+# editors and OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# agent worktrees and logs
+.claude/worktrees/
+*.log

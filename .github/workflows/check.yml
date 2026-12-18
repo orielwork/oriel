@@ -1,0 +1,43 @@
+name: Check
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup
+
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+      - name: OpenAPI document matches the routes
+        run: |
+          pnpm openapi
+          git diff --exit-code packages/api/openapi.json
+
+  flow:
+    name: Branch flow
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: main takes merges from develop only
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [ "$HEAD_REF" != develop ]; then
+            echo "::error::main takes merges from develop only, and this pull request comes from $HEAD_REF. Merge into develop, then run the Release workflow."
+            exit 1
+          fi

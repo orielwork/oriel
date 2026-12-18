@@ -1,0 +1,105 @@
+# Decisions
+
+All v0.1 decisions, settled 2026-12-18. Later changes are in [Changes](#changes). The spec (`docs/spec/v0.1.md`) cites these IDs in brackets.
+
+To change a decision, don't edit its row. Add an entry under [Changes](#changes) with a new ID, the ID it replaces, and why, then update the spec in the same PR.
+
+## Project and scope
+
+| ID | Decision | Choice | Why |
+| --- | --- | --- | --- |
+| D01 | What v0.1 covers | Capture, Process, Plan (today), Execute (sessions), Daily close. One user. | The agreed pipeline at the smallest size usable daily. |
+| D02 | What v0.1 leaves out | Nudges and notifications; weekly review screens; collectors beyond HTTP capture; agents; multi-user; billing; Cloudflare deploy; real-time sync; priorities, projects and tags. | None are needed to run the loop. |
+| D03 | Name | Product: Oriel. GitHub org: `orielwork`. Repo: `oriel`. Packages: `@oriel/core`, `@oriel/db`, `@oriel/api`. | Lowercase names for repo and packages. |
+| D04 | Core license | AGPL-3.0. Hosted-only code (`ee/`) gets its own license later. | OSI open source that blocks closed SaaS clones. |
+| D05 | Contributor terms | A lightweight CLA, in place before the first outside PR. | Allows contributed code to be reused in `ee/` or the hosted product. |
+
+## Stack and repo
+
+| ID | Decision | Choice | Why |
+| --- | --- | --- | --- |
+| D06 | Language | TypeScript | One codebase for Workers and the self-hosted server. |
+| D07 | HTTP framework | Hono | Same app on Workers, Bun and Node; only the entry file differs. |
+| D08 | Database and ORM | Drizzle, SQLite dialect: a SQLite file self-hosted, D1 hosted. | One schema and one set of migrations for both editions. |
+| D09 | Self-host runtime | Bun + bun:sqlite | Hono runs natively; Drizzle supports bun:sqlite; no native build step. |
+| D10 | Monorepo tooling | pnpm workspaces; Turborepo only if builds get slow. | Simple and standard. |
+| D11 | Package layout | `packages/core`, `packages/db`, `packages/api`, `apps/server`. `apps/worker` and `apps/web` later. | Core stays free of I/O; editions differ only by entry point. |
+| D12 | Tests, lint, format | Vitest; Biome | Fast, little config, works across packages. |
+
+## API and auth
+
+| ID | Decision | Choice | Why |
+| --- | --- | --- | --- |
+| D13 | Contract and validation | Each route defined once with `@hono/zod-openapi`: the same definition validates requests, gives types and generates the OpenAPI document. No separate generator. | Non-TypeScript clients can generate from OpenAPI without extra code to maintain. |
+| D14 | Style | JSON over REST under `/v1` | Callable from shortcuts, curl and any client. |
+| D15 | Errors | RFC 9457 `application/problem+json` | One predictable error shape. |
+| D16 | Pagination | Cursor-based (opaque cursor + limit) | Stable while items are being added. |
+| D17 | Self-host auth | One bearer token from config; no accounts. Per-device tokens in v0.2. | A single user needs no login; accounts belong to the hosted edition. |
+
+## Data
+
+| ID | Decision | Choice | Why |
+| --- | --- | --- | --- |
+| D18 | Tenancy | `workspace_id` on every table; one default workspace in v0.1. | Adding tenancy later is a painful migration. |
+| D19 | IDs | UUIDv7 strings; clients may supply them on create. | Sortable by time; client-supplied IDs make retries safe. |
+| D20 | Timestamps | UTC, integer milliseconds | Durations are simple arithmetic. |
+| D21 | What "today" means | Workspace settings: IANA time zone + day-start hour, default 04:00. | Working past midnight still counts as the same day. |
+| D22 | Deleting | No hard deletes in v0.1; discard and drop are statuses. | Everything can be undone. |
+
+## Items and tasks
+
+| ID | Decision | Choice | Why |
+| --- | --- | --- | --- |
+| D23 | Item fields | text, optional url, source (`http`, `share`, `interruption`, …), optional raw JSON payload, created_at, processed_at. | Enough for any future collector. |
+| D24 | Processing outcomes | task(s), reference, discarded, done now. | The four choices of the sweep. |
+| D25 | One item, several tasks | Allowed; each task keeps `item_id`. | One captured message often holds several things to do. |
+| D26 | Attic | No background job. The inbox hides unprocessed items older than N days (default 14); the Attic lists those plus references. | Keeps the inbox short without a scheduler. |
+| D27 | Direct tasks | Tasks can be created without an item; `item_id` is optional. | Not everything needs to pass through the inbox. |
+| D28 | Next action | Required; on direct create it defaults to the title if left out. | The strongest-evidence step, without friction. |
+| D29 | When/where trigger | Optional free text in v0.1. | Captures the if-then plan; structured times later. |
+| D30 | Dates | `deadline` (set by the outside world) is separate from `planned_for` (your choice). | Mixing them creates the overdue pile. |
+| D31 | Status and "today" | `status`: open, done, dropped. Today = open tasks with `planned_for` equal to today. A future `planned_for` acts as snooze. Past-planned unfinished tasks are part of the backlog; nothing is ever "overdue". | No separate today status to keep in sync, and no job needed. |
+| D32 | Order within today | A sortable `rank` string per task. | Manual order without renumbering. |
+| D33 | Priority, projects, tags | None in v0.1. | The today list is the priority. |
+
+## Sessions
+
+| ID | Decision | Choice | Why |
+| --- | --- | --- | --- |
+| D34 | Model | A `sessions` row (task, planned focus minutes) + append-only `session_events`. | Durations and stats are computed from events. |
+| D35 | Event types | start, interrupt, break, resume, end. `resume` ends either an interruption or a break. | Five events cover all states. |
+| D36 | Timer | The server stores the planned length (default 25 min) and timestamps; clients run the countdown. | Keeps the server simple. |
+| D37 | Active sessions | At most one active session per workspace. | Single-tasking; simple state. |
+| D38 | Session needs a task | Yes. | Sessions feed task progress; creating a task is one call. |
+| D39 | Interruption note | An `interrupt` event may carry a note, which also creates an inbox item (source `interruption`). | Get it out of your head and back to work. |
+| D40 | Ending a session | `end` takes an optional `complete_task` flag. With it, the task is marked done; without it, the task stays open. | Supports both "finished" and "stopping for now". |
+
+## Rhythm and operations
+
+| ID | Decision | Choice | Why |
+| --- | --- | --- | --- |
+| D41 | Daily close | Explicit `POST /v1/close`. It records the day and takes new dates for any unfinished tasks; the rest return to the backlog. | Nothing runs on a schedule in v0.1. |
+| D42 | Rhythm log | `rhythm_events` (sweep, close, review) with daily stats, written by endpoints. | The basis for later nudges and consistency views. |
+| D43 | Running it | A Bun process with a SQLite file; a Nix flake dev shell; a Dockerfile on the `oven/bun` image. NixOS module later. | Covers Nix and everyone else. |
+| D44 | Migrations | drizzle-kit generated SQL, applied when the server starts. | Upgrading is a restart. |
+| D45 | Backups | Documented: SQLite online backup, or copy the file while stopped. JSON export later. | Enough for one user. |
+| D46 | Cloudflare in v0.1 | Adapter interfaces only; SQLite implemented. Worker entry and D1 tests in v0.2. | Ship the usable version first without boxing in the hosted one. |
+
+## Changes
+
+Format: `D47 · replaces D31 · YYYY-MM-DD · new choice · why`. A `—` in Replaces
+means the row adds a decision rather than changing one.
+
+| ID | Replaces | Date | Choice | Why |
+| --- | --- | --- | --- | --- |
+| D47 | D10 | 2026-12-18 | pnpm workspaces **with Turborepo from the start**, rather than adding it only once builds get slow. | The task graph and local cache are cheap to adopt while there are four packages and three scripts, and awkward to retrofit later. `turbo run lint typecheck test` is also what CI runs, so a clean local run means a clean CI run. |
+| D48 | D43 | 2026-12-18 | A Bun process with a SQLite file and a Nix flake dev shell, **with no container image in v0.1**. The Dockerfile and `.dockerignore` are removed; a container image and a NixOS module both come later. | Nothing in v0.1 needs a container: the author runs it from the Nix shell, and there are no outside self-hosters yet. An untested Dockerfile that nothing in CI builds is a maintenance cost and a claim the repo can't back up. Packaging is easier to get right once the server does something worth packaging. |
+| D49 | — | 2026-12-18 | **Depend, don't hand-write.** Anything a maintained, widely used library already does well — id generation, schema validation, logging, rate limiting, SQLite access — is a dependency, not repo code. Writing it here needs a reason in its own row. | Hand-written primitives are where the subtle bugs live, and they are the code nobody reviews again. The hand-rolled UUIDv7 generator in `apps/server` is replaced by the `uuid` package under this row. |
+| D50 | D09 | 2026-12-18 | **One database URL.** `ORIEL_DATABASE_URL` selects the database: `file:` for a local SQLite file, `libsql://` or `https://` for hosted SQLite. `@libsql/client` with `drizzle-orm/libsql` is the only driver; `ORIEL_DATA_DIR` is the directory a relative `file:` URL resolves against. | One driver and one code path serve both the self-hosted file and a hosted database, which `bun:sqlite` cannot reach. Separating the directory from the URL keeps the data path a deployment concern: a container or a NixOS module sets `ORIEL_DATA_DIR` and leaves the URL alone. |
+| D51 | — | 2026-12-18 | **Configuration is a validated schema.** Every variable is `ORIEL_`-prefixed (`HOST` and `PORT` become `ORIEL_HOST` and `ORIEL_PORT`), parsed with Zod at startup, and the server exits with the offending variable named rather than starting half-configured. The full table lives in spec section 8. | One prefix means no collisions with whatever else is in the environment. Validating at the boundary with the library already used for request validation keeps one way of describing shapes, and turns a typo into a startup error instead of a runtime surprise. |
+| D52 | — | 2026-12-18 | **Structured logging with pino** from the first commit: JSON to stdout, `pino-pretty` only in development, level from `ORIEL_LOG_LEVEL`. Every request gets a request id and a child logger, and one completion line with method, path, status and duration. `packages/core` defines the `Logger` port; pino is constructed in `apps/server`. | A self-hosted server is debugged from its logs. Deciding the shape afterwards means a rewrite of every call site. The port keeps `packages/api` free of a Node-only logger, so the Cloudflare entry point stays possible. |
+| D53 | — | 2026-12-18 | **Hardening defaults in the entry point:** per-request timeout answering 504, Bun socket idle timeout, request body limit, security headers, and a graceful shutdown that stops accepting connections, drains in-flight requests up to a timeout, then closes the database. All are Hono's own middleware; all have defaults and an environment variable. | These are the failures a long-running single process actually hits: a stuck handler, a slow client, an oversized body, a restart that drops requests. Defaults make the safe behaviour the one you get without reading the docs. |
+| D54 | — | 2026-12-18 | **Rate limiting is on by default**, implemented with `rate-limiter-flexible`'s in-memory limiter keyed by client IP, with the window and the allowance set by environment variables and `0` disabling it. A shared store arrives with the first multi-instance deployment. | An exposed bearer token is worth guessing, and a limiter is the cheap answer. `hono-rate-limiter` supports Hono 4 only, so the framework-agnostic limiter plus a few lines of middleware is the trusted option available [D49]. Edge-scale limiting stays the reverse proxy's job. |
+| D55 | — | 2026-12-18 | **IP allow and deny lists** through Hono's `ip-restriction` middleware, empty by default, with `ORIEL_TRUSTED_PROXY_HOPS` naming how many proxies sit in front so the client IP is read from the right position in `X-Forwarded-For`. | Binding to localhost is the default protection, but anyone putting Oriel on a network wants a list. Counting hops is the only safe way to read a forwarded IP: trusting the whole header lets a client spoof it. |
+| D56 | — | 2026-12-18 | **The OpenAPI document is a committed artefact.** `packages/api/openapi.json` is regenerated by `pnpm openapi` and CI fails when it is stale. | The routes stay defined once in code [D13], while docs tooling, client generators and reviewers get a file they can read at a stable path without running the server. A failing check is what keeps the file honest. |
+| D57 | — | 2026-12-18 | **`@/` imports inside a package:** each package maps `@/*` to its own `src/*`, while anything crossing a package boundary keeps the `@oriel/*` name. | Deep relative paths are the first thing to rot when files move. Keeping the alias package-local means an import still says plainly whether it crosses a boundary. |

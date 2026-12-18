@@ -1,0 +1,106 @@
+import { createClientIp } from "@api/http/client-ip";
+import type { AppEnv } from "@api/http/env";
+import { requestLogging } from "@api/http/logging";
+import { errorHandler, notFoundHandler, problem, titleFor } from "@api/http/problem";
+import { rateLimit } from "@api/http/rate-limit";
+import { OPENAPI_PATH, openApiConfig } from "@api/openapi";
+import { healthRoute } from "@api/routes/health";
+import { OpenAPIHono } from "@hono/zod-openapi";
+import type { Adapters } from "@oriel/core";
+import { bodyLimit } from "hono/body-limit";
+import type { GetConnInfo } from "hono/conninfo";
+import { HTTPException } from "hono/http-exception";
+import { ipRestriction } from "hono/ip-restriction";
+import { requestId } from "hono/request-id";
+import { secureHeaders } from "hono/secure-headers";
+import { timeout } from "hono/timeout";
+
+export interface HttpOptions {
+  getConnInfo?: GetConnInfo;
+  trustedProxyHops?: number;
+  requestTimeoutMs?: number;
+  bodyLimitBytes?: number;
+  rateLimit?: { requests: number; windowSeconds: number };
+  allowedIps?: string[];
+  deniedIps?: string[];
+}
+
+export function createApp(adapters: Adapters, options: HttpOptions = {}) {
+  const app = new OpenAPIHono<AppEnv>({
+    defaultHook: (result, c) => {
+      if (!result.success) {
+        const detail = result.error.issues
+          .map((issue) => `${issue.path.join(".") || "body"}: ${issue.message}`)
+          .join("; ");
+        return problem(c, { title: titleFor(400), status: 400, detail });
+      }
+    },
+  });
+
+  const clientIp = createClientIp(options.trustedProxyHops ?? 0, options.getConnInfo);
+
+  app.use("*", requestId());
+  app.use("*", secureHeaders());
+  app.use("*", requestLogging(adapters.logger));
+
+  app.use("*", async (c, next) => {
+    c.set("adapters", adapters);
+    await next();
+  });
+
+  const allowList = options.allowedIps ?? [];
+  const denyList = options.deniedIps ?? [];
+  if (allowList.length > 0 || denyList.length > 0) {
+    app.use(
+      "*",
+      ipRestriction(clientIp, { allowList, denyList }, (_remote, c) =>
+        problem(c, {
+          title: titleFor(403),
+          status: 403,
+          detail: "Address not allowed",
+        }),
+      ),
+    );
+  }
+
+  if (options.rateLimit && options.rateLimit.requests > 0) {
+    app.use("*", rateLimit({ ...options.rateLimit, clientIp }));
+  }
+
+  if (options.requestTimeoutMs !== undefined) {
+    const { requestTimeoutMs } = options;
+    app.use(
+      "*",
+      timeout(
+        requestTimeoutMs,
+        new HTTPException(504, { message: `Exceeded ${requestTimeoutMs}ms` }),
+      ),
+    );
+  }
+
+  if (options.bodyLimitBytes !== undefined) {
+    const { bodyLimitBytes } = options;
+    app.use(
+      "*",
+      bodyLimit({
+        maxSize: bodyLimitBytes,
+        onError: (c) =>
+          problem(c, {
+            title: titleFor(413),
+            status: 413,
+            detail: `Body larger than ${bodyLimitBytes} bytes`,
+          }),
+      }),
+    );
+  }
+
+  app.onError(errorHandler);
+  app.notFound(notFoundHandler);
+
+  app.route("/v1", healthRoute());
+  app.doc31(OPENAPI_PATH, openApiConfig);
+
+  return app;
+}
+
+export type App = ReturnType<typeof createApp>;

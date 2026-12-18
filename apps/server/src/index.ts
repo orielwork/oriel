@@ -1,0 +1,72 @@
+import { createApp } from "@oriel/api";
+import { createAdapters } from "@server/adapters";
+import { ConfigError, readConfig } from "@server/config";
+import { getConnInfo } from "@server/conninfo";
+import { createDatabaseClient, ensureDatabaseDirectory } from "@server/database";
+import { createLogger } from "@server/logger";
+
+async function main() {
+  const config = readConfig(process.env);
+  const logger = createLogger(config.log);
+
+  ensureDatabaseDirectory(config.database.url);
+  const client = createDatabaseClient(config.database);
+  await client.execute("select 1");
+
+  const app = createApp(createAdapters(logger), {
+    getConnInfo,
+    trustedProxyHops: config.http.trustedProxyHops,
+    requestTimeoutMs: config.http.requestTimeoutMs,
+    bodyLimitBytes: config.http.bodyLimitBytes,
+    rateLimit: config.http.rateLimit,
+    allowedIps: config.http.allowedIps,
+    deniedIps: config.http.deniedIps,
+  });
+
+  const server = Bun.serve({
+    hostname: config.server.host,
+    port: config.server.port,
+    idleTimeout: config.server.idleTimeoutSeconds,
+    fetch: (request, server) => app.fetch(request, server),
+  });
+
+  logger.info(
+    {
+      url: `http://${server.hostname}:${server.port}`,
+      database: config.database.url,
+      rate_limit: config.http.rateLimit.requests || "off",
+    },
+    "listening",
+  );
+
+  const shutdown = async (signal: NodeJS.Signals) => {
+    logger.info({ signal }, "shutting down");
+
+    const drained = server.stop();
+    const deadline = new Promise<void>((done) => {
+      setTimeout(done, config.server.shutdownTimeoutMs).unref();
+    });
+    await Promise.race([drained, deadline]);
+    await server.stop(true);
+
+    client.close();
+    logger.info({}, "stopped");
+    process.exit(0);
+  };
+
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, () => {
+      void shutdown(signal);
+    });
+  }
+}
+
+try {
+  await main();
+} catch (error) {
+  if (error instanceof ConfigError) {
+    console.error(`configuration error: ${error.message}`);
+    process.exit(1);
+  }
+  throw error;
+}

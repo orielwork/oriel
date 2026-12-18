@@ -1,0 +1,131 @@
+# AGENTS.md
+
+Instructions for every agent working on Oriel: coding agents, decision agents and reviewers.
+
+## What Oriel is
+
+Oriel is an open-source, self-hosted server for capturing, processing, planning and executing tasks.
+It's built first for its author, who has ADHD, and later for anyone, neurotypical or not.
+The design follows the evidence summarised in `docs/research.md`.
+
+v0.1 is a single-user HTTP API. Clients (web, mobile, shell) come later and are not part of this repo's v0.1 scope.
+
+## Read this first, in order
+
+1. This file.
+2. `docs/spec/v0.1.md`: what v0.1 does, the data model, state transitions and API.
+3. `docs/decisions.md`: every decision, with its ID (D01–D57), plus any later changes. Read only the rows your task touches.
+4. `docs/research.md`: only when a task touches product behaviour (what users see, defaults, wording).
+5. `docs/later.md`: work that is deliberately deferred. Read it before proposing anything the repo looks like it is missing.
+
+## Rules
+
+1. **The repo is the source of truth.** If a decision or status change isn't written here, it didn't happen. Conversations elsewhere are where ideas get worked out, and this repo is where they're recorded.
+2. **Decided means decided.** Don't change behaviour that contradicts `docs/decisions.md` or the spec. If you think a decision is wrong, stop and raise it. To change one, add a new row to the "Changes" section of `docs/decisions.md` (new ID, which ID it replaces, why), update the spec, and do it in its own PR.
+3. **Decision IDs stay in `docs/`.** `docs/decisions.md`, the spec and the research table are the only places D-numbers belong. Never put them in code, comments, tests, config or the Status section below. Write the reason in plain words instead, so the code reads without a lookup table.
+4. **Coding agents implement, decision agents decide.** If the spec is ambiguous or contradicts itself, flag it in the PR description and ask; never resolve it silently.
+5. **Respect the non-goals.** Don't add anything listed under "Non-goals" in the spec, however small.
+6. **Core stays pure.** `packages/core` has no I/O, no framework imports and no runtime-specific APIs. Cloudflare-only or Bun-only code lives behind adapter interfaces.
+7. **Imports.** Inside a package use its own alias (`@core/*`, `@db/*`, `@api/*`, `@server/*`); across packages use the `@oriel/*` name. The mappings are in `tsconfig.base.json` only.
+8. **Routes define the contract.** After changing any route, run `pnpm openapi` and commit `packages/api/openapi.json` in the same change; CI fails when it is stale.
+9. **Comments explain why, or they do not exist.** Write one only when the reason is not obvious from the code: a constraint, a trade-off, or why the obvious alternative was rejected. Never describe what the code does or how it does it; names, types and tests carry that, and anything longer belongs in `docs/`.
+10. **Update the Status section below** at the end of every task, in the same PR as the code.
+11. **Never commit secrets.** Real tokens go in `.env`, which is git-ignored. `.env.example` lists the variable names and their defaults only.
+
+## Stack
+
+TypeScript · Bun · Hono + @hono/zod-openapi · Drizzle with @libsql/client (a SQLite file or hosted SQLite) · pino · Zod · pnpm workspaces + Turborepo · Vitest · Biome.
+Nothing here is hand-written when a maintained library does it: ids come from `uuid`, rate limiting from `rate-limiter-flexible`, timeouts, body limits and IP rules from Hono's own middleware.
+Full reasoning is in `docs/decisions.md`. Versions are pinned exactly; bumping one means adding a `minimumReleaseAgeExclude` entry in `pnpm-workspace.yaml`.
+
+## Repository layout
+
+```
+packages/core     domain types, state machines, day/duration logic. Pure, no I/O
+packages/db       Drizzle schema, migrations, SQLite repository
+packages/api      Hono routes, Zod schemas, OpenAPI, createApp(adapters)
+apps/server       Bun entry: config, logging, libSQL client, migrations on start
+docs/             spec, decisions, research, deferred work
+assets/           images the README and the docs site point at
+```
+
+Packages are source-only: each one is imported through its `exports` map straight
+from `src/index.ts`, so nothing but `apps/server` has a build step. Every package
+carries its own `tsconfig.json`, `vitest.config.ts` and scripts; Turborepo runs
+them (`turbo.json`), Biome is configured once at the root (`biome.json`).
+
+## Commands
+
+```
+pnpm install
+cp .env.example .env   # set ORIEL_TOKEN; apps/server reads this root file
+
+pnpm dev          # apps/server with reload, on http://127.0.0.1:8787
+pnpm check        # lint + typecheck + test, the same three CI runs
+pnpm test         # vitest in every package, through turbo
+pnpm test:watch   # vitest watch across all packages at once
+pnpm typecheck    # tsc --noEmit in every package
+pnpm lint         # biome check
+pnpm lint:fix     # biome check --write
+pnpm build        # bundle apps/server into apps/server/dist
+pnpm db:generate  # drizzle-kit: SQL migrations from the schema
+pnpm openapi      # regenerate packages/api/openapi.json from the routes
+```
+
+A Nix dev shell (`flake.nix`, `direnv allow`) provides bun, node, pnpm and sqlite.
+Run `pnpm check` before opening a PR; CI additionally runs `pnpm build` and checks
+that `packages/api/openapi.json` still matches the routes.
+
+## Branches and releases
+
+Two long-lived branches:
+
+- **`main` is production and nobody pushes to it.** It only ever moves by merging
+  `develop`, and every commit on it is a released version.
+- **`develop` is staging.** Work lands here, from feature branches or directly.
+
+```
+feature branch ──PR──▶ develop ──Release workflow──▶ PR ──▶ main ──▶ tag v0.1.0
+```
+
+CI, in `.github/workflows`:
+
+- `check.yml` runs lint, typecheck and tests on every pull request into `main` or
+  `develop` and on every push to either. A second job rejects any pull request into
+  `main` that doesn't come from `develop`.
+- `release.yml` is run by hand from `develop` with a `patch`, `minor` or `major`
+  bump. It re-runs the checks, sets that version in the root and all four package
+  manifests, commits it to `develop`, then opens the `develop` → `main` pull request.
+- `tag.yml` watches `main`: once the release pull request lands it tags
+  `v<version>` and cuts a GitHub release with generated notes. It skips silently if
+  the tag already exists.
+
+Merge the release pull request with a **merge commit**, not a squash, so `develop`
+and `main` stay in step. Shared toolchain setup lives in `.github/actions/setup`.
+
+## Status
+
+_Rewrite this section (don't append) at the end of each task. Keep it under one screen._
+
+- **Done:** v0.1 spec settled, with decisions D01–D57. `packages/core` holds the `Clock`,
+  `IdGenerator`, `Logger` and `Adapters` ports plus `nullLogger`/`fixedClock` for tests.
+  `packages/api` builds the app: request id, security headers, request logging, IP allow and
+  deny lists, rate limit, request timeout, body limit, `problem+json` errors, `/v1/health`
+  and `/v1/openapi.json`. `packages/db` exposes `createDatabase(client)` over
+  `drizzle-orm/libsql`; the schema itself is still empty. `apps/server` reads the
+  Zod-validated environment, builds pino, opens the libSQL client, serves with a socket
+  idle timeout and shuts down by draining in-flight requests. `pnpm check` is green
+  (20 tests) and `pnpm build` bundles, with `@libsql/client` left external because it loads
+  a platform binary.
+- **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`,
+  shared setup in `.github/actions/setup`) and fails when `packages/api/openapi.json` no
+  longer matches the routes. CodeRabbit, Dependabot, issue and pull request templates all
+  point at `develop`. The README is the front door; `assets/` holds its images; everything
+  deferred is one list in `docs/later.md`.
+- **In progress:** nothing. The scaffold is committed on `main` and `develop` is branched
+  from it; work lands on `develop` from here.
+- **Next:** `packages/core` state machines for item, task and session, plus the day and
+  duration logic, with tests (spec section 5). Then the `packages/db` schema, migrations
+  applied on start, and the repository behind its port.
+- **Open questions:** whether `develop` should be the repository's default branch, and how
+  the public docs site and this internal `docs/` tree share one root.
