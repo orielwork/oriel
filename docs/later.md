@@ -45,24 +45,18 @@ No container image in v0.1 [D48]. When one lands, it lands as a set:
 Web, mobile and shell clients are out of v0.1 scope [D02] and get their own
 repos or `apps/` entries once the API is stable.
 
-## Before the first push
+## Repository settings
 
-The branch flow in `AGENTS.md` assumes repository settings that only exist once
-`main` and `develop` are pushed:
+Done: `main` and `develop` are pushed, `develop` is the default branch, and `main`
+is protected (pull request required, `check` and `Branch flow` must pass, strict,
+admins included, no force pushes or deletions).
 
-```sh
-git push -u origin main
-git checkout -b develop && git push -u origin develop
-gh repo edit --default-branch develop
-gh api -X PUT repos/orielwork/oriel/actions/permissions/workflow \
-  -f default_workflow_permissions=write -F can_approve_pull_request_reviews=true
-gh api -X PUT repos/orielwork/oriel/branches/main/protection \
-  -F required_status_checks='{"strict":true,"contexts":["check","Branch flow"]}' \
-  -F enforce_admins=true \
-  -F required_pull_request_reviews='{"required_approving_review_count":0}' \
-  -F restrictions=null -F allow_force_pushes=false -F allow_deletions=false
-```
+Outstanding, and it blocks `release.yml`:
 
-`develop` stays unprotected: the release workflow pushes the version bump to it.
-Commit subjects follow `type: summary`, because release notes are generated from
-pull request titles and the release commit is `chore: release vX.Y.Z`.
+| What | Why it is stuck |
+| --- | --- |
+| Workflow write permissions | The `orielwork` organisation forces `GITHUB_TOKEN` to read-only, and a repository cannot override it. Until an org owner sets **Organisation settings → Actions → General → Workflow permissions** to read and write, with "Allow GitHub Actions to create and approve pull requests" ticked, the release workflow cannot push the version bump or open the promotion pull request. |
+
+`develop` is deliberately unprotected: the release workflow pushes the version bump
+commit to it. Protecting it means either a ruleset that bypasses GitHub Actions, or
+changing `release.yml` to open a pull request into `develop` instead of pushing.

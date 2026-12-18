@@ -122,10 +122,11 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   longer matches the routes. CodeRabbit, Dependabot, issue and pull request templates all
   point at `develop`. The README is the front door; `assets/` holds its images; everything
   deferred is one list in `docs/later.md`.
-- **In progress:** nothing. The scaffold is committed on `main` and `develop` is branched
-  from it; work lands on `develop` from here.
+- **In progress:** nothing. The scaffold is on `main` and `develop`, which is the default
+  branch and where work lands; `main` is protected and only takes release pull requests.
 - **Next:** `packages/core` state machines for item, task and session, plus the day and
   duration logic, with tests (spec section 5). Then the `packages/db` schema, migrations
   applied on start, and the repository behind its port.
-- **Open questions:** whether `develop` should be the repository's default branch, and how
-  the public docs site and this internal `docs/` tree share one root.
+- **Open questions:** how the public docs site and this internal `docs/` tree share one
+  root. Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml`
+  cannot push or open its pull request until an owner changes it (`docs/later.md`).

@@ -27,7 +27,7 @@ jobs:
           echo "::error::Run this workflow from develop, not ${{ github.ref_name }}."
           exit 1
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: develop
 

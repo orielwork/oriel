@@ -7,8 +7,12 @@ updates:
     schedule:
       interval: "weekly"
 
+  # The composite action under .github/actions is a second manifest location;
+  # "/" only covers .github/workflows, so its pins would never be updated.
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/*"
     target-branch: "develop"
     schedule:
       interval: "weekly"
