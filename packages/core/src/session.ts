@@ -18,6 +18,7 @@ export interface Session {
   state: SessionState;
   startedAt: number;
   endedAt: number | null;
+  deletedAt: number | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -28,10 +29,8 @@ export interface SessionEvent {
   sessionId: string;
   type: SessionEventType;
   at: number;
-  note: string | null;
   itemId: string | null;
   createdAt: number;
-  updatedAt: number;
 }
 
 export interface SessionDurations {

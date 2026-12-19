@@ -1,9 +1,340 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "29986ef3-22b9-42bd-beb1-d82668957f60",
+  "id": "e39c3776-242c-4d55-b85a-62b8f68eec9e",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
+    "activity_events": {
+      "name": "activity_events",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "day": {
+          "name": "day",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "at": {
+          "name": "at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "task_id": {
+          "name": "task_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "age_ms": {
+          "name": "age_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "focus_ms": {
+          "name": "focus_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "break_ms": {
+          "name": "break_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "interrupted_ms": {
+          "name": "interrupted_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "interruptions": {
+          "name": "interruptions",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "times_carried": {
+          "name": "times_carried",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "count": {
+          "name": "count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "activity_day_idx": {
+          "name": "activity_day_idx",
+          "columns": [
+            "workspace_id",
+            "day",
+            "type"
+          ],
+          "isUnique": false
+        },
+        "activity_at_idx": {
+          "name": "activity_at_idx",
+          "columns": [
+            "workspace_id",
+            "at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "activity_events_workspace_id_workspaces_id_fk": {
+          "name": "activity_events_workspace_id_workspaces_id_fk",
+          "tableFrom": "activity_events",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "daily_stats": {
+      "name": "daily_stats",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "day": {
+          "name": "day",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "items_captured": {
+          "name": "items_captured",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "items_processed": {
+          "name": "items_processed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "tasks_created": {
+          "name": "tasks_created",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "tasks_planned": {
+          "name": "tasks_planned",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "tasks_completed": {
+          "name": "tasks_completed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "tasks_dropped": {
+          "name": "tasks_dropped",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "tasks_carried": {
+          "name": "tasks_carried",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "tasks_returned": {
+          "name": "tasks_returned",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sessions": {
+          "name": "sessions",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "focus_ms": {
+          "name": "focus_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "break_ms": {
+          "name": "break_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "interrupted_ms": {
+          "name": "interrupted_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "interruptions": {
+          "name": "interruptions",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "swept": {
+          "name": "swept",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "closed": {
+          "name": "closed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "computed_at": {
+          "name": "computed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "daily_stats_workspace_id_workspaces_id_fk": {
+          "name": "daily_stats_workspace_id_workspaces_id_fk",
+          "tableFrom": "daily_stats",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "daily_stats_workspace_id_day_pk": {
+          "columns": [
+            "workspace_id",
+            "day"
+          ],
+          "name": "daily_stats_workspace_id_day_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "items": {
       "name": "items",
       "columns": {
@@ -28,19 +359,13 @@
           "notNull": true,
           "autoincrement": false
         },
-        "url": {
-          "name": "url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "source": {
           "name": "source",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": "'http'"
         },
         "payload": {
           "name": "payload",
@@ -58,6 +383,13 @@
         },
         "processed_at": {
           "name": "processed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,
@@ -83,8 +415,17 @@
           "name": "items_inbox_idx",
           "columns": [
             "workspace_id",
+            "deleted_at",
             "outcome",
             "created_at"
+          ],
+          "isUnique": false
+        },
+        "items_updated_idx": {
+          "name": "items_updated_idx",
+          "columns": [
+            "workspace_id",
+            "updated_at"
           ],
           "isUnique": false
         }
@@ -100,112 +441,18 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "rhythm_events": {
-      "name": "rhythm_events",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "day": {
-          "name": "day",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "at": {
-          "name": "at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "stats": {
-          "name": "stats",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
+      "checkConstraints": {
+        "items_processed_consistent": {
+          "name": "items_processed_consistent",
+          "value": "(\"items\".\"outcome\" is null) = (\"items\".\"processed_at\" is null)"
         }
-      },
-      "indexes": {
-        "rhythm_events_log_idx": {
-          "name": "rhythm_events_log_idx",
-          "columns": [
-            "workspace_id",
-            "kind",
-            "day"
-          ],
-          "isUnique": false
-        },
-        "rhythm_events_close_idx": {
-          "name": "rhythm_events_close_idx",
-          "columns": [
-            "workspace_id",
-            "day"
-          ],
-          "isUnique": true,
-          "where": "kind = 'close'"
-        }
-      },
-      "foreignKeys": {
-        "rhythm_events_workspace_id_workspaces_id_fk": {
-          "name": "rhythm_events_workspace_id_workspaces_id_fk",
-          "tableFrom": "rhythm_events",
-          "tableTo": "workspaces",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
+      }
     },
     "session_events": {
       "name": "session_events",
@@ -245,13 +492,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "item_id": {
           "name": "item_id",
           "type": "text",
@@ -261,13 +501,6 @@
         },
         "created_at": {
           "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -295,7 +528,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         },
         "session_events_session_id_sessions_id_fk": {
@@ -308,7 +541,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         },
         "session_events_item_id_items_id_fk": {
@@ -321,13 +554,18 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {}
+      "checkConstraints": {
+        "session_events_item_only_on_interrupt": {
+          "name": "session_events_item_only_on_interrupt",
+          "value": "\"session_events\".\"item_id\" is null or \"session_events\".\"type\" = 'interrupt'"
+        }
+      }
     },
     "sessions": {
       "name": "sessions",
@@ -366,7 +604,8 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": "'focus'"
         },
         "started_at": {
           "name": "started_at",
@@ -377,6 +616,13 @@
         },
         "ended_at": {
           "name": "ended_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,
@@ -398,6 +644,14 @@
         }
       },
       "indexes": {
+        "sessions_one_active_idx": {
+          "name": "sessions_one_active_idx",
+          "columns": [
+            "workspace_id"
+          ],
+          "isUnique": true,
+          "where": "\"sessions\".\"ended_at\" is null and \"sessions\".\"deleted_at\" is null"
+        },
         "sessions_task_idx": {
           "name": "sessions_task_idx",
           "columns": [
@@ -405,13 +659,13 @@
           ],
           "isUnique": false
         },
-        "sessions_active_idx": {
-          "name": "sessions_active_idx",
+        "sessions_started_idx": {
+          "name": "sessions_started_idx",
           "columns": [
-            "workspace_id"
+            "workspace_id",
+            "started_at"
           ],
-          "isUnique": true,
-          "where": "state <> 'ended'"
+          "isUnique": false
         }
       },
       "foreignKeys": {
@@ -425,7 +679,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         },
         "sessions_task_id_tasks_id_fk": {
@@ -438,13 +692,22 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {}
+      "checkConstraints": {
+        "sessions_ended_consistent": {
+          "name": "sessions_ended_consistent",
+          "value": "(\"sessions\".\"state\" = 'ended') = (\"sessions\".\"ended_at\" is not null)"
+        },
+        "sessions_focus_positive": {
+          "name": "sessions_focus_positive",
+          "value": "\"sessions\".\"planned_focus_minutes\" > 0"
+        }
+      }
     },
     "tasks": {
       "name": "tasks",
@@ -520,8 +783,23 @@
           "autoincrement": false,
           "default": "'open'"
         },
+        "times_carried": {
+          "name": "times_carried",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
         "completed_at": {
           "name": "completed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,
@@ -543,10 +821,11 @@
         }
       },
       "indexes": {
-        "tasks_day_idx": {
-          "name": "tasks_day_idx",
+        "tasks_today_idx": {
+          "name": "tasks_today_idx",
           "columns": [
             "workspace_id",
+            "deleted_at",
             "status",
             "planned_for",
             "rank"
@@ -557,6 +836,14 @@
           "name": "tasks_item_idx",
           "columns": [
             "item_id"
+          ],
+          "isUnique": false
+        },
+        "tasks_updated_idx": {
+          "name": "tasks_updated_idx",
+          "columns": [
+            "workspace_id",
+            "updated_at"
           ],
           "isUnique": false
         }
@@ -572,7 +859,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         },
         "tasks_item_id_items_id_fk": {
@@ -585,13 +872,22 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {}
+      "checkConstraints": {
+        "tasks_completed_consistent": {
+          "name": "tasks_completed_consistent",
+          "value": "(\"tasks\".\"status\" = 'done') = (\"tasks\".\"completed_at\" is not null)"
+        },
+        "tasks_next_action_nonempty": {
+          "name": "tasks_next_action_nonempty",
+          "value": "length(trim(\"tasks\".\"next_action\", ' ' || char(9) || char(10) || char(13))) > 0"
+        }
+      }
     },
     "workspaces": {
       "name": "workspaces",
@@ -626,13 +922,29 @@
           "autoincrement": false,
           "default": 4
         },
-        "attic_after_days": {
-          "name": "attic_after_days",
+        "archive_after_days": {
+          "name": "archive_after_days",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
           "default": 14
+        },
+        "purge_after_days": {
+          "name": "purge_after_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 30
+        },
+        "payload_retention_days": {
+          "name": "payload_retention_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 30
         },
         "created_at": {
           "name": "created_at",
@@ -653,7 +965,16 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {}
+      "checkConstraints": {
+        "ws_day_start_range": {
+          "name": "ws_day_start_range",
+          "value": "\"workspaces\".\"day_start_hour\" between 0 and 23"
+        },
+        "ws_positive_days": {
+          "name": "ws_positive_days",
+          "value": "\"workspaces\".\"archive_after_days\" > 0 and \"workspaces\".\"purge_after_days\" > 0 and \"workspaces\".\"payload_retention_days\" > 0"
+        }
+      }
     }
   },
   "views": {},
