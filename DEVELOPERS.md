@@ -149,8 +149,7 @@ oriel/
 ├── docs/
 │   ├── spec/           # product and API spec
 │   ├── decisions.md    # settled decisions and their reasons
-│   ├── research.md     # evidence behind the product behaviour
-│   └── later.md        # work deliberately deferred
+│   └── research.md     # evidence behind the product behaviour
 └── assets/             # images the README and the docs point at
 ```
 
