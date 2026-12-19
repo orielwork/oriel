@@ -64,16 +64,6 @@ describe("readConfig", () => {
       authToken: "hosted-token",
     });
   });
-
-  it("names the first workspace My Workspace unless told otherwise", () => {
-    expect(readConfig(minimal).workspace).toEqual({ name: "My Workspace" });
-    expect(readConfig({ ...minimal, ORIEL_WORKSPACE_NAME: " Home " }).workspace).toEqual({
-      name: "Home",
-    });
-    expect(() => readConfig({ ...minimal, ORIEL_WORKSPACE_NAME: " " })).toThrow(
-      /ORIEL_WORKSPACE_NAME/,
-    );
-  });
 });
 
 describe("resolveDatabaseUrl", () => {

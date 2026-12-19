@@ -18,6 +18,19 @@
       }
     },
     "schemas": {
+      "OpenApiDocument": {
+        "type": "object",
+        "properties": {
+          "openapi": {
+            "type": "string",
+            "description": "The OpenAPI version"
+          }
+        },
+        "required": [
+          "openapi"
+        ],
+        "additionalProperties": {}
+      },
       "Health": {
         "type": "object",
         "properties": {
@@ -124,6 +137,11 @@
       "WorkspaceChanges": {
         "type": "object",
         "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
           "time_zone": {
             "type": "string"
           },
@@ -151,6 +169,24 @@
     "parameters": {}
   },
   "paths": {
+    "/v1/openapi.json": {
+      "get": {
+        "summary": "Read the API contract",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The OpenAPI 3.1 document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenApiDocument"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/health": {
       "get": {
         "summary": "Liveness check",

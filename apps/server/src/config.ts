@@ -16,8 +16,6 @@ const EnvSchema = z.object({
   ORIEL_DATABASE_AUTH_TOKEN: z.string().trim().min(1).optional(),
   ORIEL_DATA_DIR: z.string().trim().min(1).default("./data"),
 
-  ORIEL_WORKSPACE_NAME: z.string().trim().min(1).default("My Workspace"),
-
   ORIEL_HOST: z.string().trim().min(1).default("127.0.0.1"),
   ORIEL_PORT: z.coerce.number().int().min(1).max(65535).default(8787),
 
@@ -43,7 +41,6 @@ export interface Config {
   token: string;
   dataDir: string;
   database: { url: string; authToken?: string };
-  workspace: { name: string };
   log: { level: LogLevel; format: "json" | "pretty" };
   server: {
     host: string;
@@ -97,7 +94,6 @@ export function readConfig(env: Record<string, string | undefined>): Config {
       url: resolveDatabaseUrl(value.ORIEL_DATABASE_URL, dataDir),
       ...(value.ORIEL_DATABASE_AUTH_TOKEN ? { authToken: value.ORIEL_DATABASE_AUTH_TOKEN } : {}),
     },
-    workspace: { name: value.ORIEL_WORKSPACE_NAME },
     log: { level: value.ORIEL_LOG_LEVEL, format: value.ORIEL_LOG_FORMAT },
     server: {
       host: value.ORIEL_HOST,

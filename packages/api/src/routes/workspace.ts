@@ -30,6 +30,7 @@ const WorkspaceJson = z
 
 const WorkspacePatch = z
   .strictObject({
+    name: z.string().trim().min(1).max(100).optional(),
     time_zone: z.string().refine(isTimeZone, "must be an IANA time zone").optional(),
     day_start_hour: z.int().min(0).max(23).optional(),
     archive_after_days: Days.optional(),
@@ -54,6 +55,7 @@ function toJson(workspace: Workspace): z.infer<typeof WorkspaceJson> {
 
 function toChanges(patch: z.infer<typeof WorkspacePatch>): WorkspaceChanges {
   const changes: WorkspaceChanges = {};
+  if (patch.name !== undefined) changes.name = patch.name;
   if (patch.time_zone !== undefined) changes.timeZone = patch.time_zone;
   if (patch.day_start_hour !== undefined) changes.dayStartHour = patch.day_start_hour;
   if (patch.archive_after_days !== undefined) changes.archiveAfterDays = patch.archive_after_days;

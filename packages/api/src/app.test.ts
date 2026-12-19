@@ -19,16 +19,17 @@ describe("createApp", () => {
     await expect(res.json()).resolves.toEqual({ status: "ok", time: TEST_NOW });
   });
 
-  it("serves the OpenAPI document to an authorized client", async () => {
-    const res = await createApp(adapters).request("/v1/openapi.json", authorized());
+  it("serves the OpenAPI document without a token", async () => {
+    const res = await createApp(adapters).request("/v1/openapi.json");
     const doc = (await res.json()) as {
       info: { title: string };
-      paths: Record<string, unknown>;
+      paths: Record<string, { get?: { security?: unknown[] } }>;
     };
 
     expect(res.status).toBe(200);
     expect(doc.info.title).toBe("Oriel");
-    expect(doc.paths).toHaveProperty("/v1/health");
+    expect(doc.paths["/v1/health"]?.get?.security).toEqual([]);
+    expect(doc.paths["/v1/openapi.json"]?.get?.security).toEqual([]);
   });
 
   it("answers an unknown route with a problem document", async () => {

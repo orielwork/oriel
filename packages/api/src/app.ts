@@ -4,7 +4,7 @@ import type { AppEnv } from "@api/http/env";
 import { requestLogging } from "@api/http/logging";
 import { errorHandler, notFoundHandler, problem, titleFor } from "@api/http/problem";
 import { rateLimit } from "@api/http/rate-limit";
-import { BEARER, OPENAPI_PATH, openApiConfig } from "@api/openapi";
+import { BEARER, OPENAPI_PATH, openApiConfig, openApiDocumentRoute } from "@api/openapi";
 import { healthRoute } from "@api/routes/health";
 import { workspaceRoutes } from "@api/routes/workspace";
 import { OpenAPIHono } from "@hono/zod-openapi";
@@ -105,6 +105,7 @@ export function createApp(adapters: Adapters, options: HttpOptions = {}) {
     type: "http",
     scheme: "bearer",
   });
+  app.openAPIRegistry.registerPath(openApiDocumentRoute);
   app.route("/v1", healthRoute());
   app.route("/v1", workspaceRoutes());
   app.doc31(OPENAPI_PATH, openApiConfig);

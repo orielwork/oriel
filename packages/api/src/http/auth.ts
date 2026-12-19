@@ -1,9 +1,10 @@
 import type { AppEnv } from "@api/http/env";
 import { problem, titleFor } from "@api/http/problem";
+import { OPENAPI_PATH } from "@api/openapi";
 import type { Context, MiddlewareHandler } from "hono";
 import { bearerAuth } from "hono/bearer-auth";
 
-export const PUBLIC_PATHS: ReadonlySet<string> = new Set(["/v1/health"]);
+export const PUBLIC_PATHS: ReadonlySet<string> = new Set(["/v1/health", OPENAPI_PATH]);
 
 const refuse = (status: 400 | 401, detail: string) => ({
   message: (c: Context) =>

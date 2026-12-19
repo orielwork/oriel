@@ -44,8 +44,11 @@ describe("authentication", () => {
     expect(res.headers.get("content-type")).toContain("application/problem+json");
   });
 
-  it("keeps the OpenAPI document and unknown routes behind the token", async () => {
-    expect((await app.request("/v1/openapi.json")).status).toBe(401);
+  it("lets the OpenAPI document through without a token", async () => {
+    expect((await app.request("/v1/openapi.json")).status).toBe(200);
+  });
+
+  it("keeps unknown routes behind the token", async () => {
     expect((await app.request("/v1/nope")).status).toBe(401);
   });
 
