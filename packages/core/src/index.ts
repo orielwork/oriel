@@ -32,7 +32,17 @@ export {
   itemTransition,
 } from "@core/item";
 export type { LogFields, Logger } from "@core/logger";
-export type { Repository, WorkspaceChanges } from "@core/repository";
+export type {
+  ItemCapture,
+  ItemCursor,
+  ItemDetails,
+  ItemListQuery,
+  ItemMutation,
+  NewItem,
+  NewTaskDraft,
+  Repository,
+  WorkspaceChanges,
+} from "@core/repository";
 export {
   DEFAULT_PLANNED_FOCUS_MINUTES,
   SESSION_EVENT_TYPES,
@@ -55,6 +65,7 @@ export {
   taskTransition,
 } from "@core/task";
 export { fixedClock, nullLogger } from "@core/testing";
+export { CLIENT_CLOCK_SKEW_MS, resolveClientTime } from "@core/time";
 export type { Transition } from "@core/transition";
 export {
   DEFAULT_ARCHIVE_AFTER_DAYS,

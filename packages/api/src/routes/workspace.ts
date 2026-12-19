@@ -1,3 +1,4 @@
+import { isJsonContentType } from "@api/http/content-type";
 import type { AppEnv } from "@api/http/env";
 import { problemResponse } from "@api/http/problem";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
@@ -107,8 +108,7 @@ function found(workspace: Workspace | null): Workspace {
 export function workspaceRoutes() {
   const routes = new OpenAPIHono<AppEnv>();
   routes.use("/workspace", async (c, next) => {
-    const contentType = c.req.header("content-type");
-    if (c.req.method === "PATCH" && !/^application\/([a-z.-]+\+)?json\b/i.test(contentType ?? "")) {
+    if (c.req.method === "PATCH" && !isJsonContentType(c.req.header("content-type"))) {
       throw new HTTPException(400, { message: "Send the workspace changes as application/json" });
     }
     await next();

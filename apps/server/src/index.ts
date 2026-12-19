@@ -25,7 +25,7 @@ async function main() {
 
   const adapters = createAdapters({
     logger,
-    repo: createRepository(db),
+    repo: createRepository(db, uuidV7Ids),
     auth: staticTokenAuthenticator(config.token, workspace.id),
   });
 

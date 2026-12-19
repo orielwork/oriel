@@ -1,20 +1,33 @@
-import { createDatabase } from "@db/client";
+import { createDatabase, type Database } from "@db/client";
 import { createRepository } from "@db/repository";
+import { activityEvents, items } from "@db/schema";
 import { ensureWorkspace, MIGRATIONS_FOLDER, migrateDatabase } from "@db/setup";
 import { createClient } from "@libsql/client";
-import type { Repository } from "@oriel/core";
+import { type IdGenerator, type Repository, type Workspace, workspaceDay } from "@oriel/core";
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 
 const NOW = Date.parse("2026-12-19T09:00:00Z");
 
+let db: Database;
 let repo: Repository;
 
 beforeEach(async () => {
-  const db = await createDatabase(createClient({ url: ":memory:" }));
+  db = await createDatabase(createClient({ url: ":memory:" }));
   await migrateDatabase(db, MIGRATIONS_FOLDER);
   await ensureWorkspace(db, { id: "ws-1", name: "My Workspace", now: NOW });
-  repo = createRepository(db);
+  let nextId = 1;
+  const ids: IdGenerator = { next: () => `repo-${nextId++}` };
+  repo = createRepository(db, ids);
 });
+
+async function workspace(): Promise<Workspace> {
+  const ws = await repo.workspace("ws-1");
+  if (ws === null) {
+    throw new Error("The test workspace is missing");
+  }
+  return ws;
+}
 
 describe("the workspace", () => {
   it("reads the workspace by id", async () => {
@@ -46,5 +59,203 @@ describe("the workspace", () => {
       updatedAt: NOW + 1000,
     });
     await expect(repo.workspace("ws-1")).resolves.toEqual(updated);
+  });
+});
+
+describe("items", () => {
+  it("captures once and logs item_captured in the workspace day", async () => {
+    const ws = await workspace();
+    const createdAt = NOW - 10_000;
+
+    const first = await repo.createItem(ws, {
+      id: "item-1",
+      text: "Hello https://example.com",
+      source: "share",
+      payload: { shared: true },
+      createdAt,
+      updatedAt: NOW,
+    });
+    expect(first.created).toBe(true);
+    expect(first.item).toMatchObject({
+      id: "item-1",
+      outcome: null,
+      createdAt,
+      updatedAt: NOW,
+    });
+
+    const retry = await repo.createItem(ws, {
+      id: "item-1",
+      text: "Different",
+      source: "http",
+      payload: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    expect(retry.created).toBe(false);
+    expect(retry.item.text).toBe("Hello https://example.com");
+
+    const events = await db.select().from(activityEvents);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      workspaceId: "ws-1",
+      type: "item_captured",
+      day: workspaceDay(createdAt, ws),
+      at: createdAt,
+      itemId: "item-1",
+      source: "share",
+    });
+  });
+
+  it("processes an item into tasks with activity events in the same transaction", async () => {
+    const ws = await workspace();
+    await repo.createItem(ws, {
+      id: "item-1",
+      text: "Project",
+      source: "share",
+      payload: null,
+      createdAt: NOW - 60_000,
+      updatedAt: NOW - 60_000,
+    });
+
+    const result = await repo.processItem(
+      ws,
+      "item-1",
+      "task",
+      [
+        {
+          id: "task-1",
+          title: "Do it",
+          nextAction: "Start",
+          trigger: "morning",
+          deadline: "2026-12-20",
+          plannedFor: "2026-12-20",
+        },
+      ],
+      NOW,
+    );
+
+    expect(result.kind).toBe("ok");
+    if (result.kind !== "ok") {
+      throw new Error("Expected the item to be processed");
+    }
+    expect(result.item).toMatchObject({
+      outcome: "task",
+      processedAt: NOW,
+      updatedAt: NOW,
+      createdAt: NOW - 60_000,
+    });
+    expect(result.tasks).toEqual([
+      expect.objectContaining({
+        id: "task-1",
+        itemId: "item-1",
+        title: "Do it",
+        nextAction: "Start",
+        trigger: "morning",
+        deadline: "2026-12-20",
+        plannedFor: "2026-12-20",
+        status: "open",
+        timesCarried: 0,
+        createdAt: NOW,
+        updatedAt: NOW,
+      }),
+    ]);
+
+    const events = await db.select().from(activityEvents);
+    expect(events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "item_captured",
+          itemId: "item-1",
+        }),
+        expect.objectContaining({
+          type: "item_processed",
+          itemId: "item-1",
+          source: "share",
+          outcome: "task",
+          ageMs: 60_000,
+          day: workspaceDay(NOW, ws),
+          at: NOW,
+        }),
+        expect.objectContaining({
+          type: "task_created",
+          itemId: "item-1",
+          taskId: "task-1",
+          day: workspaceDay(NOW, ws),
+          at: NOW,
+        }),
+      ]),
+    );
+    expect(events).toHaveLength(3);
+    await expect(repo.processItem(ws, "item-1", "reference", [], NOW)).resolves.toEqual({
+      kind: "conflict",
+    });
+    await expect(repo.reopenItem(ws, "item-1", NOW)).resolves.toEqual({ kind: "conflict" });
+    await expect(repo.getItem("ws-1", "item-1", false)).resolves.toMatchObject({
+      item: { id: "item-1", outcome: "task" },
+      tasks: [{ id: "task-1" }],
+    });
+  });
+
+  it("reopens processed items and logs what changed", async () => {
+    const ws = await workspace();
+    await repo.createItem(ws, {
+      id: "item-2",
+      text: "Read this",
+      source: "http",
+      payload: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    await repo.processItem(ws, "item-2", "reference", [], NOW + 1000);
+
+    const reopened = await repo.reopenItem(ws, "item-2", NOW + 2000);
+    expect(reopened).toEqual({
+      kind: "ok",
+      item: expect.objectContaining({
+        id: "item-2",
+        outcome: null,
+        processedAt: null,
+        updatedAt: NOW + 2000,
+      }),
+      tasks: [],
+    });
+
+    const events = await db
+      .select()
+      .from(activityEvents)
+      .where(eq(activityEvents.type, "item_reopened"));
+    expect(events).toEqual([
+      expect.objectContaining({
+        itemId: "item-2",
+        source: "http",
+        outcome: "reference",
+        day: workspaceDay(NOW + 2000, ws),
+        at: NOW + 2000,
+      }),
+    ]);
+    await expect(repo.reopenItem(ws, "missing", NOW)).resolves.toEqual({ kind: "missing" });
+  });
+
+  it("hides deleted items unless asked, in reads and lists", async () => {
+    const ws = await workspace();
+    await repo.createItem(ws, {
+      id: "item-3",
+      text: "Deleted later",
+      source: "http",
+      payload: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    await db.update(items).set({ deletedAt: NOW }).where(eq(items.id, "item-3"));
+
+    await expect(repo.getItem("ws-1", "item-3", false)).resolves.toBeNull();
+    await expect(repo.getItem("ws-1", "item-3", true)).resolves.toMatchObject({
+      item: { id: "item-3", deletedAt: NOW },
+    });
+    const query = { view: "inbox" as const, cutoff: NOW - 14 * 86_400_000, limit: 10 };
+    await expect(repo.listItems("ws-1", { ...query, includeDeleted: false })).resolves.toEqual([]);
+    await expect(repo.listItems("ws-1", { ...query, includeDeleted: true })).resolves.toEqual([
+      expect.objectContaining({ id: "item-3" }),
+    ]);
   });
 });
