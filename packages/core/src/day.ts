@@ -66,6 +66,9 @@ export function workspaceDay(at: number, settings: DaySettings): CalendarDate {
 }
 
 export function isTimeZone(value: string): boolean {
+  if (/^[+-]/.test(value)) {
+    return false;
+  }
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: value });
     return true;

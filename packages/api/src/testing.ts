@@ -26,7 +26,8 @@ export async function testAdapters(): Promise<Adapters> {
   };
 }
 
-export const authorized = (init: RequestInit = {}): RequestInit => ({
-  ...init,
-  headers: { ...(init.headers as Record<string, string>), authorization: `Bearer ${TEST_TOKEN}` },
-});
+export const authorized = (init: RequestInit = {}): RequestInit => {
+  const headers = new Headers(init.headers);
+  headers.set("authorization", `Bearer ${TEST_TOKEN}`);
+  return { ...init, headers };
+};

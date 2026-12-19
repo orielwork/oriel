@@ -73,5 +73,7 @@ describe("isTimeZone", () => {
   it("refuses anything else", () => {
     expect(isTimeZone("Mars/Olympus_Mons")).toBe(false);
     expect(isTimeZone("")).toBe(false);
+    expect(isTimeZone("+01:00")).toBe(false);
+    expect(isTimeZone("-0400")).toBe(false);
   });
 });

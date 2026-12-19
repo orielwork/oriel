@@ -87,6 +87,42 @@ describe("PATCH /v1/workspace", () => {
     await expect(res.json()).resolves.toMatchObject({ detail: expect.stringContaining(field) });
   });
 
+  it("refuses a PATCH without a JSON content type", async () => {
+    const responses = await Promise.all([
+      app.request(
+        "/v1/workspace",
+        authorized({ method: "PATCH", body: JSON.stringify({ day_start_hour: 5 }) }),
+      ),
+      app.request("/v1/workspace", authorized({ method: "PATCH" })),
+      app.request(
+        "/v1/workspace",
+        authorized({
+          method: "PATCH",
+          headers: { "content-type": "text/plain" },
+          body: JSON.stringify({ day_start_hour: 5 }),
+        }),
+      ),
+    ]);
+
+    for (const res of responses) {
+      expect(res.status).toBe(400);
+      expect(res.headers.get("content-type")).toContain("application/problem+json");
+    }
+  });
+
+  it.each([
+    ["a Headers instance", new Headers({ "content-type": "application/json" })],
+    ["a list of pairs", [["content-type", "application/json"]] as [string, string][]],
+  ])("keeps %s headers", async (_label, headers) => {
+    const res = await app.request(
+      "/v1/workspace",
+      authorized({ method: "PATCH", headers, body: JSON.stringify({ day_start_hour: 5 }) }),
+    );
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({ day_start_hour: 5 });
+  });
+
   it("refuses a body that isn't JSON", async () => {
     const res = await app.request(
       "/v1/workspace",
