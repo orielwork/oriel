@@ -2,6 +2,13 @@ packages:
   - apps/*
   - packages/*
 
+overrides:
+  # drizzle-kit still reaches esbuild through the deprecated @esbuild-kit/esm-loader,
+  # which pins an esbuild whose dev server answers any website. Nothing here runs that
+  # server, but the advisory follows the version, so pin it to the one drizzle-kit
+  # itself depends on.
+  "@esbuild-kit/core-utils>esbuild": 0.25.12
+
 allowBuilds:
   turbo: true
   esbuild: true
