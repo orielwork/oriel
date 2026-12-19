@@ -31,7 +31,6 @@ const TASK_TRANSITIONS = {
   open: {
     complete: "done",
     drop: "dropped",
-    // Planning doesn't change the status, but only an open task can be planned.
     plan: "open",
     unplan: "open",
   },

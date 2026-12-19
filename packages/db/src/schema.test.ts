@@ -16,7 +16,6 @@ const written = { createdAt: NOW, updatedAt: NOW };
 
 let db: Database;
 
-// Drizzle reports the failing statement and leaves SQLite's own reason in the cause.
 async function refusal(write: Promise<unknown>): Promise<string> {
   try {
     await write;

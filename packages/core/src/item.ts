@@ -9,7 +9,6 @@ export const ITEM_OUTCOMES = ["task", "reference", "discarded", "done_now"] as c
 
 export type ItemOutcome = (typeof ITEM_OUTCOMES)[number];
 
-/** An item with no outcome is in the inbox. */
 export type ItemState = "inbox" | ItemOutcome;
 
 export type ItemAction = ItemOutcome | "reopen";
@@ -52,10 +51,6 @@ export function itemTransition(from: ItemState, action: ItemAction): Transition<
   return transition(ITEM_TRANSITIONS, from, action);
 }
 
-/**
- * The instant before which an unprocessed item drops out of the inbox. An instant
- * rather than a workspace day, so one comparison answers it in SQL too.
- */
 export function atticCutoff(at: number, atticAfterDays: number): number {
   return at - atticAfterDays * DAY_MS;
 }

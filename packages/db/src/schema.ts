@@ -13,7 +13,6 @@ import {
 import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-// Builders, not shared column objects: a column builder belongs to one table.
 const id = () => text("id").primaryKey();
 
 const workspaceId = () =>
@@ -26,7 +25,6 @@ const timestamps = () => ({
   updatedAt: integer("updated_at").notNull(),
 });
 
-// The only table without a workspace_id: its own id is the workspace.
 export const workspaces = sqliteTable("workspaces", {
   id: id(),
   name: text("name").notNull(),
@@ -92,8 +90,6 @@ export const sessions = sqliteTable(
   },
   (table) => [
     index("sessions_task_idx").on(table.taskId),
-    // One session at a time, enforced here rather than by a read before the write,
-    // so two requests racing cannot both win.
     uniqueIndex("sessions_active_idx").on(table.workspaceId).where(sql`state <> 'ended'`),
   ],
 );
@@ -128,8 +124,6 @@ export const rhythmEvents = sqliteTable(
   },
   (table) => [
     index("rhythm_events_log_idx").on(table.workspaceId, table.kind, table.day),
-    // Partial, because only a close is one per day: a second close replaces the first,
-    // while sweeps and reviews can be recorded more than once.
     uniqueIndex("rhythm_events_close_idx")
       .on(table.workspaceId, table.day)
       .where(sql`kind = 'close'`),

@@ -1,4 +1,4 @@
-import { REJECTED, type Transition, type TransitionTable, transition } from "@core/transition";
+import { REJECTED, type Transition } from "@core/transition";
 
 export const DEFAULT_PLANNED_FOCUS_MINUTES = 25;
 
@@ -41,12 +41,16 @@ export interface SessionDurations {
   interruptions: number;
 }
 
-const SESSION_TRANSITIONS = {
-  focus: { interrupt: "interrupted", break: "break", end: "ended" },
-  interrupted: { resume: "focus", end: "ended" },
-  break: { resume: "focus", end: "ended" },
-  ended: {},
-} as const satisfies TransitionTable<SessionState, SessionEventType>;
+const SESSION_EVENTS = {
+  start: { from: [null], to: "focus" },
+  interrupt: { from: ["focus"], to: "interrupted" },
+  break: { from: ["focus"], to: "break" },
+  resume: { from: ["interrupted", "break"], to: "focus" },
+  end: { from: ["focus", "interrupted", "break"], to: "ended" },
+} as const satisfies Record<
+  SessionEventType,
+  { from: readonly (SessionState | null)[]; to: SessionState }
+>;
 
 const SPAN_OF = {
   focus: "focusMs",
@@ -55,15 +59,13 @@ const SPAN_OF = {
   ended: null,
 } as const satisfies Record<SessionState, keyof SessionDurations | null>;
 
-/** `from` is null before the session's first event, where only `start` is allowed. */
 export function sessionTransition(
   from: SessionState | null,
   event: SessionEventType,
 ): Transition<SessionState> {
-  if (from === null) {
-    return event === "start" ? { allowed: true, state: "focus" } : REJECTED;
-  }
-  return transition(SESSION_TRANSITIONS, from, event);
+  const rule = SESSION_EVENTS[event];
+  const allowed: readonly (SessionState | null)[] = rule.from;
+  return allowed.includes(from) ? { allowed: true, state: rule.to } : REJECTED;
 }
 
 function addSpan(durations: SessionDurations, state: SessionState, ms: number): void {
@@ -73,10 +75,6 @@ function addSpan(durations: SessionDurations, state: SessionState, ms: number): 
   }
 }
 
-/**
- * Time spent in each state, worked out from the event times; the server runs no
- * timer. A session that is still going accrues its current span up to `at`.
- */
 export function sessionDurations(
   events: readonly Pick<SessionEvent, "type" | "at">[],
   at: number,
@@ -91,19 +89,13 @@ export function sessionDurations(
   let since = 0;
 
   for (const event of [...events].sort((a, b) => a.at - b.at)) {
-    const next = sessionTransition(state, event.type);
-    // Events are validated as they're written, so one that is rejected here can only
-    // come from a corrupt log; skipping it keeps the span it falls inside intact.
-    if (!next.allowed) {
-      continue;
-    }
     if (state !== null) {
       addSpan(durations, state, event.at - since);
     }
     if (event.type === "interrupt") {
       durations.interruptions += 1;
     }
-    state = next.state;
+    state = SESSION_EVENTS[event.type].to;
     since = event.at;
   }
 

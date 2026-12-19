@@ -1,6 +1,5 @@
 export const DAY_MS = 86_400_000;
 
-/** A date in the workspace's own day, `YYYY-MM-DD`. */
 export type CalendarDate = string;
 
 export interface DaySettings {
@@ -18,7 +17,6 @@ interface CivilTime {
 function civilTime(at: number, timeZone: string): CivilTime {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
-    // h23 rather than hour12: false, which reports midnight as hour 24.
     hourCycle: "h23",
     year: "numeric",
     month: "2-digit",
@@ -59,14 +57,8 @@ export function daysBetween(from: CalendarDate, to: CalendarDate): number {
   return (midnightUtc(to) - midnightUtc(from)) / DAY_MS;
 }
 
-/**
- * The workspace day an instant belongs to. Hours before the day-start hour still
- * belong to the previous day, so working past midnight counts as the same day.
- */
 export function workspaceDay(at: number, settings: DaySettings): CalendarDate {
   const { year, month, day, hour } = civilTime(at, settings.timeZone);
   const date = format(year, month, day);
-  // Comparing local wall-clock hours, not shifting the instant, so a day that a
-  // daylight-saving change made 23 or 25 hours long still maps to one date.
   return hour < settings.dayStartHour ? addDays(date, -1) : date;
 }
