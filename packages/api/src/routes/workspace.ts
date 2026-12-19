@@ -103,7 +103,15 @@ function found(workspace: Workspace | null): Workspace {
 }
 
 export function workspaceRoutes() {
-  return new OpenAPIHono<AppEnv>()
+  const routes = new OpenAPIHono<AppEnv>();
+  routes.use("/workspace", async (c, next) => {
+    const contentType = c.req.header("content-type");
+    if (c.req.method === "PATCH" && !/^application\/([a-z.-]+\+)?json\b/i.test(contentType ?? "")) {
+      throw new HTTPException(400, { message: "Send the workspace changes as application/json" });
+    }
+    await next();
+  });
+  return routes
     .openapi(read, async (c) => {
       const workspace = found(await c.var.adapters.repo.workspace(c.var.workspaceId));
       return c.json(toJson(workspace), 200);
