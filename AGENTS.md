@@ -107,26 +107,33 @@ and `main` stay in step. Shared toolchain setup lives in `.github/actions/setup`
 
 _Rewrite this section (don't append) at the end of each task. Keep it under one screen._
 
-- **Done:** v0.1 spec settled, with decisions D01–D57. `packages/core` holds the `Clock`,
-  `IdGenerator`, `Logger` and `Adapters` ports plus `nullLogger`/`fixedClock` for tests.
-  `packages/api` builds the app: request id, security headers, request logging, IP allow and
-  deny lists, rate limit, request timeout, body limit, `problem+json` errors, `/v1/health`
-  and `/v1/openapi.json`. `packages/db` exposes `createDatabase(client)` over
-  `drizzle-orm/libsql`; the schema itself is still empty. `apps/server` reads the
-  Zod-validated environment, builds pino, opens the libSQL client, serves with a socket
-  idle timeout and shuts down by draining in-flight requests. `pnpm check` is green
-  (20 tests) and `pnpm build` bundles, with `@libsql/client` left external because it loads
-  a platform binary.
-- **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`,
-  shared setup in `.github/actions/setup`) and fails when `packages/api/openapi.json` no
-  longer matches the routes. CodeRabbit, Dependabot, issue and pull request templates all
-  point at `develop`. The README is the front door; `assets/` holds its images; everything
-  deferred is one list in `docs/later.md`.
-- **In progress:** nothing. The scaffold is on `main` and `develop`, which is the default
-  branch and where work lands; `main` is protected and only takes release pull requests.
-- **Next:** `packages/core` state machines for item, task and session, plus the day and
-  duration logic, with tests (spec section 5). Then the `packages/db` schema, migrations
-  applied on start, and the repository behind its port.
-- **Open questions:** how the public docs site and this internal `docs/` tree share one
-  root. Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml`
-  cannot push or open its pull request until an owner changes it (`docs/later.md`).
+- **Done:** v0.1 spec settled. `packages/core` now holds the domain: the `Clock`, `IdGenerator`,
+  `Logger` and `Adapters` ports, the `Workspace`, `Item`, `Task`, `Session`, `SessionEvent` and
+  `RhythmEvent` types, the item, task and session state machines as one transition table each,
+  workspace-day and calendar-date logic, the Attic cutoff, and session durations worked out from
+  event times. Every enum is a `const` array so the schema and the Zod route schemas read the same
+  list. `packages/db` has the six tables with their indexes, the generated
+  `drizzle/0000_initial_schema.sql`, and partial unique indexes enforcing one unended session per
+  workspace and one close a day. `packages/api` builds the app: request id, security headers,
+  request logging, IP allow and deny lists, rate limit, request timeout, body limit,
+  `problem+json` errors, `/v1/health` and `/v1/openapi.json`. `apps/server` reads the
+  Zod-validated environment, builds pino, opens the libSQL client, serves with a socket idle
+  timeout and shuts down by draining in-flight requests. `pnpm check` is green (63 tests) and
+  `pnpm build` bundles, with `@libsql/client` left external because it loads a platform binary.
+- **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`, shared
+  setup in `.github/actions/setup`) and fails when `packages/api/openapi.json` no longer matches
+  the routes. `check.yml` now pins `GITHUB_TOKEN` to `contents: read`. A pnpm override keeps
+  drizzle-kit's deprecated loader off a vulnerable esbuild. CodeRabbit, Dependabot, issue and
+  pull request templates all point at `develop`. The README is the front door; `assets/` holds its
+  images.
+- **In progress:** nothing. Deferred work is moving from `docs/later.md` onto the GitHub project
+  board; until the board has it, the file is still the list.
+- **Next:** applying the migrations when the server starts, then the repository behind its port,
+  then the `packages/api` routes for capture, process, plan, execute and close.
+- **Open questions:** who makes a task's `rank`. The spec has the field and orders today by it but
+  doesn't say whether the client sends one or the server appends; nothing generates one yet.
+  How the bundled server finds its migration SQL: `bun build` inlines `packages/db`, so a path
+  relative to the module points at the bundle rather than at `packages/db/drizzle`. How the public
+  docs site and this internal `docs/` tree share one root. Blocked: the organisation forces a
+  read-only `GITHUB_TOKEN`, so `release.yml` cannot push or open its pull request until an owner
+  changes it.
