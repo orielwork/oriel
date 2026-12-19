@@ -16,7 +16,7 @@ v0.1 is a single-user HTTP API. Clients (web, mobile, shell) come later and are 
 2. `docs/spec/v0.1.md`: what v0.1 does, the data model, state transitions and API.
 3. `docs/decisions.md`: every decision, with its ID (D01–D70), plus any later changes. Read only the rows your task touches.
 4. `docs/research.md`: only when a task touches product behaviour (what users see, defaults, wording).
-5. The [Oriel project board](https://github.com/orgs/orielwork/projects/1): deferred work, open questions and blocked items, one issue each. Check it (`gh project item-list 1 --owner orielwork`) before proposing anything the repo looks like it is missing. New deferred work goes there as an issue, never into a file in the repo.
+5. The [Oriel project board](https://github.com/orgs/orielwork/projects/1) and the pinned [v0.1 roadmap](https://github.com/orielwork/oriel/issues/37): every piece of remaining work, one issue each. Check them (`gh project item-list 1 --owner orielwork`) before proposing anything the repo looks like it is missing, and pick work up in **Step** order. New work goes there as an issue, never into a file in the repo, with a milestone (`v0.1`, `v0.1 review` or `Later`) and a **Track** (`Core`, `Decision`, `Side`, `Review` or `Later`); a core item also gets a **Step**, and a sub-issue link from the roadmap when it's in `v0.1`. Nothing from `Later` starts until `v0.1 review` is closed.
 
 ## Rules
 
@@ -136,9 +136,9 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   public Oriel project board; there is no to-do file in the repo.
   GitHub deletes merged branches, and `pnpm branches:tidy` clears the local copies.
 - **In progress:** nothing.
-- **Next:** the repository behind its port (soft delete, restore, purge, payload clean-up,
-  activity events in the same transaction) and the static-token `Authenticator` that resolves
-  every request to the workspace, then the routes in spec section 6.
+- **Next:** the core steps of the v0.1 roadmap (#37) in order: authentication and the
+  repository port (#27), then items, tasks, sessions, the close and stats, and deletes (#28 to
+  #32), then the release (#33).
 - **Open questions:** each is a `question` issue on the project board: soft-deleting tasks and
   sessions (#16), how clients learn about deletions (#17), the close and daily stats (#18),
   payload expiry after a reopen (#19), tying a restore to its delete (#20), link parsing (#21),
