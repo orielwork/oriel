@@ -99,6 +99,12 @@ GitHub deletes a branch when its pull request merges. After a merge, run
 remote is gone and whose commits are all in `develop`, and reports any it keeps. Remove a
 worktree once its branch merges, and delete abandoned branches instead of leaving them.
 
+**A pull request into `develop` merges, with a merge commit, as soon as CI passes and every
+CodeRabbit finding is either fixed or filed as an issue**; that needs no further sign-off.
+Reply on each CodeRabbit thread with what was done. CodeRabbit reviews only non-draft pull
+requests into `develop` or `main`, at most one an hour, so ask with `@coderabbitai review`
+once its limit resets.
+
 CI, in `.github/workflows`:
 
 - `check.yml` runs lint, typecheck and tests on every pull request into `main` or
