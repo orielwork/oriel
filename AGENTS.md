@@ -127,7 +127,7 @@ and `main` stay in step. Shared toolchain setup lives in `.github/actions/setup`
 
 _Rewrite this section (don't append) at the end of each task. Keep it under one screen._
 
-- **Done:** v0.1 spec settled and updated on 2026-12-19 (D71 to D74): `/v1/openapi.json` is
+- **Done:** v0.1 spec settled and updated on 2026-12-19: `/v1/openapi.json` is
   public, the workspace starts as `My Workspace` and is renamed through `PATCH /v1/workspace`
   (no `ORIEL_WORKSPACE_NAME`), links are unique absolute `http(s)` URLs matched by
   `linkify-it`, and client timestamps allow five minutes of skew and stay ordered within a
@@ -155,7 +155,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   exists is kept).
 - **In progress:** nothing.
 - **Next:** tasks (#29, once #13 is answered), sessions (#30), the close and stats (#31),
-  deletes (#32), then the release (#33). Session event ordering from D74 lands with #30.
+  deletes (#32), then the release (#33). Session event ordering lands with #30.
 - **Open questions:** each is a `question` issue on the project board: soft-deleting tasks and
   sessions (#16), how clients learn about deletions (#17), the close and daily stats (#18),
   payload expiry after a reopen (#19), tying a restore to its delete (#20), the draft's
