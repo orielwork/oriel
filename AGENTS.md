@@ -118,20 +118,22 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   the workspace-day and archive logic, session durations from event times, and every enum list
   the schema and routes share. `packages/db` has seven tables with check constraints and the
   delete rules as foreign keys, one generated migration, `createDatabase` (foreign keys on, or
-  it refuses to start), `migrateDatabase` and `ensureWorkspace`. `packages/api` builds the app:
-  request id, security headers, request logging, IP lists, rate limit, request timeout, body
-  limit, `problem+json` errors, `/v1/health` and `/v1/openapi.json`. `apps/server` reads the
+  it refuses to start), `migrateDatabase`, `ensureWorkspace` and `createRepository` (the workspace
+  so far). `packages/api` builds the app: request id, security headers, request logging, IP
+  lists, rate limit, bearer-token authentication on everything but `/v1/health`, request
+  timeout, body limit, `problem+json` errors, `/v1/openapi.json` and `GET`/`PATCH
+  /v1/workspace`; its tests run against an in-memory database. `apps/server` reads the
   Zod-validated environment, opens the database, applies pending migrations, creates the single
   workspace on first start (named by `ORIEL_WORKSPACE_NAME`), serves, and drains in-flight
   requests on shutdown. `pnpm build` copies the migrations to `dist/drizzle` beside the bundle.
-  `pnpm check` is green (87 tests).
+  The static-token `Authenticator` maps `ORIEL_TOKEN` to the workspace.
+  `pnpm check` is green (109 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`) and
   fails when `packages/api/openapi.json` is stale. Deferred work and open questions live on the
   public Oriel project board; there is no to-do file in the repo.
 - **In progress:** nothing.
-- **Next:** the repository behind its port (soft delete, restore, purge, payload clean-up,
-  activity events in the same transaction) and the static-token `Authenticator` that resolves
-  every request to the workspace, then the routes in spec section 6.
+- **Next:** capture and process items (#28), once #21 and #22 are answered; then tasks,
+  sessions, the close and stats, and deletes (#29 to #32), then the release (#33).
 - **Open questions:** each is a `question` issue on the project board: soft-deleting tasks and
   sessions (#16), how clients learn about deletions (#17), the close and daily stats (#18),
   payload expiry after a reopen (#19), tying a restore to its delete (#20), link parsing (#21),
