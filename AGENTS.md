@@ -94,10 +94,13 @@ feature branch ──PR──▶ develop ──Release workflow──▶ PR ─�
 ```
 
 **The only other branches are ones with active, unmerged work**, locally and on GitHub.
-GitHub deletes a branch when its pull request merges. After a merge, run
-`pnpm branches:tidy`: it prunes remote-tracking refs and deletes every local branch whose
-remote is gone and whose commits are all in `develop`, and reports any it keeps. Remove a
-worktree once its branch merges, and delete abandoned branches instead of leaving them.
+GitHub deletes a branch in this repository when its pull request merges, when
+auto-delete is on. It may not delete a branch in a fork, so delete it there if it
+is still listed: `pnpm branches:tidy` skips branches whose upstream still exists.
+After a merge, run `pnpm branches:tidy`: it prunes remote-tracking refs and deletes
+every local branch whose remote is gone and whose commits are all in `develop` (or
+`upstream/develop` in a fork), and reports any it keeps. Remove a worktree once its
+branch merges, and delete abandoned branches instead of leaving them.
 
 **A pull request into `develop` merges, with a merge commit, as soon as CI passes and every
 CodeRabbit finding is either fixed or filed as an issue**; that needs no further sign-off.
