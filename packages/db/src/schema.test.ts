@@ -1,9 +1,25 @@
 import { fileURLToPath } from "node:url";
 import { createDatabase, type Database } from "@db/client";
-import { items, rhythmEvents, sessionEvents, sessions, tasks, workspaces } from "@db/schema";
+import {
+  activityEvents,
+  dailyStats,
+  items,
+  sessionEvents,
+  sessions,
+  tasks,
+  workspaces,
+} from "@db/schema";
 import { createClient } from "@libsql/client";
-import type { Item, RhythmEvent, Session, SessionEvent, Task, Workspace } from "@oriel/core";
-import type { InferSelectModel } from "drizzle-orm";
+import type {
+  ActivityEvent,
+  DailyStats,
+  Item,
+  Session,
+  SessionEvent,
+  Task,
+  Workspace,
+} from "@oriel/core";
+import { eq, type InferSelectModel } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { beforeEach, describe, expect, expectTypeOf, it } from "vitest";
 
@@ -16,7 +32,7 @@ const written = { createdAt: NOW, updatedAt: NOW };
 
 let db: Database;
 
-async function refusal(write: Promise<unknown>): Promise<string> {
+async function refusal(write: PromiseLike<unknown>): Promise<string> {
   try {
     await write;
   } catch (error) {
@@ -30,9 +46,43 @@ async function refusal(write: Promise<unknown>): Promise<string> {
 }
 
 async function migrated(): Promise<Database> {
-  const database = createDatabase(createClient({ url: ":memory:" }));
+  const database = await createDatabase(createClient({ url: ":memory:" }));
   await migrate(database, { migrationsFolder: MIGRATIONS });
   return database;
+}
+
+function addItem(id: string) {
+  return db.insert(items).values({ id, workspaceId: WORKSPACE, text: id, ...written });
+}
+
+function addTask(id: string, itemId: string | null = null) {
+  return db
+    .insert(tasks)
+    .values({ id, workspaceId: WORKSPACE, itemId, title: id, nextAction: id, ...written });
+}
+
+function addSession(id: string, taskId: string, ended = false) {
+  return db.insert(sessions).values({
+    id,
+    workspaceId: WORKSPACE,
+    taskId,
+    state: ended ? "ended" : "focus",
+    startedAt: NOW,
+    endedAt: ended ? NOW : null,
+    ...written,
+  });
+}
+
+function addInterruption(id: string, sessionId: string, itemId: string) {
+  return db.insert(sessionEvents).values({
+    id,
+    workspaceId: WORKSPACE,
+    sessionId,
+    type: "interrupt",
+    at: NOW,
+    itemId,
+    createdAt: NOW,
+  });
 }
 
 beforeEach(async () => {
@@ -41,21 +91,29 @@ beforeEach(async () => {
 });
 
 describe("the schema", () => {
-  it("defaults a workspace to UTC, a 04:00 day start and a 14-day Attic", async () => {
+  it("defaults a workspace to UTC, a 04:00 day start and 14, 30 and 30 days", async () => {
     const [workspace] = await db.select().from(workspaces);
 
     expect(workspace).toMatchObject({
       timeZone: "UTC",
       dayStartHour: 4,
-      atticAfterDays: 14,
+      archiveAfterDays: 14,
+      purgeAfterDays: 30,
+      payloadRetentionDays: 30,
     });
+  });
+
+  it("refuses a day-start hour outside the day", async () => {
+    await expect(refusal(db.update(workspaces).set({ dayStartHour: 24 }))).resolves.toMatch(
+      /ws_day_start_range/,
+    );
   });
 
   it("round-trips a captured item, including its raw payload", async () => {
     await db.insert(items).values({
       id: "item-1",
       workspaceId: WORKSPACE,
-      text: "Book the dentist",
+      text: "Book the dentist https://example.com/dentist",
       source: "share",
       payload: { from: "shortcuts" },
       ...written,
@@ -64,23 +122,25 @@ describe("the schema", () => {
     const [item] = await db.select().from(items);
 
     expect(item).toMatchObject({
-      text: "Book the dentist",
+      text: "Book the dentist https://example.com/dentist",
       source: "share",
       payload: { from: "shortcuts" },
-      url: null,
       outcome: null,
       processedAt: null,
+      deletedAt: null,
     });
   });
 
-  it("opens a task with its next action and no dates", async () => {
-    await db.insert(tasks).values({
-      id: "task-1",
-      workspaceId: WORKSPACE,
-      title: "Book the dentist",
-      nextAction: "Find the number",
-      ...written,
-    });
+  it("refuses an outcome without a processing time", async () => {
+    await addItem("item-1");
+
+    await expect(refusal(db.update(items).set({ outcome: "reference" }))).resolves.toMatch(
+      /items_processed_consistent/,
+    );
+  });
+
+  it("opens a task with its next action, no dates and nothing carried", async () => {
+    await addTask("task-1");
 
     const [task] = await db.select().from(tasks);
 
@@ -90,122 +150,145 @@ describe("the schema", () => {
       deadline: null,
       plannedFor: null,
       rank: null,
+      timesCarried: 0,
       completedAt: null,
+      deletedAt: null,
     });
+  });
+
+  it("refuses a blank next action", async () => {
+    await expect(
+      refusal(
+        db.insert(tasks).values({
+          id: "task-1",
+          workspaceId: WORKSPACE,
+          title: "Book the dentist",
+          nextAction: "  ",
+          ...written,
+        }),
+      ),
+    ).resolves.toMatch(/tasks_next_action_nonempty/);
   });
 
   it("starts a session at the default planned focus length", async () => {
-    await db.insert(tasks).values({
-      id: "task-1",
-      workspaceId: WORKSPACE,
-      title: "Book the dentist",
-      nextAction: "Find the number",
-      ...written,
-    });
-    await db.insert(sessions).values({
-      id: "session-1",
-      workspaceId: WORKSPACE,
-      taskId: "task-1",
-      state: "focus",
-      startedAt: NOW,
-      ...written,
-    });
-    await db.insert(sessionEvents).values({
-      id: "event-1",
-      workspaceId: WORKSPACE,
-      sessionId: "session-1",
-      type: "start",
-      at: NOW,
-      ...written,
-    });
+    await addTask("task-1");
+    await addSession("session-1", "task-1");
 
     const [session] = await db.select().from(sessions);
-    const [event] = await db.select().from(sessionEvents);
 
-    expect(session).toMatchObject({ plannedFocusMinutes: 25, endedAt: null });
-    expect(event).toMatchObject({ type: "start", note: null, itemId: null });
+    expect(session).toMatchObject({ plannedFocusMinutes: 25, state: "focus", endedAt: null });
   });
 
   it("allows one unended session per workspace", async () => {
-    const task = async (id: string) => {
-      await db.insert(tasks).values({
-        id,
-        workspaceId: WORKSPACE,
-        title: id,
-        nextAction: id,
-        ...written,
-      });
-    };
-    const session = async (id: string, state: "focus" | "ended") => {
-      await db.insert(sessions).values({
-        id,
-        workspaceId: WORKSPACE,
-        taskId: id,
-        state,
-        startedAt: NOW,
-        ...written,
-      });
-    };
+    await addTask("task-1");
+    await addTask("task-2");
+    await addSession("session-1", "task-1");
 
-    await task("task-1");
-    await task("task-2");
-    await session("task-1", "focus");
-
-    await expect(refusal(session("task-2", "focus"))).resolves.toMatch(/UNIQUE constraint failed/);
+    await expect(refusal(addSession("session-2", "task-2"))).resolves.toMatch(
+      /UNIQUE constraint failed/,
+    );
   });
 
-  it("lets a workspace start a session again once the last one ended", async () => {
-    const task = async (id: string) => {
-      await db.insert(tasks).values({
-        id,
-        workspaceId: WORKSPACE,
-        title: id,
-        nextAction: id,
-        ...written,
-      });
-    };
+  it("lets a workspace start a session again once the last one ended or was deleted", async () => {
+    await addTask("task-1");
+    await addSession("session-1", "task-1", true);
+    await addSession("session-2", "task-1");
+    await db.update(sessions).set({ deletedAt: NOW }).where(eq(sessions.id, "session-2"));
+    await addSession("session-3", "task-1");
 
-    await task("task-1");
-    await task("task-2");
-    await db.insert(sessions).values({
-      id: "task-1",
+    await expect(db.select().from(sessions)).resolves.toHaveLength(3);
+  });
+
+  it("links an item only to an interrupt event", async () => {
+    await addItem("item-1");
+    await addTask("task-1");
+    await addSession("session-1", "task-1");
+
+    await expect(
+      refusal(
+        db.insert(sessionEvents).values({
+          id: "event-1",
+          workspaceId: WORKSPACE,
+          sessionId: "session-1",
+          type: "break",
+          at: NOW,
+          itemId: "item-1",
+          createdAt: NOW,
+        }),
+      ),
+    ).resolves.toMatch(/session_events_item_only_on_interrupt/);
+  });
+
+  it("leaves the snapshot counts of a day empty until the day is closed", async () => {
+    await db
+      .insert(dailyStats)
+      .values({ workspaceId: WORKSPACE, day: "2026-12-19", computedAt: NOW });
+
+    const [day] = await db.select().from(dailyStats);
+
+    expect(day).toMatchObject({
+      itemsCaptured: 0,
+      tasksPlanned: null,
+      tasksCarried: null,
+      tasksReturned: null,
+      swept: false,
+      closed: false,
+    });
+  });
+});
+
+describe("deleting", () => {
+  beforeEach(async () => {
+    await addItem("item-1");
+    await addTask("task-1", "item-1");
+    await addSession("session-1", "task-1");
+    await addInterruption("event-1", "session-1", "item-1");
+    await db.insert(activityEvents).values({
+      id: "activity-1",
       workspaceId: WORKSPACE,
+      type: "task_created",
+      day: "2026-12-19",
+      at: NOW,
+      itemId: "item-1",
       taskId: "task-1",
-      state: "ended",
-      startedAt: NOW,
-      endedAt: NOW,
-      ...written,
     });
-    await db.insert(sessions).values({
-      id: "task-2",
-      workspaceId: WORKSPACE,
-      taskId: "task-2",
-      state: "focus",
-      startedAt: NOW,
-      ...written,
-    });
-
-    await expect(db.select().from(sessions)).resolves.toHaveLength(2);
+    await db
+      .insert(dailyStats)
+      .values({ workspaceId: WORKSPACE, day: "2026-12-19", computedAt: NOW });
   });
 
-  it("records one close a day, and any number of sweeps", async () => {
-    const rhythm = async (id: string, kind: "close" | "sweep") => {
-      await db.insert(rhythmEvents).values({
-        id,
-        workspaceId: WORKSPACE,
-        kind,
-        day: "2026-12-19",
-        at: NOW,
-        stats: { focusMinutes: 50 },
-        ...written,
-      });
-    };
+  it("an item unlinks the tasks and the interruption it started", async () => {
+    await db.delete(items).where(eq(items.id, "item-1"));
 
-    await rhythm("close-1", "close");
-    await expect(refusal(rhythm("close-2", "close"))).resolves.toMatch(/UNIQUE constraint failed/);
+    await expect(db.select().from(tasks)).resolves.toMatchObject([{ id: "task-1", itemId: null }]);
+    await expect(db.select().from(sessionEvents)).resolves.toMatchObject([
+      { id: "event-1", itemId: null },
+    ]);
+  });
 
-    await rhythm("sweep-1", "sweep");
-    await expect(rhythm("sweep-2", "sweep")).resolves.toBeUndefined();
+  it("a task takes its sessions and their events with it", async () => {
+    await db.delete(tasks).where(eq(tasks.id, "task-1"));
+
+    await expect(db.select().from(sessions)).resolves.toHaveLength(0);
+    await expect(db.select().from(sessionEvents)).resolves.toHaveLength(0);
+  });
+
+  it("content leaves the activity log and the daily stats alone", async () => {
+    await db.delete(tasks);
+    await db.delete(items);
+
+    await expect(db.select().from(activityEvents)).resolves.toMatchObject([
+      { id: "activity-1", itemId: "item-1", taskId: "task-1" },
+    ]);
+    await expect(db.select().from(dailyStats)).resolves.toHaveLength(1);
+  });
+
+  it("the workspace takes everything with it", async () => {
+    await db.delete(workspaces);
+
+    for (const table of [items, tasks, sessions, sessionEvents, activityEvents, dailyStats]) {
+      await expect(db.select().from(table)).resolves.toHaveLength(0);
+    }
   });
 });
 
@@ -216,6 +299,7 @@ describe("the schema rows", () => {
     expectTypeOf<InferSelectModel<typeof tasks>>().toExtend<Task>();
     expectTypeOf<InferSelectModel<typeof sessions>>().toExtend<Session>();
     expectTypeOf<InferSelectModel<typeof sessionEvents>>().toExtend<SessionEvent>();
-    expectTypeOf<InferSelectModel<typeof rhythmEvents>>().toExtend<RhythmEvent>();
+    expectTypeOf<InferSelectModel<typeof activityEvents>>().toExtend<ActivityEvent>();
+    expectTypeOf<InferSelectModel<typeof dailyStats>>().toExtend<DailyStats>();
   });
 });

@@ -1,3 +1,9 @@
+export {
+  ACTIVITY_TYPES,
+  type ActivityEvent,
+  type ActivityType,
+  type DailyStats,
+} from "@core/activity";
 export type { Adapters } from "@core/adapters";
 export type { Clock } from "@core/clock";
 export {
@@ -9,23 +15,21 @@ export {
 } from "@core/day";
 export type { IdGenerator } from "@core/ids";
 export {
-  atticCutoff,
+  archiveCutoff,
   ITEM_OUTCOMES,
   ITEM_SOURCES,
   ITEM_VIEWS,
   type Item,
   type ItemAction,
   type ItemOutcome,
-  type ItemSource,
   type ItemState,
   type ItemView,
-  isInAttic,
+  isInArchive,
   isInInbox,
   itemState,
   itemTransition,
 } from "@core/item";
 export type { LogFields, Logger } from "@core/logger";
-export { RHYTHM_KINDS, type RhythmEvent, type RhythmKind } from "@core/rhythm";
 export {
   DEFAULT_PLANNED_FOCUS_MINUTES,
   SESSION_EVENT_TYPES,
@@ -50,8 +54,10 @@ export {
 export { fixedClock, nullLogger } from "@core/testing";
 export type { Transition } from "@core/transition";
 export {
-  DEFAULT_ATTIC_AFTER_DAYS,
+  DEFAULT_ARCHIVE_AFTER_DAYS,
   DEFAULT_DAY_START_HOUR,
+  DEFAULT_PAYLOAD_RETENTION_DAYS,
+  DEFAULT_PURGE_AFTER_DAYS,
   DEFAULT_TIME_ZONE,
   type Workspace,
 } from "@core/workspace";

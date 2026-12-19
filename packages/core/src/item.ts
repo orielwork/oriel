@@ -3,8 +3,6 @@ import { type Transition, type TransitionTable, transition } from "@core/transit
 
 export const ITEM_SOURCES = ["http", "share", "interruption"] as const;
 
-export type ItemSource = (typeof ITEM_SOURCES)[number];
-
 export const ITEM_OUTCOMES = ["task", "reference", "discarded", "done_now"] as const;
 
 export type ItemOutcome = (typeof ITEM_OUTCOMES)[number];
@@ -13,7 +11,7 @@ export type ItemState = "inbox" | ItemOutcome;
 
 export type ItemAction = ItemOutcome | "reopen";
 
-export const ITEM_VIEWS = ["inbox", "attic"] as const;
+export const ITEM_VIEWS = ["inbox", "archive"] as const;
 
 export type ItemView = (typeof ITEM_VIEWS)[number];
 
@@ -21,11 +19,11 @@ export interface Item {
   id: string;
   workspaceId: string;
   text: string;
-  url: string | null;
-  source: ItemSource;
+  source: string;
   payload: unknown;
   outcome: ItemOutcome | null;
   processedAt: number | null;
+  deletedAt: number | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -40,7 +38,7 @@ const ITEM_TRANSITIONS = {
   task: {},
   reference: { reopen: "inbox" },
   discarded: { reopen: "inbox" },
-  done_now: {},
+  done_now: { reopen: "inbox" },
 } as const satisfies TransitionTable<ItemState, ItemAction>;
 
 export function itemState(item: Pick<Item, "outcome">): ItemState {
@@ -51,14 +49,14 @@ export function itemTransition(from: ItemState, action: ItemAction): Transition<
   return transition(ITEM_TRANSITIONS, from, action);
 }
 
-export function atticCutoff(at: number, atticAfterDays: number): number {
-  return at - atticAfterDays * DAY_MS;
+export function archiveCutoff(at: number, archiveAfterDays: number): number {
+  return at - archiveAfterDays * DAY_MS;
 }
 
 export function isInInbox(item: Pick<Item, "outcome" | "createdAt">, cutoff: number): boolean {
   return item.outcome === null && item.createdAt >= cutoff;
 }
 
-export function isInAttic(item: Pick<Item, "outcome" | "createdAt">, cutoff: number): boolean {
+export function isInArchive(item: Pick<Item, "outcome" | "createdAt">, cutoff: number): boolean {
   return item.outcome === "reference" || (item.outcome === null && item.createdAt < cutoff);
 }

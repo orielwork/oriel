@@ -1,38 +1,57 @@
 import {
-  DEFAULT_ATTIC_AFTER_DAYS,
+  ACTIVITY_TYPES,
+  DEFAULT_ARCHIVE_AFTER_DAYS,
   DEFAULT_DAY_START_HOUR,
+  DEFAULT_PAYLOAD_RETENTION_DAYS,
   DEFAULT_PLANNED_FOCUS_MINUTES,
+  DEFAULT_PURGE_AFTER_DAYS,
   DEFAULT_TIME_ZONE,
   ITEM_OUTCOMES,
-  ITEM_SOURCES,
-  RHYTHM_KINDS,
   SESSION_EVENT_TYPES,
   SESSION_STATES,
   TASK_STATUSES,
 } from "@oriel/core";
 import { sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import {
+  check,
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
 const id = () => text("id").primaryKey();
 
 const workspaceId = () =>
   text("workspace_id")
     .notNull()
-    .references(() => workspaces.id);
+    .references(() => workspaces.id, { onDelete: "cascade" });
 
-const timestamps = () => ({
-  createdAt: integer("created_at").notNull(),
-  updatedAt: integer("updated_at").notNull(),
-});
-
-export const workspaces = sqliteTable("workspaces", {
-  id: id(),
-  name: text("name").notNull(),
-  timeZone: text("time_zone").notNull().default(DEFAULT_TIME_ZONE),
-  dayStartHour: integer("day_start_hour").notNull().default(DEFAULT_DAY_START_HOUR),
-  atticAfterDays: integer("attic_after_days").notNull().default(DEFAULT_ATTIC_AFTER_DAYS),
-  ...timestamps(),
-});
+export const workspaces = sqliteTable(
+  "workspaces",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    timeZone: text("time_zone").notNull().default(DEFAULT_TIME_ZONE),
+    dayStartHour: integer("day_start_hour").notNull().default(DEFAULT_DAY_START_HOUR),
+    archiveAfterDays: integer("archive_after_days").notNull().default(DEFAULT_ARCHIVE_AFTER_DAYS),
+    purgeAfterDays: integer("purge_after_days").notNull().default(DEFAULT_PURGE_AFTER_DAYS),
+    payloadRetentionDays: integer("payload_retention_days")
+      .notNull()
+      .default(DEFAULT_PAYLOAD_RETENTION_DAYS),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [
+    check("ws_day_start_range", sql`${t.dayStartHour} between 0 and 23`),
+    check(
+      "ws_positive_days",
+      sql`${t.archiveAfterDays} > 0 and ${t.purgeAfterDays} > 0 and ${t.payloadRetentionDays} > 0`,
+    ),
+  ],
+);
 
 export const items = sqliteTable(
   "items",
@@ -40,14 +59,19 @@ export const items = sqliteTable(
     id: id(),
     workspaceId: workspaceId(),
     text: text("text").notNull(),
-    url: text("url"),
-    source: text("source", { enum: ITEM_SOURCES }).notNull(),
-    payload: text("payload", { mode: "json" }),
+    source: text("source").notNull().default("http"),
+    payload: text("payload", { mode: "json" }).$type<unknown>(),
     outcome: text("outcome", { enum: ITEM_OUTCOMES }),
     processedAt: integer("processed_at"),
-    ...timestamps(),
+    deletedAt: integer("deleted_at"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
   },
-  (table) => [index("items_inbox_idx").on(table.workspaceId, table.outcome, table.createdAt)],
+  (t) => [
+    index("items_inbox_idx").on(t.workspaceId, t.deletedAt, t.outcome, t.createdAt),
+    index("items_updated_idx").on(t.workspaceId, t.updatedAt),
+    check("items_processed_consistent", sql`(${t.outcome} is null) = (${t.processedAt} is null)`),
+  ],
 );
 
 export const tasks = sqliteTable(
@@ -55,7 +79,7 @@ export const tasks = sqliteTable(
   {
     id: id(),
     workspaceId: workspaceId(),
-    itemId: text("item_id").references(() => items.id),
+    itemId: text("item_id").references(() => items.id, { onDelete: "set null" }),
     title: text("title").notNull(),
     nextAction: text("next_action").notNull(),
     trigger: text("trigger"),
@@ -63,12 +87,21 @@ export const tasks = sqliteTable(
     plannedFor: text("planned_for"),
     rank: text("rank"),
     status: text("status", { enum: TASK_STATUSES }).notNull().default("open"),
+    timesCarried: integer("times_carried").notNull().default(0),
     completedAt: integer("completed_at"),
-    ...timestamps(),
+    deletedAt: integer("deleted_at"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
   },
-  (table) => [
-    index("tasks_day_idx").on(table.workspaceId, table.status, table.plannedFor, table.rank),
-    index("tasks_item_idx").on(table.itemId),
+  (t) => [
+    index("tasks_today_idx").on(t.workspaceId, t.deletedAt, t.status, t.plannedFor, t.rank),
+    index("tasks_item_idx").on(t.itemId),
+    index("tasks_updated_idx").on(t.workspaceId, t.updatedAt),
+    check(
+      "tasks_completed_consistent",
+      sql`(${t.status} = 'done') = (${t.completedAt} is not null)`,
+    ),
+    check("tasks_next_action_nonempty", sql`length(trim(${t.nextAction})) > 0`),
   ],
 );
 
@@ -79,18 +112,25 @@ export const sessions = sqliteTable(
     workspaceId: workspaceId(),
     taskId: text("task_id")
       .notNull()
-      .references(() => tasks.id),
+      .references(() => tasks.id, { onDelete: "cascade" }),
     plannedFocusMinutes: integer("planned_focus_minutes")
       .notNull()
       .default(DEFAULT_PLANNED_FOCUS_MINUTES),
-    state: text("state", { enum: SESSION_STATES }).notNull(),
+    state: text("state", { enum: SESSION_STATES }).notNull().default("focus"),
     startedAt: integer("started_at").notNull(),
     endedAt: integer("ended_at"),
-    ...timestamps(),
+    deletedAt: integer("deleted_at"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
   },
-  (table) => [
-    index("sessions_task_idx").on(table.taskId),
-    uniqueIndex("sessions_active_idx").on(table.workspaceId).where(sql`state <> 'ended'`),
+  (t) => [
+    uniqueIndex("sessions_one_active_idx")
+      .on(t.workspaceId)
+      .where(sql`${t.endedAt} is null and ${t.deletedAt} is null`),
+    index("sessions_task_idx").on(t.taskId),
+    index("sessions_started_idx").on(t.workspaceId, t.startedAt),
+    check("sessions_ended_consistent", sql`(${t.state} = 'ended') = (${t.endedAt} is not null)`),
+    check("sessions_focus_positive", sql`${t.plannedFocusMinutes} > 0`),
   ],
 );
 
@@ -101,31 +141,79 @@ export const sessionEvents = sqliteTable(
     workspaceId: workspaceId(),
     sessionId: text("session_id")
       .notNull()
-      .references(() => sessions.id),
+      .references(() => sessions.id, { onDelete: "cascade" }),
     type: text("type", { enum: SESSION_EVENT_TYPES }).notNull(),
     at: integer("at").notNull(),
-    note: text("note"),
-    itemId: text("item_id").references(() => items.id),
-    ...timestamps(),
+    itemId: text("item_id").references(() => items.id, { onDelete: "set null" }),
+    createdAt: integer("created_at").notNull(),
   },
-  (table) => [index("session_events_session_idx").on(table.sessionId, table.at)],
+  (t) => [
+    index("session_events_session_idx").on(t.sessionId, t.at),
+    check(
+      "session_events_item_only_on_interrupt",
+      sql`${t.itemId} is null or ${t.type} = 'interrupt'`,
+    ),
+  ],
 );
 
-export const rhythmEvents = sqliteTable(
-  "rhythm_events",
+export const activityEvents = sqliteTable(
+  "activity_events",
   {
     id: id(),
     workspaceId: workspaceId(),
-    kind: text("kind", { enum: RHYTHM_KINDS }).notNull(),
+    type: text("type", { enum: ACTIVITY_TYPES }).notNull(),
     day: text("day").notNull(),
     at: integer("at").notNull(),
-    stats: text("stats", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
-    ...timestamps(),
+    itemId: text("item_id"),
+    taskId: text("task_id"),
+    sessionId: text("session_id"),
+    source: text("source"),
+    outcome: text("outcome", { enum: ITEM_OUTCOMES }),
+    ageMs: integer("age_ms"),
+    focusMs: integer("focus_ms"),
+    breakMs: integer("break_ms"),
+    interruptedMs: integer("interrupted_ms"),
+    interruptions: integer("interruptions"),
+    timesCarried: integer("times_carried"),
+    count: integer("count"),
   },
-  (table) => [
-    index("rhythm_events_log_idx").on(table.workspaceId, table.kind, table.day),
-    uniqueIndex("rhythm_events_close_idx")
-      .on(table.workspaceId, table.day)
-      .where(sql`kind = 'close'`),
+  (t) => [
+    index("activity_day_idx").on(t.workspaceId, t.day, t.type),
+    index("activity_at_idx").on(t.workspaceId, t.at),
   ],
 );
+
+export const dailyStats = sqliteTable(
+  "daily_stats",
+  {
+    workspaceId: workspaceId(),
+    day: text("day").notNull(),
+    itemsCaptured: integer("items_captured").notNull().default(0),
+    itemsProcessed: integer("items_processed").notNull().default(0),
+    tasksCreated: integer("tasks_created").notNull().default(0),
+    tasksPlanned: integer("tasks_planned"),
+    tasksCompleted: integer("tasks_completed").notNull().default(0),
+    tasksDropped: integer("tasks_dropped").notNull().default(0),
+    tasksCarried: integer("tasks_carried"),
+    tasksReturned: integer("tasks_returned"),
+    sessions: integer("sessions").notNull().default(0),
+    focusMs: integer("focus_ms").notNull().default(0),
+    breakMs: integer("break_ms").notNull().default(0),
+    interruptedMs: integer("interrupted_ms").notNull().default(0),
+    interruptions: integer("interruptions").notNull().default(0),
+    swept: integer("swept", { mode: "boolean" }).notNull().default(false),
+    closed: integer("closed", { mode: "boolean" }).notNull().default(false),
+    computedAt: integer("computed_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.day] })],
+);
+
+export type WorkspaceRow = typeof workspaces.$inferSelect;
+export type ItemRow = typeof items.$inferSelect;
+export type NewItem = typeof items.$inferInsert;
+export type TaskRow = typeof tasks.$inferSelect;
+export type NewTask = typeof tasks.$inferInsert;
+export type SessionRow = typeof sessions.$inferSelect;
+export type SessionEventRow = typeof sessionEvents.$inferSelect;
+export type ActivityEventRow = typeof activityEvents.$inferSelect;
+export type DailyStatsRow = typeof dailyStats.$inferSelect;

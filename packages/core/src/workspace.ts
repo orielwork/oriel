@@ -1,13 +1,17 @@
 export const DEFAULT_TIME_ZONE = "UTC";
 export const DEFAULT_DAY_START_HOUR = 4;
-export const DEFAULT_ATTIC_AFTER_DAYS = 14;
+export const DEFAULT_ARCHIVE_AFTER_DAYS = 14;
+export const DEFAULT_PURGE_AFTER_DAYS = 30;
+export const DEFAULT_PAYLOAD_RETENTION_DAYS = 30;
 
 export interface Workspace {
   id: string;
   name: string;
   timeZone: string;
   dayStartHour: number;
-  atticAfterDays: number;
+  archiveAfterDays: number;
+  purgeAfterDays: number;
+  payloadRetentionDays: number;
   createdAt: number;
   updatedAt: number;
 }

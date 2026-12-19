@@ -102,8 +102,8 @@ openssl rand -hex 32
 # Paste the output into .env as ORIEL_TOKEN
 ```
 
-`ORIEL_TOKEN` is the only required variable. Every other setting — database URL,
-logging, timeouts, rate limit, IP rules — has a default; the names and defaults
+`ORIEL_TOKEN` is the only required variable. Every other setting (database URL,
+logging, timeouts, rate limit, IP rules) has a default; the names and defaults
 are in [`.env.example`](./.env.example) and the table with the reasoning behind
 each one is in section 8 of the [spec](./docs/spec/v0.1.md). An invalid value
 names itself and the server refuses to start.

@@ -14,7 +14,7 @@ v0.1 is a single-user HTTP API. Clients (web, mobile, shell) come later and are 
 
 1. This file.
 2. `docs/spec/v0.1.md`: what v0.1 does, the data model, state transitions and API.
-3. `docs/decisions.md`: every decision, with its ID (D01–D57), plus any later changes. Read only the rows your task touches.
+3. `docs/decisions.md`: every decision, with its ID (D01–D70), plus any later changes. Read only the rows your task touches.
 4. `docs/research.md`: only when a task touches product behaviour (what users see, defaults, wording).
 5. `docs/later.md`: work that is deliberately deferred. Read it before proposing anything the repo looks like it is missing.
 
@@ -28,9 +28,14 @@ v0.1 is a single-user HTTP API. Clients (web, mobile, shell) come later and are 
 6. **Core stays pure.** `packages/core` has no I/O, no framework imports and no runtime-specific APIs. Cloudflare-only or Bun-only code lives behind adapter interfaces.
 7. **Imports.** Inside a package use its own alias (`@core/*`, `@db/*`, `@api/*`, `@server/*`); across packages use the `@oriel/*` name. The mappings are in `tsconfig.base.json` only.
 8. **Routes define the contract.** After changing any route, run `pnpm openapi` and commit `packages/api/openapi.json` in the same change; CI fails when it is stale.
-9. **Comments explain why, or they do not exist.** Write one only when the reason is not obvious from the code: a constraint, a trade-off, or why the obvious alternative was rejected. Never describe what the code does or how it does it; names, types and tests carry that, and anything longer belongs in `docs/`.
+9. **Comments explain why, or they do not exist.** The default is no comment. Write one only when a careful reader would otherwise get it wrong: a constraint from outside the code, a trade-off, or why the obvious alternative was rejected. Never describe what the code does or how it does it; names, types and tests carry that, and anything longer belongs in `docs/`. If a branch needs a comment to make sense, try reshaping the code first. These all get deleted on sight:
+   - restating a type or format: `/** A date in the workspace's day, YYYY-MM-DD. */`
+   - explaining an option a reader can look up: `// h23 rather than hour12: false, which reports midnight as 24`
+   - narrating the next line: `// skip rejected events`, `// one session at a time`
+   - section dividers, column glosses (`// UTC ms`, `// display name`) and TODOs; open work goes in a GitHub issue.
 10. **Update the Status section below** at the end of every task, in the same PR as the code.
 11. **Never commit secrets.** Real tokens go in `.env`, which is git-ignored. `.env.example` lists the variable names and their defaults only.
+12. **No em dashes**, in code, docs, commit messages or pull requests. Use a colon, a comma, parentheses or a new sentence.
 
 ## Stack
 
@@ -107,33 +112,30 @@ and `main` stay in step. Shared toolchain setup lives in `.github/actions/setup`
 
 _Rewrite this section (don't append) at the end of each task. Keep it under one screen._
 
-- **Done:** v0.1 spec settled. `packages/core` now holds the domain: the `Clock`, `IdGenerator`,
-  `Logger` and `Adapters` ports, the `Workspace`, `Item`, `Task`, `Session`, `SessionEvent` and
-  `RhythmEvent` types, the item, task and session state machines as one transition table each,
-  workspace-day and calendar-date logic, the Attic cutoff, and session durations worked out from
-  event times. Every enum is a `const` array so the schema and the Zod route schemas read the same
-  list. `packages/db` has the six tables with their indexes, the generated
-  `drizzle/0000_initial_schema.sql`, and partial unique indexes enforcing one unended session per
-  workspace and one close a day. `packages/api` builds the app: request id, security headers,
-  request logging, IP allow and deny lists, rate limit, request timeout, body limit,
+- **Done:** v0.1 spec settled, then changed: deleting is real and restorable, items keep links
+  in their text, payloads expire, old inbox items move to an archive, and a content-free
+  activity log with a daily stats rollup replaces the old event log. `packages/core` holds the
+  ports, the domain types, the item, task and session state machines (a `done_now` item can be reopened),
+  the workspace-day and archive logic, session durations from event times, and every enum list
+  the schema and routes share. `packages/db` has seven tables with check constraints, the
+  delete rules as foreign keys (cascade or set null), one generated migration
+  `drizzle/0000_initial_schema.sql`, and `createDatabase`, which turns foreign keys on and
+  fails if the driver won't enforce them. `packages/api` builds the app: request id, security
+  headers, request logging, IP allow and deny lists, rate limit, request timeout, body limit,
   `problem+json` errors, `/v1/health` and `/v1/openapi.json`. `apps/server` reads the
-  Zod-validated environment, builds pino, opens the libSQL client, serves with a socket idle
-  timeout and shuts down by draining in-flight requests. `pnpm check` is green (68 tests) and
-  `pnpm build` bundles, with `@libsql/client` left external because it loads a platform binary.
-- **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`, shared
-  setup in `.github/actions/setup`) and fails when `packages/api/openapi.json` no longer matches
-  the routes. `check.yml` now pins `GITHUB_TOKEN` to `contents: read`. A pnpm override keeps
-  drizzle-kit's deprecated loader off a vulnerable esbuild. CodeRabbit, Dependabot, issue and
-  pull request templates all point at `develop`. The README is the front door; `assets/` holds its
-  images.
-- **In progress:** nothing. Deferred work is moving from `docs/later.md` onto the GitHub project
-  board; until the board has it, the file is still the list.
-- **Next:** applying the migrations when the server starts, then the repository behind its port,
-  then the `packages/api` routes for capture, process, plan, execute and close.
-- **Open questions:** who makes a task's `rank`. The spec has the field and orders today by it but
-  doesn't say whether the client sends one or the server appends; nothing generates one yet.
-  How the bundled server finds its migration SQL: `bun build` inlines `packages/db`, so a path
-  relative to the module points at the bundle rather than at `packages/db/drizzle`. How the public
-  docs site and this internal `docs/` tree share one root. Blocked: the organisation forces a
-  read-only `GITHUB_TOKEN`, so `release.yml` cannot push or open its pull request until an owner
-  changes it.
+  Zod-validated environment, builds pino, opens the database, serves with a socket idle timeout
+  and drains in-flight requests on shutdown. `pnpm check` is green (76 tests).
+- **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`) and
+  fails when `packages/api/openapi.json` is stale. `check.yml` limits `GITHUB_TOKEN` to reading
+  contents, and a pnpm override keeps drizzle-kit off a vulnerable esbuild. Deferred work is in
+  issues #3 to #13; `docs/later.md` stays until they are on the project board.
+- **In progress:** nothing.
+- **Next:** migrations and creating the workspace on server start, then the repository behind
+  its port (soft delete, restore, purge, payload clean-up, activity events in the same
+  transaction), then the routes in spec section 6.
+- **Open questions:** listed in the pull request that changed the decisions: what soft-deleting
+  a task does to its sessions, whether `?deleted=true` includes or only lists deleted records,
+  how links are parsed, and how a second close is recorded. Still open from before: who makes a
+  task's `rank`; how the bundled server finds its migration SQL; how the public docs site and
+  this `docs/` tree share one root. Blocked: the organisation forces a read-only
+  `GITHUB_TOKEN`, so `release.yml` can't push or open its pull request.

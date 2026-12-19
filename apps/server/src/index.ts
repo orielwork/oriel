@@ -1,4 +1,5 @@
 import { createApp } from "@oriel/api";
+import { createDatabase } from "@oriel/db";
 import { createAdapters } from "@server/adapters";
 import { ConfigError, readConfig } from "@server/config";
 import { getConnInfo } from "@server/conninfo";
@@ -11,7 +12,7 @@ async function main() {
 
   ensureDatabaseDirectory(config.database.url);
   const client = createDatabaseClient(config.database);
-  await client.execute("select 1");
+  await createDatabase(client);
 
   const app = createApp(createAdapters(logger), {
     getConnInfo,

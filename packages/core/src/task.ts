@@ -22,7 +22,9 @@ export interface Task {
   plannedFor: CalendarDate | null;
   rank: string | null;
   status: TaskStatus;
+  timesCarried: number;
   completedAt: number | null;
+  deletedAt: number | null;
   createdAt: number;
   updatedAt: number;
 }

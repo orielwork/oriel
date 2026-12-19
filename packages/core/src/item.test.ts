@@ -1,8 +1,8 @@
 import {
-  atticCutoff,
+  archiveCutoff,
   type Item,
   type ItemOutcome,
-  isInAttic,
+  isInArchive,
   isInInbox,
   itemState,
   itemTransition,
@@ -35,14 +35,14 @@ describe("itemTransition", () => {
     expect(itemTransition("inbox", "done_now")).toEqual({ allowed: true, state: "done_now" });
   });
 
-  it("reopens a reference or a discard", () => {
+  it("reopens a reference, a discard or a job done at once", () => {
     expect(itemTransition("reference", "reopen")).toEqual({ allowed: true, state: "inbox" });
     expect(itemTransition("discarded", "reopen")).toEqual({ allowed: true, state: "inbox" });
+    expect(itemTransition("done_now", "reopen")).toEqual({ allowed: true, state: "inbox" });
   });
 
-  it("refuses to reopen an item that became a task or was done at once", () => {
+  it("refuses to reopen an item that became a task", () => {
     expect(itemTransition("task", "reopen")).toEqual({ allowed: false });
-    expect(itemTransition("done_now", "reopen")).toEqual({ allowed: false });
   });
 
   it("refuses to process an item twice", () => {
@@ -51,29 +51,29 @@ describe("itemTransition", () => {
   });
 });
 
-describe("the inbox and the Attic", () => {
-  const cutoff = atticCutoff(NOW, 14);
+describe("the inbox and the archive", () => {
+  const cutoff = archiveCutoff(NOW, 14);
 
   it("keeps a recent unprocessed item in the inbox", () => {
     const item = captured(null, NOW - 13 * DAY);
 
     expect(isInInbox(item, cutoff)).toBe(true);
-    expect(isInAttic(item, cutoff)).toBe(false);
+    expect(isInArchive(item, cutoff)).toBe(false);
   });
 
-  it("moves an unprocessed item older than the Attic age out of the inbox", () => {
+  it("moves an unprocessed item older than the archive age out of the inbox", () => {
     const item = captured(null, NOW - 15 * DAY);
 
     expect(isInInbox(item, cutoff)).toBe(false);
-    expect(isInAttic(item, cutoff)).toBe(true);
+    expect(isInArchive(item, cutoff)).toBe(true);
   });
 
   it("counts an item captured exactly on the cutoff as still in the inbox", () => {
     expect(isInInbox(captured(null, cutoff), cutoff)).toBe(true);
   });
 
-  it("lists a reference in the Attic however old it is", () => {
-    expect(isInAttic(captured("reference", NOW), cutoff)).toBe(true);
+  it("lists a reference in the archive however old it is", () => {
+    expect(isInArchive(captured("reference", NOW), cutoff)).toBe(true);
     expect(isInInbox(captured("reference", NOW), cutoff)).toBe(false);
   });
 
@@ -82,7 +82,7 @@ describe("the inbox and the Attic", () => {
       const item = captured(outcome, NOW);
 
       expect(isInInbox(item, cutoff)).toBe(false);
-      expect(isInAttic(item, cutoff)).toBe(false);
+      expect(isInArchive(item, cutoff)).toBe(false);
     }
   });
 });
