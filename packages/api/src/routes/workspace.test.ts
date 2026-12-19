@@ -60,12 +60,25 @@ describe("PATCH /v1/workspace", () => {
     await expect(res.json()).resolves.toMatchObject({ time_zone: "UTC", updated_at: TEST_NOW });
   });
 
+  it("renames the workspace and trims the name", async () => {
+    const res = await patch({ name: " Home " });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({ name: "Home" });
+    expect(await (await app.request("/v1/workspace", authorized())).json()).toMatchObject({
+      name: "Home",
+    });
+  });
+
   it.each([
+    [{ name: "" }, "name"],
+    [{ name: "   " }, "name"],
+    [{ name: "x".repeat(101) }, "name"],
     [{ time_zone: "Mars/Olympus_Mons" }, "time_zone"],
     [{ day_start_hour: 24 }, "day_start_hour"],
     [{ archive_after_days: 0 }, "archive_after_days"],
     [{ purge_after_days: 1.5 }, "purge_after_days"],
-    [{ name: "Renamed" }, "name"],
+    [{ admin: true }, "admin"],
   ])("refuses %j", async (body, field) => {
     const res = await patch(body);
 

@@ -1,4 +1,5 @@
 import { createApp } from "@oriel/api";
+import { DEFAULT_WORKSPACE_NAME } from "@oriel/core";
 import { createDatabase, createRepository, ensureWorkspace, migrateDatabase } from "@oriel/db";
 import { createAdapters, staticTokenAuthenticator, systemClock, uuidV7Ids } from "@server/adapters";
 import { ConfigError, readConfig } from "@server/config";
@@ -17,7 +18,7 @@ async function main() {
   await migrateDatabase(db, migrationsFolder());
   const workspace = await ensureWorkspace(db, {
     id: uuidV7Ids.next(),
-    name: config.workspace.name,
+    name: DEFAULT_WORKSPACE_NAME,
     now: systemClock.now(),
   });
   logger.info({ workspace_id: workspace.id }, "database ready");

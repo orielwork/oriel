@@ -62,5 +62,6 @@ export {
   DEFAULT_PAYLOAD_RETENTION_DAYS,
   DEFAULT_PURGE_AFTER_DAYS,
   DEFAULT_TIME_ZONE,
+  DEFAULT_WORKSPACE_NAME,
   type Workspace,
 } from "@core/workspace";

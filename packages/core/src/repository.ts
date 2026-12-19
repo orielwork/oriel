@@ -3,7 +3,12 @@ import type { Workspace } from "@core/workspace";
 export type WorkspaceChanges = Partial<
   Pick<
     Workspace,
-    "timeZone" | "dayStartHour" | "archiveAfterDays" | "purgeAfterDays" | "payloadRetentionDays"
+    | "name"
+    | "timeZone"
+    | "dayStartHour"
+    | "archiveAfterDays"
+    | "purgeAfterDays"
+    | "payloadRetentionDays"
   >
 >;
 

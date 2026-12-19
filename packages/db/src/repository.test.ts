@@ -33,11 +33,12 @@ describe("the workspace", () => {
   it("changes only the settings it is given, and records when", async () => {
     const updated = await repo.updateWorkspace(
       "ws-1",
-      { timeZone: "Africa/Accra", dayStartHour: 5 },
+      { name: "Home", timeZone: "Africa/Accra", dayStartHour: 5 },
       NOW + 1000,
     );
 
     expect(updated).toMatchObject({
+      name: "Home",
       timeZone: "Africa/Accra",
       dayStartHour: 5,
       archiveAfterDays: 14,
