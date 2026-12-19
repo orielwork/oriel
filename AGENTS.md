@@ -112,31 +112,29 @@ and `main` stay in step. Shared toolchain setup lives in `.github/actions/setup`
 
 _Rewrite this section (don't append) at the end of each task. Keep it under one screen._
 
-- **Done:** v0.1 spec settled, then changed: deleting is real and restorable, items keep links
-  in their text, payloads expire, old inbox items move to an archive, and a content-free
-  activity log with a daily stats rollup replaces the old event log. `packages/core` holds the
-  ports, the domain types, the item, task and session state machines (a `done_now` item can be reopened),
+- **Done:** v0.1 spec settled and changed once (real, restorable deletes; links kept in item
+  text; expiring payloads; the archive; a content-free activity log with daily stats).
+  `packages/core` holds the ports, the domain types, the item, task and session state machines,
   the workspace-day and archive logic, session durations from event times, and every enum list
-  the schema and routes share. `packages/db` has seven tables with check constraints, the
-  delete rules as foreign keys (cascade or set null), one generated migration
-  `drizzle/0000_initial_schema.sql`, and `createDatabase`, which turns foreign keys on and
-  fails if the driver won't enforce them. `packages/api` builds the app: request id, security
-  headers, request logging, IP allow and deny lists, rate limit, request timeout, body limit,
-  `problem+json` errors, `/v1/health` and `/v1/openapi.json`. `apps/server` reads the
-  Zod-validated environment, builds pino, opens the database, serves with a socket idle timeout
-  and drains in-flight requests on shutdown. `pnpm check` is green (79 tests).
+  the schema and routes share. `packages/db` has seven tables with check constraints and the
+  delete rules as foreign keys, one generated migration, `createDatabase` (foreign keys on, or
+  it refuses to start), `migrateDatabase` and `ensureWorkspace`. `packages/api` builds the app:
+  request id, security headers, request logging, IP lists, rate limit, request timeout, body
+  limit, `problem+json` errors, `/v1/health` and `/v1/openapi.json`. `apps/server` reads the
+  Zod-validated environment, opens the database, applies pending migrations, creates the single
+  workspace on first start (named by `ORIEL_WORKSPACE_NAME`), serves, and drains in-flight
+  requests on shutdown. `pnpm build` copies the migrations to `dist/drizzle` beside the bundle.
+  `pnpm check` is green (86 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`) and
-  fails when `packages/api/openapi.json` is stale. `check.yml` limits `GITHUB_TOKEN` to reading
-  contents, and a pnpm override keeps drizzle-kit off a vulnerable esbuild. Deferred work lives on
-  the public Oriel project board with the open questions; there is no to-do file in the repo.
+  fails when `packages/api/openapi.json` is stale. Deferred work and open questions live on the
+  public Oriel project board; there is no to-do file in the repo.
 - **In progress:** nothing.
-- **Next:** migrations and creating the workspace on server start, then the repository behind
-  its port (soft delete, restore, purge, payload clean-up, activity events in the same
-  transaction), then the routes in spec section 6.
+- **Next:** the repository behind its port (soft delete, restore, purge, payload clean-up,
+  activity events in the same transaction) and the static-token `Authenticator` that resolves
+  every request to the workspace, then the routes in spec section 6.
 - **Open questions:** each is a `question` issue on the project board: soft-deleting tasks and
   sessions (#16), how clients learn about deletions (#17), the close and daily stats (#18),
   payload expiry after a reopen (#19), tying a restore to its delete (#20), link parsing (#21),
   client timestamps (#22), the draft's undocumented columns (#23), stale decision wording
-  (#24), who makes a task's `rank` (#13), the docs root (#7), and how the bundled server finds
-  its migration SQL (#12). Blocked: the organisation forces a
-  read-only `GITHUB_TOKEN`, so `release.yml` can't push or open its pull request (#11).
+  (#24), who makes a task's `rank` (#13) and the docs root (#7). Blocked: the organisation
+  forces a read-only `GITHUB_TOKEN`, so `release.yml` can't push or open its pull request (#11).

@@ -136,6 +136,9 @@ To build the server bundle:
 pnpm build
 ```
 
+The bundle is `apps/server/dist/index.js`, with the migrations copied beside it in
+`apps/server/dist/drizzle`.
+
 ## Project structure
 
 ```
@@ -210,8 +213,9 @@ To generate SQL migrations from schema changes:
 pnpm db:generate
 ```
 
-The database layer is still being built out; see [AGENTS.md](./AGENTS.md) for
-the current status.
+The server applies pending migrations on every start, so after generating one,
+restarting `pnpm dev` is enough. The repository itself is still being built out;
+see [AGENTS.md](./AGENTS.md) for the current status.
 
 ## Managing dependencies
 
