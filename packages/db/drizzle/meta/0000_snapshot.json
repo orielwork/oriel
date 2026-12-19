@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "23a76e10-b428-4ea6-817a-18eb324077d8",
+  "id": "e39c3776-242c-4d55-b85a-62b8f68eec9e",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "activity_events": {
@@ -885,7 +885,7 @@
         },
         "tasks_next_action_nonempty": {
           "name": "tasks_next_action_nonempty",
-          "value": "length(trim(\"tasks\".\"next_action\")) > 0"
+          "value": "length(trim(\"tasks\".\"next_action\", ' ' || char(9) || char(10) || char(13))) > 0"
         }
       }
     },

@@ -115,7 +115,7 @@ CREATE TABLE `tasks` (
 	FOREIGN KEY (`workspace_id`) REFERENCES `workspaces`(`id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`item_id`) REFERENCES `items`(`id`) ON UPDATE no action ON DELETE set null,
 	CONSTRAINT "tasks_completed_consistent" CHECK(("tasks"."status" = 'done') = ("tasks"."completed_at" is not null)),
-	CONSTRAINT "tasks_next_action_nonempty" CHECK(length(trim("tasks"."next_action")) > 0)
+	CONSTRAINT "tasks_next_action_nonempty" CHECK(length(trim("tasks"."next_action", ' ' || char(9) || char(10) || char(13))) > 0)
 );
 --> statement-breakpoint
 CREATE INDEX `tasks_today_idx` ON `tasks` (`workspace_id`,`deleted_at`,`status`,`planned_for`,`rank`);--> statement-breakpoint

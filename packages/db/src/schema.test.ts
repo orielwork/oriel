@@ -156,14 +156,14 @@ describe("the schema", () => {
     });
   });
 
-  it("refuses a blank next action", async () => {
+  it.each(["  ", "\t", "\n", " \r\n\t "])("refuses a blank next action %j", async (blank) => {
     await expect(
       refusal(
         db.insert(tasks).values({
           id: "task-1",
           workspaceId: WORKSPACE,
           title: "Book the dentist",
-          nextAction: "  ",
+          nextAction: blank,
           ...written,
         }),
       ),

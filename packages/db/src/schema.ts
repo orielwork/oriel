@@ -101,7 +101,10 @@ export const tasks = sqliteTable(
       "tasks_completed_consistent",
       sql`(${t.status} = 'done') = (${t.completedAt} is not null)`,
     ),
-    check("tasks_next_action_nonempty", sql`length(trim(${t.nextAction})) > 0`),
+    check(
+      "tasks_next_action_nonempty",
+      sql`length(trim(${t.nextAction}, ' ' || char(9) || char(10) || char(13))) > 0`,
+    ),
   ],
 );
 
