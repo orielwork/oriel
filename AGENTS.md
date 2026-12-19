@@ -118,7 +118,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   request logging, IP allow and deny lists, rate limit, request timeout, body limit,
   `problem+json` errors, `/v1/health` and `/v1/openapi.json`. `apps/server` reads the
   Zod-validated environment, builds pino, opens the libSQL client, serves with a socket idle
-  timeout and shuts down by draining in-flight requests. `pnpm check` is green (63 tests) and
+  timeout and shuts down by draining in-flight requests. `pnpm check` is green (68 tests) and
   `pnpm build` bundles, with `@libsql/client` left external because it loads a platform binary.
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`, shared
   setup in `.github/actions/setup`) and fails when `packages/api/openapi.json` no longer matches

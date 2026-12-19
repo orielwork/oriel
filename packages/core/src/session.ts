@@ -89,18 +89,22 @@ export function sessionDurations(
   let since = 0;
 
   for (const event of [...events].sort((a, b) => a.at - b.at)) {
+    const next = sessionTransition(state, event.type);
+    if (!next.allowed) {
+      continue;
+    }
     if (state !== null) {
       addSpan(durations, state, event.at - since);
     }
     if (event.type === "interrupt") {
       durations.interruptions += 1;
     }
-    state = SESSION_EVENTS[event.type].to;
+    state = next.state;
     since = event.at;
   }
 
   if (state !== null) {
-    addSpan(durations, state, at - since);
+    addSpan(durations, state, Math.max(0, at - since));
   }
 
   return durations;

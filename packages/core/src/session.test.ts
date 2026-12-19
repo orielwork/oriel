@@ -108,4 +108,39 @@ describe("sessionDurations", () => {
       interruptions: 0,
     });
   });
+
+  it("never measures a negative span when the clock is behind the last event", () => {
+    expect(sessionDurations([event("start", 10)], START)).toEqual({
+      focusMs: 0,
+      interruptedMs: 0,
+      breakMs: 0,
+      interruptions: 0,
+    });
+  });
+
+  it("ignores events the session could not have taken", () => {
+    const events = [
+      event("start", 0),
+      event("end", 10),
+      event("resume", 20),
+      event("interrupt", 25),
+    ];
+
+    expect(sessionDurations(events, START + 30 * MINUTE)).toEqual({
+      focusMs: 10 * MINUTE,
+      interruptedMs: 0,
+      breakMs: 0,
+      interruptions: 0,
+    });
+  });
+
+  it("keeps the given order for events at the same instant", () => {
+    const events = [event("start", 0), event("end", 10), event("interrupt", 10)];
+
+    expect(sessionDurations(events, START + 20 * MINUTE)).toMatchObject({
+      focusMs: 10 * MINUTE,
+      interruptedMs: 0,
+      interruptions: 0,
+    });
+  });
 });

@@ -44,6 +44,10 @@ describe("addDays", () => {
   it("crosses a year", () => {
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
   });
+
+  it("keeps a year below 100 as written", () => {
+    expect(addDays("0099-12-31", 1)).toBe("0100-01-01");
+  });
 });
 
 describe("daysBetween", () => {
@@ -52,5 +56,9 @@ describe("daysBetween", () => {
     expect(daysBetween("2026-12-19", "2026-12-18")).toBe(-1);
     expect(daysBetween("2026-12-19", "2026-12-19")).toBe(0);
     expect(daysBetween("2026-12-05", "2026-12-19")).toBe(14);
+  });
+
+  it("keeps a year below 100 as written", () => {
+    expect(daysBetween("0099-12-31", "0100-01-01")).toBe(1);
   });
 });

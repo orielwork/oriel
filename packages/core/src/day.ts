@@ -41,11 +41,13 @@ function format(year: number, month: number, day: number): CalendarDate {
 }
 
 function midnightUtc(date: CalendarDate): number {
-  return Date.UTC(
+  const midnight = new Date(0);
+  midnight.setUTCFullYear(
     Number(date.slice(0, 4)),
     Number(date.slice(5, 7)) - 1,
     Number(date.slice(8, 10)),
   );
+  return midnight.getTime();
 }
 
 export function addDays(date: CalendarDate, days: number): CalendarDate {
