@@ -124,7 +124,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   Zod-validated environment, opens the database, applies pending migrations, creates the single
   workspace on first start (named by `ORIEL_WORKSPACE_NAME`), serves, and drains in-flight
   requests on shutdown. `pnpm build` copies the migrations to `dist/drizzle` beside the bundle.
-  `pnpm check` is green (86 tests).
+  `pnpm check` is green (87 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`) and
   fails when `packages/api/openapi.json` is stale. Deferred work and open questions live on the
   public Oriel project board; there is no to-do file in the repo.

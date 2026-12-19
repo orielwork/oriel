@@ -1,13 +1,21 @@
 import { fileURLToPath } from "node:url";
 import type { Database } from "@db/client";
-import { type WorkspaceRow, workspaces } from "@db/schema";
+import { workspaces } from "@db/schema";
+import type { Workspace } from "@oriel/core";
 import { asc } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 
 export const MIGRATIONS_FOLDER = fileURLToPath(new URL("../drizzle", import.meta.url));
 
+// Drizzle reads the journal before it applies anything, so two starts can both pick the same
+// pending migration and the slower one fails on the tables the faster one just created.
+// Reading the journal again settles it: whatever is still pending then is a real failure.
 export async function migrateDatabase(db: Database, folder: string): Promise<void> {
-  await migrate(db, { migrationsFolder: folder });
+  try {
+    await migrate(db, { migrationsFolder: folder });
+  } catch {
+    await migrate(db, { migrationsFolder: folder });
+  }
 }
 
 export interface NewWorkspace {
@@ -16,7 +24,7 @@ export interface NewWorkspace {
   now: number;
 }
 
-export async function ensureWorkspace(db: Database, fresh: NewWorkspace): Promise<WorkspaceRow> {
+export async function ensureWorkspace(db: Database, fresh: NewWorkspace): Promise<Workspace> {
   return db.transaction(
     async (tx) => {
       const [existing] = await tx

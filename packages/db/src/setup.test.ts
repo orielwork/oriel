@@ -1,3 +1,6 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createDatabase, type Database } from "@db/client";
 import { workspaces } from "@db/schema";
 import { ensureWorkspace, MIGRATIONS_FOLDER, migrateDatabase } from "@db/setup";
@@ -18,6 +21,20 @@ describe("migrateDatabase", () => {
     await migrateDatabase(db, MIGRATIONS_FOLDER);
 
     await expect(db.select().from(workspaces)).resolves.toEqual([]);
+  });
+
+  it("lets two starts migrate the same database at once", async () => {
+    const url = `file:${join(mkdtempSync(join(tmpdir(), "oriel-migrate-")), "oriel.db")}`;
+    const first = await createDatabase(createClient({ url }));
+    const second = await createDatabase(createClient({ url }));
+
+    await expect(
+      Promise.all([
+        migrateDatabase(first, MIGRATIONS_FOLDER),
+        migrateDatabase(second, MIGRATIONS_FOLDER),
+      ]),
+    ).resolves.toBeDefined();
+    await expect(first.select().from(workspaces)).resolves.toEqual([]);
   });
 
   it("refuses a folder without migrations", async () => {
