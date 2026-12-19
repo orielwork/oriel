@@ -16,12 +16,16 @@ export async function testAdapters(): Promise<Adapters> {
   const db = await createDatabase(createClient({ url: ":memory:" }));
   await migrateDatabase(db, MIGRATIONS_FOLDER);
   await ensureWorkspace(db, { id: TEST_WORKSPACE, name: "My Workspace", now: TEST_NOW });
+  let nextId = 1;
+  const ids: Adapters["ids"] = {
+    next: () => `0193c0de-0000-7000-8000-${String(nextId++).padStart(12, "0")}`,
+  };
 
   return {
-    repo: createRepository(db),
+    repo: createRepository(db, ids),
     auth: { workspaceFor: async (token) => (token === TEST_TOKEN ? TEST_WORKSPACE : null) },
     clock: fixedClock(TEST_NOW),
-    ids: { next: () => "0193c0de-0000-7000-8000-000000000000" },
+    ids,
     logger: nullLogger,
   };
 }
