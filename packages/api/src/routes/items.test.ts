@@ -116,6 +116,7 @@ describe("POST /v1/items", () => {
     [{ url: "http://" }],
     [{ text: 5 }],
     [{ id: "not-a-uuid", text: "hello" }],
+    [{ id: "550e8400-e29b-41d4-a716-446655440000", text: "hello" }],
     [{ text: "hello", admin: true }],
   ])("refuses %j", async (body) => {
     const res = await captureJson(body);
@@ -154,10 +155,17 @@ describe("POST /v1/items", () => {
   });
 
   it("treats empty optional form fields as omitted", async () => {
-    const res = await captureForm({ text: "Just text", url: "", id: "" });
+    const res = await captureForm({ text: "Just text", url: "", id: "", captured_at: "" });
 
     expect(res.status).toBe(201);
     await expect(res.json()).resolves.toMatchObject({ text: "Just text", source: "http" });
+  });
+
+  it("accepts a signed past form timestamp", async () => {
+    const res = await captureForm({ text: "Past", captured_at: "-1000" });
+
+    expect(res.status).toBe(201);
+    await expect(res.json()).resolves.toMatchObject({ created_at: -1000, updated_at: TEST_NOW });
   });
 
   it("keeps a captured_at in the past and clamps up to five minutes of skew", async () => {
@@ -175,6 +183,9 @@ describe("POST /v1/items", () => {
 
     const tooFar = await captureJson({ text: "Future", captured_at: TEST_NOW + 5 * 60_000 + 1 });
     expect(tooFar.status).toBe(400);
+
+    const outOfRange = await captureJson({ text: "Old", captured_at: -8640000000000001 });
+    expect(outOfRange.status).toBe(400);
   });
 
   it("returns the existing item when a capture reuses its id", async () => {
@@ -193,6 +204,27 @@ describe("POST /v1/items", () => {
     });
     const list = await app.request("/v1/items", authorized());
     await expect(list.json()).resolves.toMatchObject({ items: [{ id: ITEM_ID }] });
+  });
+
+  it("treats a case-only id retry as the same item", async () => {
+    const first = await captureJson({ id: ITEM_ID, text: "Original" });
+    expect(first.status).toBe(201);
+
+    const retry = await captureJson({ id: ITEM_ID.toUpperCase(), text: "Different" });
+    expect(retry.status).toBe(200);
+    await expect(retry.json()).resolves.toMatchObject({ id: ITEM_ID, text: "Original" });
+  });
+
+  it("accepts JSON content types with parameters", async () => {
+    const res = await app.request(
+      "/v1/items",
+      authorized({
+        method: "POST",
+        headers: { "content-type": "application/json ; charset=utf-8" },
+        body: JSON.stringify({ text: "Hello" }),
+      }),
+    );
+    expect(res.status).toBe(201);
   });
 
   it("refuses malformed JSON, unsupported content types and missing content types", async () => {
@@ -308,6 +340,13 @@ describe("GET /v1/items", () => {
     });
   });
 
+  it("treats an empty cursor as the first page", async () => {
+    await captureJson({ text: "Only" });
+    const res = await app.request("/v1/items?cursor=", authorized());
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({ items: [{ text: "Only" }] });
+  });
+
   it.each([
     "view=lost",
     "limit=0",
@@ -315,6 +354,7 @@ describe("GET /v1/items", () => {
     "limit=wat",
     "cursor=bad",
     "cursor=v1:1:",
+    "cursor=v1::id",
     "cursor=v1:notanint:id",
     "deleted=yes",
   ])("refuses %s", async (query) => {
@@ -460,6 +500,8 @@ describe("POST /v1/items/{id}/process", () => {
     [{ outcome: "reference", tasks: [{ title: "Nope" }] }],
     [{ outcome: "task", tasks: [{ title: "   " }] }],
     [{ outcome: "task", tasks: [{ title: "Okay", next_action: " " }] }],
+    [{ outcome: "task", tasks: [{ title: "a\u0000b" }] }],
+    [{ outcome: "task", tasks: [{ title: "Okay", next_action: "a\u0000b" }] }],
     [{ outcome: "task", tasks: [{ title: "Okay", deadline: "next week" }] }],
     [{ outcome: "nonsense" }],
     [{ outcome: "reference", extra: true }],

@@ -270,8 +270,7 @@
             "type": "string"
           },
           "captured_at": {
-            "type": "string",
-            "pattern": "^\\d+$"
+            "type": "string"
           },
           "source": {
             "type": "string",
@@ -467,26 +466,36 @@
         ]
       },
       "ItemProcessing": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ProcessTaskItem"
+          },
+          {
+            "$ref": "#/components/schemas/ProcessNonTaskItem"
+          }
+        ]
+      },
+      "ProcessTaskItem": {
         "type": "object",
         "properties": {
           "outcome": {
             "type": "string",
             "enum": [
-              "task",
-              "reference",
-              "discarded",
-              "done_now"
+              "task"
             ]
           },
           "tasks": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TaskDraft"
-            }
+            },
+            "minItems": 1,
+            "maxItems": 200
           }
         },
         "required": [
-          "outcome"
+          "outcome",
+          "tasks"
         ],
         "additionalProperties": false
       },
@@ -522,6 +531,30 @@
         },
         "required": [
           "title"
+        ],
+        "additionalProperties": false
+      },
+      "ProcessNonTaskItem": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "reference",
+              "discarded",
+              "done_now"
+            ]
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskDraft"
+            },
+            "maxItems": 0
+          }
+        },
+        "required": [
+          "outcome"
         ],
         "additionalProperties": false
       }
@@ -813,8 +846,38 @@
               }
             }
           },
+          "403": {
+            "description": "Address not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "The workspace no longer exists",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Request timed out",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -833,7 +896,7 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "format": "uuid"
             },
             "required": true,
             "name": "id",
@@ -871,8 +934,38 @@
               }
             }
           },
+          "403": {
+            "description": "Address not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "The item does not exist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Request timed out",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -891,7 +984,7 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "format": "uuid"
             },
             "required": true,
             "name": "id",
@@ -939,6 +1032,16 @@
               }
             }
           },
+          "403": {
+            "description": "Address not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "The item does not exist",
             "content": {
@@ -958,18 +1061,48 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Request body too large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Request timed out",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
     },
     "/v1/items/{id}/reopen": {
       "post": {
-        "summary": "Return an item to the inbox",
+        "summary": "Reopen a processed item",
         "parameters": [
           {
             "schema": {
               "type": "string",
-              "minLength": 1
+              "format": "uuid"
             },
             "required": true,
             "name": "id",
@@ -978,7 +1111,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The item back in the inbox",
+            "description": "The reopened item",
             "content": {
               "application/json": {
                 "schema": {
@@ -1007,6 +1140,16 @@
               }
             }
           },
+          "403": {
+            "description": "Address not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "The item does not exist",
             "content": {
@@ -1019,6 +1162,26 @@
           },
           "409": {
             "description": "The item cannot be reopened from its current outcome",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Request timed out",
             "content": {
               "application/problem+json": {
                 "schema": {

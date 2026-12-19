@@ -73,7 +73,7 @@ const ItemListJson = z
 
 const CaptureJson = z
   .strictObject({
-    id: z.uuid().optional(),
+    id: z.uuid({ version: "v7" }).optional(),
     text: z.string().optional(),
     url: z.string().optional(),
     captured_at: z.int().optional(),
@@ -87,12 +87,12 @@ const CaptureForm = z
     id: z.string().optional(),
     text: z.string().optional(),
     url: z.string().optional(),
-    captured_at: z.string().regex(/^\d+$/, "must be UTC milliseconds").optional(),
+    captured_at: z.string().optional(),
     source: CaptureSources.optional(),
   })
   .openapi("CaptureForm");
 
-const ItemParams = z.object({ id: z.string().min(1) });
+const ItemParams = z.object({ id: z.uuid({ version: "v7" }) });
 
 const ListItemsQuery = z.object({
   view: z.enum(ITEM_VIEWS).default("inbox"),
@@ -101,25 +101,36 @@ const ListItemsQuery = z.object({
   deleted: z.enum(["true", "false"]).optional(),
 });
 
+const TaskText = z
+  .string()
+  .refine((value) => value.trim().length > 0, "must not be blank")
+  .refine((value) => !value.includes("\0"), "must not contain NUL");
+
 const TaskDraft = z
   .strictObject({
-    title: z.string().refine((value) => value.trim().length > 0, "must not be blank"),
-    next_action: z
-      .string()
-      .refine((value) => value.trim().length > 0, "must not be blank")
-      .optional(),
+    title: TaskText,
+    next_action: TaskText.optional(),
     trigger: z.string().nullable().optional(),
     deadline: z.iso.date().nullable().optional(),
     planned_for: z.iso.date().nullable().optional(),
   })
   .openapi("TaskDraft");
 
-const ProcessItem = z
+const ProcessTask = z
   .strictObject({
-    outcome: z.enum(ITEM_OUTCOMES),
-    tasks: z.array(TaskDraft).optional(),
+    outcome: z.literal("task"),
+    tasks: z.array(TaskDraft).min(1).max(200),
   })
-  .openapi("ItemProcessing");
+  .openapi("ProcessTaskItem");
+
+const ProcessNonTask = z
+  .strictObject({
+    outcome: z.enum(["reference", "discarded", "done_now"]),
+    tasks: z.array(TaskDraft).max(0).optional(),
+  })
+  .openapi("ProcessNonTaskItem");
+
+const ProcessItem = z.union([ProcessTask, ProcessNonTask]).openapi("ItemProcessing");
 
 function toItem(item: Item): z.infer<typeof ItemJson> {
   return {
@@ -206,7 +217,10 @@ const listRoute = createRoute({
     },
     400: problemResponse("An invalid cursor or query"),
     401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
     404: problemResponse("The workspace no longer exists"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
   },
 });
 
@@ -219,7 +233,10 @@ const getRoute = createRoute({
     200: detailResponse("The item and its tasks"),
     400: problemResponse("An invalid item id"),
     401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
     404: problemResponse("The item does not exist"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
   },
 });
 
@@ -238,22 +255,29 @@ const processRoute = createRoute({
     200: detailResponse("The processed item and any tasks it created"),
     400: problemResponse("Invalid processing input"),
     401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
     404: problemResponse("The item does not exist"),
     409: problemResponse("The item is not in the inbox"),
+    413: problemResponse("Request body too large"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
   },
 });
 
 const reopenRoute = createRoute({
   method: "post",
   path: "/items/{id}/reopen",
-  summary: "Return an item to the inbox",
+  summary: "Reopen a processed item",
   request: { params: ItemParams },
   responses: {
-    200: detailResponse("The item back in the inbox"),
+    200: detailResponse("The reopened item"),
     400: problemResponse("An invalid item id"),
     401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
     404: problemResponse("The item does not exist"),
     409: problemResponse("The item cannot be reopened from its current outcome"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
   },
 });
 
@@ -270,12 +294,14 @@ function encodeCursor(cursor: ItemCursor): string {
 
 function decodeCursor(value: string): ItemCursor {
   const parts = value.split(":");
-  const createdAt = Number(parts[1]);
-  const id = parts[2];
-  if (parts.length !== 3 || parts[0] !== "v1" || !Number.isSafeInteger(createdAt) || !id) {
+  if (parts.length !== 3 || parts[0] !== "v1" || !/^-?\d+$/.test(parts[1] ?? "") || !parts[2]) {
     throw new HTTPException(400, { message: "The cursor is not valid" });
   }
-  return { createdAt, id };
+  const createdAt = Number(parts[1]);
+  if (!Number.isSafeInteger(createdAt)) {
+    throw new HTTPException(400, { message: "The cursor is not valid" });
+  }
+  return { createdAt, id: parts[2] };
 }
 
 interface CaptureFields {
@@ -292,10 +318,14 @@ function formValue(value: string | undefined): string | undefined {
 }
 
 function parseCapturedAt(value: string | undefined): number | undefined {
-  if (value === undefined) {
+  const normalized = formValue(value);
+  if (normalized === undefined) {
     return undefined;
   }
-  const at = Number(value);
+  if (!/^-?\d+$/.test(normalized)) {
+    throw new HTTPException(400, { message: "captured_at must be UTC milliseconds" });
+  }
+  const at = Number(normalized);
   if (!Number.isSafeInteger(at)) {
     throw new HTTPException(400, { message: "captured_at must be UTC milliseconds" });
   }
@@ -327,6 +357,12 @@ export function itemsRoutes() {
           message: "Send the capture as application/json, a form or text/plain",
         });
       }
+      const current = c.req.header("content-type");
+      if (type !== undefined && current !== undefined && current !== type) {
+        const headers = new Headers(c.req.raw.headers);
+        headers.set("content-type", type);
+        c.req.raw = new Request(c.req.raw, { headers });
+      }
     }
     await next();
   });
@@ -343,7 +379,7 @@ export function itemsRoutes() {
       if (type === "application/json") {
         const body = c.req.valid("json") as z.infer<typeof CaptureJson>;
         fields = {
-          id: body.id,
+          id: body.id?.toLowerCase(),
           text: body.text,
           url: body.url,
           capturedAt: body.captured_at,
@@ -352,15 +388,15 @@ export function itemsRoutes() {
         };
       } else if (type === "application/x-www-form-urlencoded") {
         const body = c.req.valid("form") as z.infer<typeof CaptureForm>;
-        const id = formValue(body.id);
-        if (id !== undefined && !z.uuid().safeParse(id).success) {
-          throw new HTTPException(400, { message: "id must be a UUID" });
+        const id = formValue(body.id)?.toLowerCase();
+        if (id !== undefined && !z.uuid({ version: "v7" }).safeParse(id).success) {
+          throw new HTTPException(400, { message: "id must be a UUIDv7" });
         }
         fields = {
           id,
           text: body.text,
           url: formValue(body.url),
-          capturedAt: parseCapturedAt(formValue(body.captured_at)),
+          capturedAt: parseCapturedAt(body.captured_at),
           source: body.source ?? "http",
           payload: undefined,
         };
@@ -398,6 +434,9 @@ export function itemsRoutes() {
           message: "captured_at cannot be more than 5 minutes in the future",
         });
       }
+      if (capturedAt < -8_640_000_000_000_000 || capturedAt > 8_640_000_000_000_000) {
+        throw new HTTPException(400, { message: "captured_at is outside the supported range" });
+      }
       const result = await repo.createItem(workspace, {
         id: fields.id ?? ids.next(),
         text,
@@ -412,7 +451,8 @@ export function itemsRoutes() {
       const query = c.req.valid("query");
       const { repo, clock } = c.var.adapters;
       const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
-      const before = query.cursor === undefined ? undefined : decodeCursor(query.cursor);
+      const before =
+        query.cursor === undefined || query.cursor === "" ? undefined : decodeCursor(query.cursor);
       const rows = await repo.listItems(workspace.id, {
         view: query.view,
         cutoff: archiveCutoff(clock.now(), workspace.archiveAfterDays),
@@ -430,7 +470,7 @@ export function itemsRoutes() {
     })
     .openapi(getRoute, async (c) => {
       const { repo } = c.var.adapters;
-      const details = await repo.getItem(c.var.workspaceId, c.req.param("id"), false);
+      const details = await repo.getItem(c.var.workspaceId, c.req.param("id").toLowerCase(), false);
       if (details === null) {
         throw new HTTPException(404, { message: "The item does not exist" });
       }
@@ -454,7 +494,7 @@ export function itemsRoutes() {
       const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
       const result = await repo.processItem(
         workspace,
-        c.req.param("id"),
+        c.req.param("id").toLowerCase(),
         body.outcome,
         toDrafts(tasks, ids),
         clock.now(),
@@ -470,7 +510,7 @@ export function itemsRoutes() {
     .openapi(reopenRoute, async (c) => {
       const { repo, clock } = c.var.adapters;
       const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
-      const result = await repo.reopenItem(workspace, c.req.param("id"), clock.now());
+      const result = await repo.reopenItem(workspace, c.req.param("id").toLowerCase(), clock.now());
       if (result.kind === "missing") {
         throw new HTTPException(404, { message: "The item does not exist" });
       }

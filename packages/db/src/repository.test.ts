@@ -65,7 +65,7 @@ describe("the workspace", () => {
 describe("items", () => {
   it("captures once and logs item_captured in the workspace day", async () => {
     const ws = await workspace();
-    const createdAt = NOW - 10_000;
+    const createdAt = NOW - 30 * 60 * 60 * 1000;
 
     const first = await repo.createItem(ws, {
       id: "item-1",
@@ -234,6 +234,36 @@ describe("items", () => {
       }),
     ]);
     await expect(repo.reopenItem(ws, "missing", NOW)).resolves.toEqual({ kind: "missing" });
+  });
+
+  it("rolls back processing when writing the activity event fails", async () => {
+    const ws = await workspace();
+    await repo.createItem(ws, {
+      id: "item-rollback",
+      text: "Will fail",
+      source: "http",
+      payload: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+
+    const eventsBefore = await db.select().from(activityEvents);
+    const failingRepo = createRepository(db, {
+      next: () => eventsBefore[0]?.id ?? "duplicate-id",
+    });
+
+    await expect(
+      failingRepo.processItem(ws, "item-rollback", "reference", [], NOW + 1000),
+    ).rejects.toThrow();
+
+    const stored = await db.select().from(items).where(eq(items.id, "item-rollback"));
+    expect(stored[0]).toMatchObject({
+      outcome: null,
+      processedAt: null,
+      updatedAt: NOW,
+    });
+    const events = await db.select().from(activityEvents);
+    expect(events.filter((event) => event.itemId === "item-rollback")).toHaveLength(1);
   });
 
   it("hides deleted items unless asked, in reads and lists", async () => {
