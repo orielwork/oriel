@@ -127,33 +127,35 @@ and `main` stay in step. Shared toolchain setup lives in `.github/actions/setup`
 
 _Rewrite this section (don't append) at the end of each task. Keep it under one screen._
 
-- **Done:** v0.1 spec settled and changed once (real, restorable deletes; links kept in item
-  text; expiring payloads; the archive; a content-free activity log with daily stats).
-  `packages/core` holds the ports, the domain types, the item, task and session state machines,
-  the workspace-day and archive logic, session durations from event times, and every enum list
-  the schema and routes share. `packages/db` has seven tables with check constraints and the
-  delete rules as foreign keys, one generated migration, `createDatabase` (foreign keys on, or
-  it refuses to start), `migrateDatabase`, `ensureWorkspace` and `createRepository` (the workspace
-  so far). `packages/api` builds the app: request id, security headers, request logging, IP
-  lists, rate limit, bearer-token authentication on everything but `/v1/health`, request
-  timeout, body limit, `problem+json` errors, `/v1/openapi.json` and `GET`/`PATCH
-  /v1/workspace`; its tests run against an in-memory database. `apps/server` reads the
-  Zod-validated environment, opens the database, applies pending migrations, creates the single
-  workspace on first start (named by `ORIEL_WORKSPACE_NAME`), serves, and drains in-flight
-  requests on shutdown. `pnpm build` copies the migrations to `dist/drizzle` beside the bundle.
-  The static-token `Authenticator` maps `ORIEL_TOKEN` to the workspace.
-  `pnpm check` is green (109 tests).
+- **Done:** v0.1 spec settled and updated on 2026-12-19 (D71 to D74): `/v1/openapi.json` is
+  public, the workspace starts as `My Workspace` and is renamed through `PATCH /v1/workspace`
+  (no `ORIEL_WORKSPACE_NAME`), links are unique absolute `http(s)` URLs matched by
+  `linkify-it`, and client timestamps allow five minutes of skew and stay ordered within a
+  session. `packages/core` holds the ports, domain types, item/task/session state machines,
+  workspace-day and archive logic, session durations from event times, shared enum lists and
+  `DEFAULT_WORKSPACE_NAME`. `packages/db` has seven tables with check constraints and
+  foreign-key delete rules, one generated migration, `createDatabase`, `migrateDatabase`,
+  `ensureWorkspace` and `createRepository` (the workspace so far). `packages/api` builds the
+  app: request id, security headers, request logging, IP lists, rate limit, bearer
+  authentication on everything except `/v1/health` and `/v1/openapi.json`, bearer-token
+  grammar checked at startup, JSON content type required for workspace `PATCH`, request
+  timeout, body limit, `problem+json` errors, the public OpenAPI document with `security: []`,
+  and `GET`/`PATCH /v1/workspace` including a trimmed `name` of 1 to 100 characters; tests run
+  against an in-memory database. `apps/server` reads the validated environment, applies
+  migrations, creates the single workspace named `My Workspace` on first start, serves, and
+  drains in-flight requests on shutdown. `pnpm build` copies the migrations beside the bundle.
+  `pnpm check` is green (117 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`) and
   fails when `packages/api/openapi.json` is stale. Deferred work and open questions live on the
-  public Oriel project board; there is no to-do file in the repo.
-  GitHub deletes branches merged in this repo, and `pnpm branches:tidy` clears local copies
-  (a fork branch that still exists is kept).
+  public Oriel project board; there is no to-do file in the repo. GitHub deletes branches
+  merged in this repo, and `pnpm branches:tidy` clears local copies (a fork branch that still
+  exists is kept).
 - **In progress:** nothing.
-- **Next:** capture and process items (#28), once #21 and #22 are answered; then tasks,
-  sessions, the close and stats, and deletes (#29 to #32), then the release (#33).
+- **Next:** capture and process items (#28), now that #21 and #22 are settled in D73 and D74;
+  then tasks, sessions, the close and stats, and deletes (#29 to #32), then the release (#33).
 - **Open questions:** each is a `question` issue on the project board: soft-deleting tasks and
   sessions (#16), how clients learn about deletions (#17), the close and daily stats (#18),
-  payload expiry after a reopen (#19), tying a restore to its delete (#20), link parsing (#21),
-  client timestamps (#22), the draft's undocumented columns (#23), stale decision wording
-  (#24), who makes a task's `rank` (#13) and the docs root (#7). Blocked: the organisation
-  forces a read-only `GITHUB_TOKEN`, so `release.yml` can't push or open its pull request (#11).
+  payload expiry after a reopen (#19), tying a restore to its delete (#20), the draft's
+  undocumented columns (#23), stale decision wording (#24), who makes a task's `rank` (#13)
+  and the docs root (#7). Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so
+  `release.yml` can't push or open its pull request (#11).
