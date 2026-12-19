@@ -36,7 +36,7 @@ pnpm dev
 
 The API is then on `http://127.0.0.1:8787`, with `/v1/openapi.json` describing
 it. A container image, a hosted docs site and clients all come
-[later](docs/later.md).
+[later](https://github.com/orgs/orielwork/projects/1).
 
 ## Contributing
 

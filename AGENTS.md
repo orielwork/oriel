@@ -16,7 +16,7 @@ v0.1 is a single-user HTTP API. Clients (web, mobile, shell) come later and are 
 2. `docs/spec/v0.1.md`: what v0.1 does, the data model, state transitions and API.
 3. `docs/decisions.md`: every decision, with its ID (D01–D70), plus any later changes. Read only the rows your task touches.
 4. `docs/research.md`: only when a task touches product behaviour (what users see, defaults, wording).
-5. `docs/later.md`: work that is deliberately deferred. Read it before proposing anything the repo looks like it is missing.
+5. The [Oriel project board](https://github.com/orgs/orielwork/projects/1): deferred work, open questions and blocked items, one issue each. Check it (`gh project item-list 1 --owner orielwork`) before proposing anything the repo looks like it is missing. New deferred work goes there as an issue, never into a file in the repo.
 
 ## Rules
 
@@ -50,7 +50,7 @@ packages/core     domain types, state machines, day/duration logic. Pure, no I/O
 packages/db       Drizzle schema, migrations, SQLite repository
 packages/api      Hono routes, Zod schemas, OpenAPI, createApp(adapters)
 apps/server       Bun entry: config, logging, libSQL client, migrations on start
-docs/             spec, decisions, research, deferred work
+docs/             spec, decisions, research
 assets/           images the README and the docs site point at
 ```
 
@@ -127,8 +127,8 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   and drains in-flight requests on shutdown. `pnpm check` is green (79 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`) and
   fails when `packages/api/openapi.json` is stale. `check.yml` limits `GITHUB_TOKEN` to reading
-  contents, and a pnpm override keeps drizzle-kit off a vulnerable esbuild. Deferred work is in
-  issues #3 to #13; `docs/later.md` stays until they are on the project board.
+  contents, and a pnpm override keeps drizzle-kit off a vulnerable esbuild. Deferred work lives on
+  the public Oriel project board with the open questions; there is no to-do file in the repo.
 - **In progress:** nothing.
 - **Next:** migrations and creating the workspace on server start, then the repository behind
   its port (soft delete, restore, purge, payload clean-up, activity events in the same
