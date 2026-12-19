@@ -5,7 +5,18 @@
     "version": "0.1.0",
     "description": "Capture, process, plan, execute, close."
   },
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
   "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
     "schemas": {
       "Health": {
         "type": "object",
@@ -25,6 +36,116 @@
           "status",
           "time"
         ]
+      },
+      "Workspace": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "time_zone": {
+            "type": "string",
+            "description": "IANA time zone that decides what today is"
+          },
+          "day_start_hour": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 23,
+            "description": "Hours before this still belong to the previous day"
+          },
+          "archive_after_days": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Unprocessed items older than this move from the inbox to the archive"
+          },
+          "purge_after_days": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "How long a deleted record can be restored before it is purged"
+          },
+          "payload_retention_days": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "How long an item's raw payload is kept"
+          },
+          "created_at": {
+            "type": "integer",
+            "description": "UTC milliseconds"
+          },
+          "updated_at": {
+            "type": "integer",
+            "description": "UTC milliseconds"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "time_zone",
+          "day_start_hour",
+          "archive_after_days",
+          "purge_after_days",
+          "payload_retention_days",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "instance"
+        ]
+      },
+      "WorkspaceChanges": {
+        "type": "object",
+        "properties": {
+          "time_zone": {
+            "type": "string"
+          },
+          "day_start_hour": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 23
+          },
+          "archive_after_days": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "purge_after_days": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "payload_retention_days": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          }
+        },
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -34,6 +155,7 @@
       "get": {
         "summary": "Liveness check",
         "description": "Monitor overall server status and health",
+        "security": [],
         "responses": {
           "200": {
             "description": "The server is up",
@@ -41,6 +163,98 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspace": {
+      "get": {
+        "summary": "Read the workspace settings",
+        "responses": {
+          "200": {
+            "description": "The workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace no longer exists",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Change the workspace settings",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceChanges"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unknown field or a value out of range",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace no longer exists",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }

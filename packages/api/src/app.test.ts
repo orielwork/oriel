@@ -1,14 +1,13 @@
 import { createApp } from "@api/app";
-import { type Adapters, fixedClock, nullLogger } from "@oriel/core";
-import { describe, expect, it } from "vitest";
+import { authorized, TEST_NOW, testAdapters } from "@api/testing";
+import type { Adapters } from "@oriel/core";
+import { beforeEach, describe, expect, it } from "vitest";
 
-const NOW = 1_766_000_000_000;
+let adapters: Adapters;
 
-const adapters: Adapters = {
-  clock: fixedClock(NOW),
-  ids: { next: () => "0193c0de-0000-7000-8000-000000000000" },
-  logger: nullLogger,
-};
+beforeEach(async () => {
+  adapters = await testAdapters();
+});
 
 const connInfo = (address: string) => () => ({ remote: { address } });
 
@@ -17,11 +16,11 @@ describe("createApp", () => {
     const res = await createApp(adapters).request("/v1/health");
 
     expect(res.status).toBe(200);
-    await expect(res.json()).resolves.toEqual({ status: "ok", time: NOW });
+    await expect(res.json()).resolves.toEqual({ status: "ok", time: TEST_NOW });
   });
 
-  it("serves the OpenAPI document", async () => {
-    const res = await createApp(adapters).request("/v1/openapi.json");
+  it("serves the OpenAPI document to an authorized client", async () => {
+    const res = await createApp(adapters).request("/v1/openapi.json", authorized());
     const doc = (await res.json()) as {
       info: { title: string };
       paths: Record<string, unknown>;
@@ -33,7 +32,7 @@ describe("createApp", () => {
   });
 
   it("answers an unknown route with a problem document", async () => {
-    const res = await createApp(adapters).request("/v1/nope");
+    const res = await createApp(adapters).request("/v1/nope", authorized());
 
     expect(res.status).toBe(404);
     expect(res.headers.get("content-type")).toContain("application/problem+json");
