@@ -1,6 +1,6 @@
 import { createApp } from "@oriel/api";
-import { createDatabase, ensureWorkspace, migrateDatabase } from "@oriel/db";
-import { createAdapters } from "@server/adapters";
+import { createDatabase, createRepository, ensureWorkspace, migrateDatabase } from "@oriel/db";
+import { createAdapters, staticTokenAuthenticator, systemClock, uuidV7Ids } from "@server/adapters";
 import { ConfigError, readConfig } from "@server/config";
 import { getConnInfo } from "@server/conninfo";
 import { createDatabaseClient, ensureDatabaseDirectory, migrationsFolder } from "@server/database";
@@ -13,15 +13,20 @@ async function main() {
   ensureDatabaseDirectory(config.database.url);
   const client = createDatabaseClient(config.database);
   const db = await createDatabase(client);
-  const adapters = createAdapters(logger);
 
   await migrateDatabase(db, migrationsFolder());
   const workspace = await ensureWorkspace(db, {
-    id: adapters.ids.next(),
+    id: uuidV7Ids.next(),
     name: config.workspace.name,
-    now: adapters.clock.now(),
+    now: systemClock.now(),
   });
   logger.info({ workspace_id: workspace.id }, "database ready");
+
+  const adapters = createAdapters({
+    logger,
+    repo: createRepository(db),
+    auth: staticTokenAuthenticator(config.token, workspace.id),
+  });
 
   const app = createApp(adapters, {
     getConnInfo,

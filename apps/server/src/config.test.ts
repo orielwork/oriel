@@ -31,6 +31,14 @@ describe("readConfig", () => {
     expect(() => readConfig({ ORIEL_TOKEN: "  " })).toThrow(ConfigError);
   });
 
+  it("refuses a token a bearer header cannot carry", () => {
+    expect(() => readConfig({ ORIEL_TOKEN: "secret:123" })).toThrow(/ORIEL_TOKEN/);
+    expect(() => readConfig({ ORIEL_TOKEN: "has space" })).toThrow(/ORIEL_TOKEN/);
+    expect(() => readConfig({ ORIEL_TOKEN: "=secret" })).toThrow(/ORIEL_TOKEN/);
+    expect(readConfig({ ORIEL_TOKEN: "a.b_c~d+e/f-" }).token).toBe("a.b_c~d+e/f-");
+    expect(readConfig({ ORIEL_TOKEN: "secret=" }).token).toBe("secret=");
+  });
+
   it("names the variable it rejected", () => {
     expect(() => readConfig({ ...minimal, ORIEL_PORT: "70000" })).toThrow(/ORIEL_PORT/);
     expect(() => readConfig({ ...minimal, ORIEL_LOG_LEVEL: "chatty" })).toThrow(/ORIEL_LOG_LEVEL/);

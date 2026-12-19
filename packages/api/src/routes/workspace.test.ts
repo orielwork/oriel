@@ -1,0 +1,121 @@
+import { createApp } from "@api/app";
+import { authorized, TEST_NOW, TEST_WORKSPACE, testAdapters } from "@api/testing";
+import { beforeEach, describe, expect, it } from "vitest";
+
+let app: ReturnType<typeof createApp>;
+
+beforeEach(async () => {
+  app = createApp(await testAdapters());
+});
+
+const patch = (body: unknown) =>
+  app.request(
+    "/v1/workspace",
+    authorized({
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+
+describe("GET /v1/workspace", () => {
+  it("returns the workspace with its defaults", async () => {
+    const res = await app.request("/v1/workspace", authorized());
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      id: TEST_WORKSPACE,
+      name: "My Workspace",
+      time_zone: "UTC",
+      day_start_hour: 4,
+      archive_after_days: 14,
+      purge_after_days: 30,
+      payload_retention_days: 30,
+      created_at: TEST_NOW,
+      updated_at: TEST_NOW,
+    });
+  });
+});
+
+describe("PATCH /v1/workspace", () => {
+  it("changes the settings it is given and keeps the rest", async () => {
+    const res = await patch({ time_zone: "Africa/Accra", day_start_hour: 5 });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      time_zone: "Africa/Accra",
+      day_start_hour: 5,
+      archive_after_days: 14,
+    });
+    expect(await (await app.request("/v1/workspace", authorized())).json()).toMatchObject({
+      time_zone: "Africa/Accra",
+      day_start_hour: 5,
+    });
+  });
+
+  it("returns the workspace unchanged for an empty change", async () => {
+    const res = await patch({});
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({ time_zone: "UTC", updated_at: TEST_NOW });
+  });
+
+  it.each([
+    [{ time_zone: "Mars/Olympus_Mons" }, "time_zone"],
+    [{ day_start_hour: 24 }, "day_start_hour"],
+    [{ archive_after_days: 0 }, "archive_after_days"],
+    [{ purge_after_days: 1.5 }, "purge_after_days"],
+    [{ name: "Renamed" }, "name"],
+  ])("refuses %j", async (body, field) => {
+    const res = await patch(body);
+
+    expect(res.status).toBe(400);
+    expect(res.headers.get("content-type")).toContain("application/problem+json");
+    await expect(res.json()).resolves.toMatchObject({ detail: expect.stringContaining(field) });
+  });
+
+  it("refuses a PATCH without a JSON content type", async () => {
+    const responses = await Promise.all([
+      app.request(
+        "/v1/workspace",
+        authorized({ method: "PATCH", body: JSON.stringify({ day_start_hour: 5 }) }),
+      ),
+      app.request("/v1/workspace", authorized({ method: "PATCH" })),
+      app.request(
+        "/v1/workspace",
+        authorized({
+          method: "PATCH",
+          headers: { "content-type": "text/plain" },
+          body: JSON.stringify({ day_start_hour: 5 }),
+        }),
+      ),
+    ]);
+
+    for (const res of responses) {
+      expect(res.status).toBe(400);
+      expect(res.headers.get("content-type")).toContain("application/problem+json");
+    }
+  });
+
+  it.each([
+    ["a Headers instance", new Headers({ "content-type": "application/json" })],
+    ["a list of pairs", [["content-type", "application/json"]] as [string, string][]],
+  ])("keeps %s headers", async (_label, headers) => {
+    const res = await app.request(
+      "/v1/workspace",
+      authorized({ method: "PATCH", headers, body: JSON.stringify({ day_start_hour: 5 }) }),
+    );
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({ day_start_hour: 5 });
+  });
+
+  it("refuses a body that isn't JSON", async () => {
+    const res = await app.request(
+      "/v1/workspace",
+      authorized({ method: "PATCH", headers: { "content-type": "application/json" }, body: "{" }),
+    );
+
+    expect(res.status).toBe(400);
+  });
+});

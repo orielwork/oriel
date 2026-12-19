@@ -64,3 +64,15 @@ export function workspaceDay(at: number, settings: DaySettings): CalendarDate {
   const date = format(year, month, day);
   return hour < settings.dayStartHour ? addDays(date, -1) : date;
 }
+
+export function isTimeZone(value: string): boolean {
+  if (/^[+-]/.test(value)) {
+    return false;
+  }
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}

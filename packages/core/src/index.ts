@@ -5,12 +5,14 @@ export {
   type DailyStats,
 } from "@core/activity";
 export type { Adapters } from "@core/adapters";
+export type { Authenticator } from "@core/auth";
 export type { Clock } from "@core/clock";
 export {
   addDays,
   type CalendarDate,
   type DaySettings,
   daysBetween,
+  isTimeZone,
   workspaceDay,
 } from "@core/day";
 export type { IdGenerator } from "@core/ids";
@@ -30,6 +32,7 @@ export {
   itemTransition,
 } from "@core/item";
 export type { LogFields, Logger } from "@core/logger";
+export type { Repository, WorkspaceChanges } from "@core/repository";
 export {
   DEFAULT_PLANNED_FOCUS_MINUTES,
   SESSION_EVENT_TYPES,

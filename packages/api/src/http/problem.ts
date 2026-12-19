@@ -1,9 +1,26 @@
 import type { AppEnv } from "@api/http/env";
+import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 
 const PROBLEM_CONTENT_TYPE = "application/problem+json";
+
+export const ProblemJson = z
+  .object({
+    type: z.string(),
+    title: z.string(),
+    status: z.int(),
+    detail: z.string().optional(),
+    instance: z.string(),
+    request_id: z.string().optional(),
+  })
+  .openapi("Problem");
+
+export const problemResponse = (description: string) => ({
+  description,
+  content: { [PROBLEM_CONTENT_TYPE]: { schema: ProblemJson } },
+});
 
 export interface Problem {
   type?: string;
@@ -50,6 +67,9 @@ export function titleFor(status: number): string {
 
 export function errorHandler(error: Error, c: Context<AppEnv>) {
   if (error instanceof HTTPException) {
+    if (error.res) {
+      return error.getResponse();
+    }
     const status = error.status as ContentfulStatusCode;
     return problem(c, {
       title: titleFor(status),

@@ -1,4 +1,4 @@
-import { addDays, daysBetween, workspaceDay } from "@core/day";
+import { addDays, daysBetween, isTimeZone, workspaceDay } from "@core/day";
 import { describe, expect, it } from "vitest";
 
 const at = (iso: string) => Date.parse(iso);
@@ -60,5 +60,20 @@ describe("daysBetween", () => {
 
   it("keeps a year below 100 as written", () => {
     expect(daysBetween("0099-12-31", "0100-01-01")).toBe(1);
+  });
+});
+
+describe("isTimeZone", () => {
+  it("accepts an IANA zone and UTC", () => {
+    expect(isTimeZone("Africa/Accra")).toBe(true);
+    expect(isTimeZone("America/New_York")).toBe(true);
+    expect(isTimeZone("UTC")).toBe(true);
+  });
+
+  it("refuses anything else", () => {
+    expect(isTimeZone("Mars/Olympus_Mons")).toBe(false);
+    expect(isTimeZone("")).toBe(false);
+    expect(isTimeZone("+01:00")).toBe(false);
+    expect(isTimeZone("-0400")).toBe(false);
   });
 });

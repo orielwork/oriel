@@ -1,0 +1,129 @@
+import type { AppEnv } from "@api/http/env";
+import { problemResponse } from "@api/http/problem";
+import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { isTimeZone, type Workspace, type WorkspaceChanges } from "@oriel/core";
+import { HTTPException } from "hono/http-exception";
+
+const Days = z.int().positive();
+
+const WorkspaceJson = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    time_zone: z.string().openapi({ description: "IANA time zone that decides what today is" }),
+    day_start_hour: z.int().min(0).max(23).openapi({
+      description: "Hours before this still belong to the previous day",
+    }),
+    archive_after_days: Days.openapi({
+      description: "Unprocessed items older than this move from the inbox to the archive",
+    }),
+    purge_after_days: Days.openapi({
+      description: "How long a deleted record can be restored before it is purged",
+    }),
+    payload_retention_days: Days.openapi({
+      description: "How long an item's raw payload is kept",
+    }),
+    created_at: z.int().openapi({ description: "UTC milliseconds" }),
+    updated_at: z.int().openapi({ description: "UTC milliseconds" }),
+  })
+  .openapi("Workspace");
+
+const WorkspacePatch = z
+  .strictObject({
+    time_zone: z.string().refine(isTimeZone, "must be an IANA time zone").optional(),
+    day_start_hour: z.int().min(0).max(23).optional(),
+    archive_after_days: Days.optional(),
+    purge_after_days: Days.optional(),
+    payload_retention_days: Days.optional(),
+  })
+  .openapi("WorkspaceChanges");
+
+function toJson(workspace: Workspace): z.infer<typeof WorkspaceJson> {
+  return {
+    id: workspace.id,
+    name: workspace.name,
+    time_zone: workspace.timeZone,
+    day_start_hour: workspace.dayStartHour,
+    archive_after_days: workspace.archiveAfterDays,
+    purge_after_days: workspace.purgeAfterDays,
+    payload_retention_days: workspace.payloadRetentionDays,
+    created_at: workspace.createdAt,
+    updated_at: workspace.updatedAt,
+  };
+}
+
+function toChanges(patch: z.infer<typeof WorkspacePatch>): WorkspaceChanges {
+  const changes: WorkspaceChanges = {};
+  if (patch.time_zone !== undefined) changes.timeZone = patch.time_zone;
+  if (patch.day_start_hour !== undefined) changes.dayStartHour = patch.day_start_hour;
+  if (patch.archive_after_days !== undefined) changes.archiveAfterDays = patch.archive_after_days;
+  if (patch.purge_after_days !== undefined) changes.purgeAfterDays = patch.purge_after_days;
+  if (patch.payload_retention_days !== undefined) {
+    changes.payloadRetentionDays = patch.payload_retention_days;
+  }
+  return changes;
+}
+
+const workspaceResponse = {
+  description: "The workspace",
+  content: { "application/json": { schema: WorkspaceJson } },
+};
+
+const read = createRoute({
+  method: "get",
+  path: "/workspace",
+  summary: "Read the workspace settings",
+  responses: {
+    200: workspaceResponse,
+    401: problemResponse("Missing or invalid token"),
+    404: problemResponse("The workspace no longer exists"),
+  },
+});
+
+const update = createRoute({
+  method: "patch",
+  path: "/workspace",
+  summary: "Change the workspace settings",
+  request: {
+    body: { required: true, content: { "application/json": { schema: WorkspacePatch } } },
+  },
+  responses: {
+    200: workspaceResponse,
+    400: problemResponse("An unknown field or a value out of range"),
+    401: problemResponse("Missing or invalid token"),
+    404: problemResponse("The workspace no longer exists"),
+  },
+});
+
+function found(workspace: Workspace | null): Workspace {
+  if (workspace === null) {
+    throw new HTTPException(404, { message: "The workspace no longer exists" });
+  }
+  return workspace;
+}
+
+export function workspaceRoutes() {
+  const routes = new OpenAPIHono<AppEnv>();
+  routes.use("/workspace", async (c, next) => {
+    const contentType = c.req.header("content-type");
+    if (c.req.method === "PATCH" && !/^application\/([a-z.-]+\+)?json\b/i.test(contentType ?? "")) {
+      throw new HTTPException(400, { message: "Send the workspace changes as application/json" });
+    }
+    await next();
+  });
+  return routes
+    .openapi(read, async (c) => {
+      const workspace = found(await c.var.adapters.repo.workspace(c.var.workspaceId));
+      return c.json(toJson(workspace), 200);
+    })
+    .openapi(update, async (c) => {
+      const changes = toChanges(c.req.valid("json"));
+      const { repo, clock } = c.var.adapters;
+      const workspace = found(
+        Object.keys(changes).length === 0
+          ? await repo.workspace(c.var.workspaceId)
+          : await repo.updateWorkspace(c.var.workspaceId, changes, clock.now()),
+      );
+      return c.json(toJson(workspace), 200);
+    });
+}

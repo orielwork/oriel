@@ -8,9 +8,17 @@ const LOG_LEVELS = ["trace", "debug", "info", "warn", "error", "fatal", "silent"
 
 const count = z.coerce.number().int().positive();
 const countOrZero = z.coerce.number().int().nonnegative();
+const BEARER_TOKEN = /^[A-Za-z0-9._~+/-]+=*$/;
 
 const EnvSchema = z.object({
-  ORIEL_TOKEN: z.string().trim().min(1, "is required; generate one with `openssl rand -hex 32`"),
+  ORIEL_TOKEN: z
+    .string()
+    .trim()
+    .min(1, "is required; generate one with `openssl rand -hex 32`")
+    .regex(
+      BEARER_TOKEN,
+      "must use bearer-token characters: letters, digits, . _ ~ + / - and trailing =",
+    ),
 
   ORIEL_DATABASE_URL: z.string().trim().min(1).default("file:oriel.db"),
   ORIEL_DATABASE_AUTH_TOKEN: z.string().trim().min(1).optional(),

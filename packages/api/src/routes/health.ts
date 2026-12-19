@@ -13,6 +13,7 @@ const health = createRoute({
   path: "/health",
   summary: "Liveness check",
   description: "Monitor overall server status and health",
+  security: [],
   responses: {
     200: {
       description: "The server is up",
