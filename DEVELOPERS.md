@@ -247,3 +247,12 @@ request from anywhere else is rejected by CI. Before you open it:
 
 If the spec is ambiguous or a settled decision looks wrong, flag it in the PR
 description rather than resolving it silently.
+
+Once it merges, GitHub deletes the branch. Clear out your local copy with:
+
+```sh
+pnpm branches:tidy
+```
+
+It deletes local branches whose remote is gone and whose commits are all in
+`develop`, and tells you about any it keeps.

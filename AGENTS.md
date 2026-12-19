@@ -93,6 +93,12 @@ Two long-lived branches:
 feature branch ──PR──▶ develop ──Release workflow──▶ PR ──▶ main ──▶ tag v0.1.0
 ```
 
+**The only other branches are ones with active, unmerged work**, locally and on GitHub.
+GitHub deletes a branch when its pull request merges. After a merge, run
+`pnpm branches:tidy`: it prunes remote-tracking refs and deletes every local branch whose
+remote is gone and whose commits are all in `develop`, and reports any it keeps. Remove a
+worktree once its branch merges, and delete abandoned branches instead of leaving them.
+
 CI, in `.github/workflows`:
 
 - `check.yml` runs lint, typecheck and tests on every pull request into `main` or
@@ -128,6 +134,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`) and
   fails when `packages/api/openapi.json` is stale. Deferred work and open questions live on the
   public Oriel project board; there is no to-do file in the repo.
+  GitHub deletes merged branches, and `pnpm branches:tidy` clears the local copies.
 - **In progress:** nothing.
 - **Next:** the repository behind its port (soft delete, restore, purge, payload clean-up,
   activity events in the same transaction) and the static-token `Authenticator` that resolves
