@@ -1,4 +1,3 @@
-import { fileURLToPath } from "node:url";
 import { createDatabase, type Database } from "@db/client";
 import {
   activityEvents,
@@ -9,6 +8,7 @@ import {
   tasks,
   workspaces,
 } from "@db/schema";
+import { MIGRATIONS_FOLDER, migrateDatabase } from "@db/setup";
 import { createClient } from "@libsql/client";
 import type {
   ActivityEvent,
@@ -20,10 +20,7 @@ import type {
   Workspace,
 } from "@oriel/core";
 import { eq, type InferSelectModel } from "drizzle-orm";
-import { migrate } from "drizzle-orm/libsql/migrator";
 import { beforeEach, describe, expect, expectTypeOf, it } from "vitest";
-
-const MIGRATIONS = fileURLToPath(new URL("../drizzle", import.meta.url));
 
 const NOW = Date.parse("2026-12-19T09:00:00Z");
 const WORKSPACE = "0193c0de-0000-7000-8000-000000000000";
@@ -47,7 +44,7 @@ async function refusal(write: PromiseLike<unknown>): Promise<string> {
 
 async function migrated(): Promise<Database> {
   const database = await createDatabase(createClient({ url: ":memory:" }));
-  await migrate(database, { migrationsFolder: MIGRATIONS });
+  await migrateDatabase(database, MIGRATIONS_FOLDER);
   return database;
 }
 

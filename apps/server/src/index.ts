@@ -1,9 +1,9 @@
 import { createApp } from "@oriel/api";
-import { createDatabase } from "@oriel/db";
+import { createDatabase, ensureWorkspace, migrateDatabase } from "@oriel/db";
 import { createAdapters } from "@server/adapters";
 import { ConfigError, readConfig } from "@server/config";
 import { getConnInfo } from "@server/conninfo";
-import { createDatabaseClient, ensureDatabaseDirectory } from "@server/database";
+import { createDatabaseClient, ensureDatabaseDirectory, migrationsFolder } from "@server/database";
 import { createLogger } from "@server/logger";
 
 async function main() {
@@ -12,9 +12,18 @@ async function main() {
 
   ensureDatabaseDirectory(config.database.url);
   const client = createDatabaseClient(config.database);
-  await createDatabase(client);
+  const db = await createDatabase(client);
+  const adapters = createAdapters(logger);
 
-  const app = createApp(createAdapters(logger), {
+  await migrateDatabase(db, migrationsFolder());
+  const workspace = await ensureWorkspace(db, {
+    id: adapters.ids.next(),
+    name: config.workspace.name,
+    now: adapters.clock.now(),
+  });
+  logger.info({ workspace_id: workspace.id }, "database ready");
+
+  const app = createApp(adapters, {
     getConnInfo,
     trustedProxyHops: config.http.trustedProxyHops,
     requestTimeoutMs: config.http.requestTimeoutMs,
