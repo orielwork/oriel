@@ -132,27 +132,30 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   (no `ORIEL_WORKSPACE_NAME`), links are unique absolute `http(s)` URLs matched by
   `linkify-it`, and client timestamps allow five minutes of skew and stay ordered within a
   session. `packages/core` holds the ports, domain types, item/task/session state machines,
-  workspace-day and archive logic, session durations from event times, shared enum lists and
-  `DEFAULT_WORKSPACE_NAME`. `packages/db` has seven tables with check constraints and
-  foreign-key delete rules, one generated migration, `createDatabase`, `migrateDatabase`,
-  `ensureWorkspace` and `createRepository` (the workspace so far). `packages/api` builds the
-  app: request id, security headers, request logging, IP lists, rate limit, bearer
-  authentication on everything except `/v1/health` and `/v1/openapi.json`, bearer-token
-  grammar checked at startup, JSON content type required for workspace `PATCH`, request
-  timeout, body limit, `problem+json` errors, the public OpenAPI document with `security: []`,
-  and `GET`/`PATCH /v1/workspace` including a trimmed `name` of 1 to 100 characters; tests run
-  against an in-memory database. `apps/server` reads the validated environment, applies
-  migrations, creates the single workspace named `My Workspace` on first start, serves, and
-  drains in-flight requests on shutdown. `pnpm build` copies the migrations beside the bundle.
-  `pnpm check` is green (117 tests).
+  workspace-day and archive logic, session durations from event times, the shared client-time
+  rule, enum lists and `DEFAULT_WORKSPACE_NAME`. `packages/db` has seven tables with check
+  constraints and foreign-key delete rules, one generated migration, `createDatabase`,
+  `migrateDatabase`, `ensureWorkspace` and `createRepository` (workspace, items and tasks so
+  far), which writes capture, process, task-created and reopen activity events in the same
+  transaction. `packages/api` builds the app: request id, security headers, request logging, IP
+  lists, rate limit, bearer authentication on everything except `/v1/health` and
+  `/v1/openapi.json`, bearer-token grammar checked at startup, JSON content type required for
+  workspace `PATCH`, request timeout, body limit, `problem+json` errors, the public OpenAPI
+  document with `security: []`, `GET`/`PATCH /v1/workspace`, and `/v1/items`: capture from
+  JSON, a form or `text/plain` with optional `url`, `captured_at`, `source` and `payload`,
+  cursor lists for inbox and archive, item detail with tasks, and process/reopen; every item
+  response carries `links`. Tests run against an in-memory database. `apps/server` reads the
+  validated environment, applies migrations, creates the single workspace named `My Workspace`
+  on first start, serves, and drains in-flight requests on shutdown. `pnpm build` copies the
+  migrations beside the bundle. `pnpm check` is green (182 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`) and
   fails when `packages/api/openapi.json` is stale. Deferred work and open questions live on the
   public Oriel project board; there is no to-do file in the repo. GitHub deletes branches
   merged in this repo, and `pnpm branches:tidy` clears local copies (a fork branch that still
   exists is kept).
 - **In progress:** nothing.
-- **Next:** capture and process items (#28), now that #21 and #22 are settled in D73 and D74;
-  then tasks, sessions, the close and stats, and deletes (#29 to #32), then the release (#33).
+- **Next:** tasks (#29, once #13 is answered), sessions (#30), the close and stats (#31),
+  deletes (#32), then the release (#33). Session event ordering from D74 lands with #30.
 - **Open questions:** each is a `question` issue on the project board: soft-deleting tasks and
   sessions (#16), how clients learn about deletions (#17), the close and daily stats (#18),
   payload expiry after a reopen (#19), tying a restore to its delete (#20), the draft's
