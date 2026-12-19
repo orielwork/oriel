@@ -11,7 +11,7 @@ ADHD is better understood as a problem of acting on what you know, at the right 
 | Finding | Strength | How Oriel applies it |
 | --- | --- | --- |
 | **If-then plans** ("when X, I'll do Y") roughly double follow-through. One meta-analysis in clinical and analogue samples found a large effect (d ≈ 0.99). Another, in children, found stronger effects where self-regulation is weaker, including ADHD. | Strong | Every task has a required **next action** and an optional **when/where trigger** (D28, D29). |
-| **Monitoring progress** improves goal attainment across 138 studies. *How often* people monitor is what drives the effect, and the effect is larger when progress is recorded. | Strong | Session event logs, the daily close and the rhythm log (D34, D41, D42). |
+| **Monitoring progress** improves goal attainment across 138 studies. *How often* people monitor is what drives the effect, and the effect is larger when progress is recorded. | Strong | Session event logs, the daily close and the activity log with its daily stats (D34, D41, D62). |
 | **Making a plan for an unfinished task** stops it intruding on your thoughts (the Zeigarnik effect). Writing it down alone isn't enough; the plan is what brings the relief. | Strong | Processing turns captures into next actions; the daily close re-plans unfinished work. |
 | **CBT skills for adult ADHD**, now delivered by apps, reduce symptoms in randomized trials. Results scale with how much people practise. Effects on day-to-day functioning are weaker. | Strong / moderate | The loop itself is the practice: capture, plan, do, review. |
 | **Delay aversion:** people with ADHD discount delayed rewards heavily. | Moderate | Sessions give feedback *during* work, not only at completion. |
@@ -28,7 +28,7 @@ ADHD is better understood as a problem of acting on what you know, at the right 
 3. Planning is a separate, deliberate step, and the deadline is never the same thing as the planned day.
 4. Feedback is immediate and visible.
 5. Never punish a missed day: no overdue counts, no streak resets.
-6. Re-entry after a gap must feel easy, which is why old inbox items age into the Attic.
+6. Re-entry after a gap must feel easy, which is why old inbox items age into the archive.
 7. Anything with weak evidence is optional, never structural.
 
 ## Sources
