@@ -19,6 +19,7 @@ export interface Session {
   startedAt: number;
   endedAt: number | null;
   deletedAt: number | null;
+  deletionToken: string | null;
   createdAt: number;
   updatedAt: number;
 }

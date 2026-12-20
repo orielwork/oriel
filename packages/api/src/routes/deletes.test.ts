@@ -1,0 +1,210 @@
+import { createApp } from "@api/app";
+import { authorized, TEST_NOW, TEST_WORKSPACE, testAdapters } from "@api/testing";
+import { DAY_MS } from "@oriel/core";
+import { beforeEach, describe, expect, it } from "vitest";
+
+const MISSING = "0193c0de-0000-7000-8000-000000000999";
+
+let app: ReturnType<typeof createApp>;
+let adapters: Awaited<ReturnType<typeof testAdapters>>;
+
+beforeEach(async () => {
+  adapters = await testAdapters();
+  app = createApp(adapters);
+});
+
+const jsonRequest = (path: string, method: string, body: unknown) =>
+  app.request(
+    path,
+    authorized({
+      method,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+
+async function created(
+  path: string,
+  body: unknown,
+): Promise<Record<string, unknown> & { id: string }> {
+  const res = await jsonRequest(path, "POST", body);
+  if (res.status !== 201) {
+    throw new Error(`Creating ${path} failed with ${res.status}: ${await res.text()}`);
+  }
+  return (await res.json()) as Record<string, unknown> & { id: string };
+}
+
+const restore = (path: string, token: string) =>
+  jsonRequest(`${path}/restore`, "POST", { deletion_token: token });
+
+describe("deleting and restoring", () => {
+  it("deletes an item, exposes its tombstone by id and restores it with the token", async () => {
+    const item = await created("/v1/items", { text: "Delete me" });
+
+    const deleted = await app.request(`/v1/items/${item.id}`, authorized({ method: "DELETE" }));
+    expect(deleted.status).toBe(204);
+    await expect(app.request(`/v1/items/${item.id}`, authorized())).resolves.toMatchObject({
+      status: 404,
+    });
+
+    const tombstone = await app.request(`/v1/items/${item.id}?deleted=true`, authorized());
+    expect(tombstone.status).toBe(200);
+    const tomb = (await tombstone.json()) as Record<string, unknown>;
+    expect(tomb).toMatchObject({
+      id: item.id,
+      deleted_at: TEST_NOW,
+      deletion_token: expect.any(String),
+    });
+    const token = String(tomb.deletion_token);
+
+    const wrong = await restore(`/v1/items/${item.id}`, "wrong");
+    expect(wrong.status).toBe(409);
+
+    const restored = await restore(`/v1/items/${item.id}`, token);
+    expect(restored.status).toBe(200);
+    await expect(restored.json()).resolves.toMatchObject({
+      id: item.id,
+      deleted_at: null,
+      deletion_token: null,
+    });
+
+    const again = await restore(`/v1/items/${item.id}`, token);
+    expect(again.status).toBe(409);
+  });
+
+  it("cascades a task delete to its session and restores them together", async () => {
+    const task = await created("/v1/tasks", { title: "Task with a session" });
+    const session = await created("/v1/sessions", { task_id: task.id });
+
+    const deleted = await app.request(`/v1/tasks/${task.id}`, authorized({ method: "DELETE" }));
+    expect(deleted.status).toBe(204);
+
+    const taskTombstone = await app.request(`/v1/tasks/${task.id}?deleted=true`, authorized());
+    const taskTomb = (await taskTombstone.json()) as Record<string, unknown>;
+    const token = String(taskTomb.deletion_token);
+
+    const sessionTombstone = await app.request(
+      `/v1/sessions/${session.id}?deleted=true`,
+      authorized(),
+    );
+    const sessionTomb = (await sessionTombstone.json()) as Record<string, unknown>;
+    expect(sessionTomb).toMatchObject({
+      deleted_at: taskTomb.deleted_at,
+      deletion_token: token,
+      state: "ended",
+      ended_at: TEST_NOW,
+    });
+
+    const independent = await restore(`/v1/sessions/${session.id}`, token);
+    expect(independent.status).toBe(409);
+
+    const restored = await restore(`/v1/tasks/${task.id}`, token);
+    expect(restored.status).toBe(200);
+    await expect(restored.json()).resolves.toMatchObject({
+      id: task.id,
+      deleted_at: null,
+      deletion_token: null,
+    });
+    const liveSession = await app.request(`/v1/sessions/${session.id}`, authorized());
+    expect(liveSession.status).toBe(200);
+    await expect(liveSession.json()).resolves.toMatchObject({
+      id: session.id,
+      deleted_at: null,
+      deletion_token: null,
+      state: "ended",
+    });
+  });
+
+  it("ends an active session before deleting it directly", async () => {
+    const task = await created("/v1/tasks", { title: "Task" });
+    const session = await created("/v1/sessions", { task_id: task.id });
+
+    const deleted = await app.request(
+      `/v1/sessions/${session.id}`,
+      authorized({ method: "DELETE" }),
+    );
+    expect(deleted.status).toBe(204);
+    await expect(app.request("/v1/sessions/active", authorized())).resolves.toMatchObject({
+      status: 404,
+    });
+
+    const tombstone = await app.request(`/v1/sessions/${session.id}?deleted=true`, authorized());
+    const tomb = (await tombstone.json()) as Record<string, unknown>;
+    expect(tomb).toMatchObject({
+      id: session.id,
+      state: "ended",
+      ended_at: TEST_NOW,
+      deletion_token: expect.any(String),
+    });
+
+    const restored = await restore(`/v1/sessions/${session.id}`, String(tomb.deletion_token));
+    expect(restored.status).toBe(200);
+    await expect(restored.json()).resolves.toMatchObject({
+      id: session.id,
+      state: "ended",
+      deleted_at: null,
+      deletion_token: null,
+    });
+  });
+
+  it("adds deleted records to the requested list view", async () => {
+    const task = await created("/v1/tasks", { title: "Visible today", planned_for: "2026-12-19" });
+    await app.request(`/v1/tasks/${task.id}`, authorized({ method: "DELETE" }));
+
+    const hidden = await app.request("/v1/tasks?view=today", authorized());
+    await expect(hidden.json()).resolves.toMatchObject({ tasks: [] });
+
+    const shown = await app.request("/v1/tasks?view=today&deleted=true", authorized());
+    await expect(shown.json()).resolves.toMatchObject({
+      tasks: [{ id: task.id, deleted_at: TEST_NOW, deletion_token: expect.any(String) }],
+    });
+  });
+
+  it("answers 404 for a missing delete and 400 for a bad restore body", async () => {
+    const missingDelete = await app.request(
+      `/v1/tasks/${MISSING}`,
+      authorized({ method: "DELETE" }),
+    );
+    expect(missingDelete.status).toBe(404);
+
+    const task = await created("/v1/tasks", { title: "Task" });
+    const noToken = await jsonRequest(`/v1/tasks/${task.id}/restore`, "POST", {});
+    expect(noToken.status).toBe(400);
+    const blankToken = await restore(`/v1/tasks/${task.id}`, "");
+    expect(blankToken.status).toBe(400);
+    const missing = await restore(`/v1/tasks/${MISSING}`, "token");
+    expect(missing.status).toBe(404);
+  });
+
+  it("runs clean-up on a request and exposes the purge marker", async () => {
+    const ws = await adapters.repo.workspace(TEST_WORKSPACE);
+    if (!ws) {
+      throw new Error("The test workspace is missing");
+    }
+    await adapters.repo.createItem(ws, {
+      id: "item-old",
+      text: "Old",
+      source: "http",
+      payload: null,
+      createdAt: TEST_NOW - 40 * DAY_MS,
+      updatedAt: TEST_NOW - 40 * DAY_MS,
+    });
+    await adapters.repo.deleteItem(ws, "item-old", TEST_NOW - 31 * DAY_MS);
+    await adapters.repo.createItem(ws, {
+      id: "item-payload",
+      text: "Payload",
+      source: "http",
+      payload: { secret: true },
+      createdAt: TEST_NOW - 50 * DAY_MS,
+      updatedAt: TEST_NOW - 50 * DAY_MS,
+    });
+
+    const res = await app.request("/v1/workspace", authorized());
+
+    await expect(res.json()).resolves.toMatchObject({ last_purged_at: TEST_NOW });
+    await expect(adapters.repo.getItem(TEST_WORKSPACE, "item-old", true)).resolves.toBeNull();
+    await expect(
+      adapters.repo.getItem(TEST_WORKSPACE, "item-payload", false),
+    ).resolves.toMatchObject({ item: { payload: null, payloadExpiresAt: null } });
+  });
+});

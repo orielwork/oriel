@@ -24,6 +24,10 @@ const WorkspaceJson = z
     payload_retention_days: Days.openapi({
       description: "How long an item's raw payload is kept",
     }),
+    last_purged_at: z
+      .int()
+      .nullable()
+      .openapi({ description: "When a purge last removed rows, or null if none has" }),
     created_at: z.int().openapi({ description: "UTC milliseconds" }),
     updated_at: z.int().openapi({ description: "UTC milliseconds" }),
   })
@@ -49,6 +53,7 @@ function toJson(workspace: Workspace): z.infer<typeof WorkspaceJson> {
     archive_after_days: workspace.archiveAfterDays,
     purge_after_days: workspace.purgeAfterDays,
     payload_retention_days: workspace.payloadRetentionDays,
+    last_purged_at: workspace.lastPurgedAt,
     created_at: workspace.createdAt,
     updated_at: workspace.updatedAt,
   };

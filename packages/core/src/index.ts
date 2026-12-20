@@ -12,6 +12,7 @@ export type { Clock } from "@core/clock";
 export {
   addDays,
   type CalendarDate,
+  DAY_MS,
   type DaySettings,
   daysBetween,
   isTimeZone,
@@ -36,8 +37,10 @@ export {
 export type { LogFields, Logger } from "@core/logger";
 export type {
   CarryTask,
+  CleanupResult,
   CloseMutation,
   CloseSummary,
+  DeleteMutation,
   ItemCapture,
   ItemCursor,
   ItemDetails,
@@ -48,6 +51,7 @@ export type {
   NewTask,
   NewTaskDraft,
   Repository,
+  RestoreMutation,
   SessionCreate,
   SessionDetails,
   SessionEventInput,

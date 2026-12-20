@@ -1,4 +1,4 @@
-import { authentication } from "@api/http/auth";
+import { authentication, PUBLIC_PATHS } from "@api/http/auth";
 import { createClientIp } from "@api/http/client-ip";
 import type { AppEnv } from "@api/http/env";
 import { requestLogging } from "@api/http/logging";
@@ -74,6 +74,22 @@ export function createApp(adapters: Adapters, options: HttpOptions = {}) {
   }
 
   app.use("*", authentication());
+
+  let lastCleanupAt = 0;
+  app.use("*", async (c, next) => {
+    if (!PUBLIC_PATHS.has(c.req.path)) {
+      const now = adapters.clock.now();
+      if (now - lastCleanupAt >= 3_600_000) {
+        lastCleanupAt = now;
+        try {
+          await adapters.repo.cleanup(c.var.workspaceId, now);
+        } catch (error) {
+          adapters.logger.error({ err: error }, "cleanup failed");
+        }
+      }
+    }
+    await next();
+  });
 
   if (options.requestTimeoutMs !== undefined) {
     const { requestTimeoutMs } = options;

@@ -23,9 +23,12 @@ async function main() {
   });
   logger.info({ workspace_id: workspace.id }, "database ready");
 
+  const repo = createRepository(db, uuidV7Ids);
+  await repo.cleanup(workspace.id, systemClock.now());
+
   const adapters = createAdapters({
     logger,
-    repo: createRepository(db, uuidV7Ids),
+    repo,
     auth: staticTokenAuthenticator(config.token, workspace.id),
   });
 

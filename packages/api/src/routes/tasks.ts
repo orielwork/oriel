@@ -55,6 +55,8 @@ const ListTasksQuery = z.object({
   deleted: z.enum(["true", "false"]).optional(),
 });
 
+const DeletedQuery = z.object({ deleted: z.enum(["true", "false"]).optional() });
+
 const TaskListJson = z
   .object({
     tasks: z.array(TaskJson),
@@ -170,7 +172,7 @@ const getTaskRoute = createRoute({
   method: "get",
   path: "/tasks/{id}",
   summary: "Read a task",
-  request: { params: TaskParams },
+  request: { params: TaskParams, query: DeletedQuery },
   responses: {
     200: taskResponse("The task"),
     400: problemResponse("An invalid task id"),
@@ -257,6 +259,49 @@ const reopenTaskRoute = createRoute({
   },
 });
 
+const deleteTaskRoute = createRoute({
+  method: "delete",
+  path: "/tasks/{id}",
+  summary: "Delete a task",
+  request: { params: TaskParams },
+  responses: {
+    204: { description: "The task and its sessions were deleted" },
+    400: problemResponse("An invalid task id"),
+    401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
+    404: problemResponse("The task does not exist"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
+  },
+});
+
+const RestoreTaskJson = z
+  .strictObject({ deletion_token: z.string().min(1).max(200) })
+  .openapi("RestoreTask");
+
+const restoreTaskRoute = createRoute({
+  method: "post",
+  path: "/tasks/{id}/restore",
+  summary: "Restore a deleted task and its sessions",
+  request: {
+    params: TaskParams,
+    body: { required: true, content: { "application/json": { schema: RestoreTaskJson } } },
+  },
+  responses: {
+    200: taskResponse("The restored task"),
+    400: problemResponse("An invalid task id or restore input"),
+    401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
+    404: problemResponse("The task does not exist"),
+    409: problemResponse(
+      "The task is not deleted, the token does not match, or a session is active",
+    ),
+    413: problemResponse("Request body too large"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
+  },
+});
+
 export function tasksRoutes() {
   const routes = new OpenAPIHono<AppEnv>();
   routes.use("/tasks", async (c, next) => {
@@ -279,6 +324,21 @@ export function tasksRoutes() {
       const type = mediaType(c.req.header("content-type"));
       if (type !== "application/json") {
         throw new HTTPException(400, { message: "Send the task changes as application/json" });
+      }
+      const current = c.req.header("content-type");
+      if (current !== undefined && current !== type) {
+        const headers = new Headers(c.req.raw.headers);
+        headers.set("content-type", type);
+        c.req.raw = new Request(c.req.raw, { headers });
+      }
+    }
+    await next();
+  });
+  routes.use("/tasks/:id/restore", async (c, next) => {
+    if (c.req.method === "POST") {
+      const type = mediaType(c.req.header("content-type"));
+      if (type !== "application/json") {
+        throw new HTTPException(400, { message: "Send the restore as application/json" });
       }
       const current = c.req.header("content-type");
       if (current !== undefined && current !== type) {
@@ -342,10 +402,11 @@ export function tasksRoutes() {
       return c.json({ tasks: page.map(toTask), next_cursor: nextCursor }, 200);
     })
     .openapi(getTaskRoute, async (c) => {
+      const query = c.req.valid("query");
       const task = await c.var.adapters.repo.getTask(
         c.var.workspaceId,
         c.req.param("id").toLowerCase(),
-        false,
+        query.deleted === "true",
       );
       if (task === null) {
         throw new HTTPException(404, { message: "The task does not exist" });
@@ -442,5 +503,43 @@ export function tasksRoutes() {
         });
       }
       return c.json(toTask(result.task), 200);
+    })
+    .openapi(deleteTaskRoute, async (c) => {
+      const { repo, clock } = c.var.adapters;
+      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      const result = await repo.deleteTask(workspace, c.req.param("id").toLowerCase(), clock.now());
+      if (result.kind === "missing") {
+        throw new HTTPException(404, { message: "The task does not exist" });
+      }
+      return c.body(null, 204);
+    })
+    .openapi(restoreTaskRoute, async (c) => {
+      const body = c.req.valid("json");
+      const { repo, clock } = c.var.adapters;
+      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      const result = await repo.restoreTask(
+        workspace,
+        c.req.param("id").toLowerCase(),
+        body.deletion_token,
+        clock.now(),
+      );
+      if (result.kind === "missing") {
+        throw new HTTPException(404, { message: "The task does not exist" });
+      }
+      if (result.kind === "not-deleted") {
+        throw new HTTPException(409, { message: "The task is not deleted" });
+      }
+      if (result.kind === "token-mismatch") {
+        throw new HTTPException(409, { message: "The deletion token does not match" });
+      }
+      if (result.kind === "active-session") {
+        throw new HTTPException(409, {
+          message: "Restoring the task would create a second active session",
+        });
+      }
+      if (result.kind !== "ok") {
+        throw new HTTPException(409, { message: "The task cannot be restored" });
+      }
+      return c.json(toTask(result.record), 200);
     });
 }

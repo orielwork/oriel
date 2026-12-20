@@ -156,6 +156,21 @@ export type CloseMutation =
   | { kind: "task-not-today"; id: string }
   | { kind: "invalid-day"; id: string };
 
+export type DeleteMutation = { kind: "ok" } | { kind: "missing" };
+
+export type RestoreMutation<T> =
+  | { kind: "ok"; record: T }
+  | { kind: "missing" }
+  | { kind: "not-deleted" }
+  | { kind: "token-mismatch" }
+  | { kind: "parent-deleted" }
+  | { kind: "active-session" };
+
+export interface CleanupResult {
+  purged: boolean;
+  payloadsCleared: number;
+}
+
 export interface Repository {
   workspace(id: string): Promise<Workspace | null>;
   updateWorkspace(id: string, changes: WorkspaceChanges, at: number): Promise<Workspace | null>;
@@ -211,4 +226,26 @@ export interface Repository {
     at: number,
   ): Promise<DailyStats[]>;
   eraseActivity(workspaceId: string): Promise<void>;
+  deleteItem(workspace: Workspace, id: string, at: number): Promise<DeleteMutation>;
+  restoreItem(
+    workspace: Workspace,
+    id: string,
+    token: string,
+    at: number,
+  ): Promise<RestoreMutation<Item>>;
+  deleteTask(workspace: Workspace, id: string, at: number): Promise<DeleteMutation>;
+  restoreTask(
+    workspace: Workspace,
+    id: string,
+    token: string,
+    at: number,
+  ): Promise<RestoreMutation<Task>>;
+  deleteSession(workspace: Workspace, id: string, at: number): Promise<DeleteMutation>;
+  restoreSession(
+    workspace: Workspace,
+    id: string,
+    token: string,
+    at: number,
+  ): Promise<RestoreMutation<Session>>;
+  cleanup(workspaceId: string, at: number): Promise<CleanupResult>;
 }

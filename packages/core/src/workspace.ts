@@ -13,6 +13,7 @@ export interface Workspace {
   archiveAfterDays: number;
   purgeAfterDays: number;
   payloadRetentionDays: number;
+  lastPurgedAt: number | null;
   createdAt: number;
   updatedAt: number;
 }

@@ -31,6 +31,7 @@ describe("GET /v1/workspace", () => {
       archive_after_days: 14,
       purge_after_days: 30,
       payload_retention_days: 30,
+      last_purged_at: null,
       created_at: TEST_NOW,
       updated_at: TEST_NOW,
     });

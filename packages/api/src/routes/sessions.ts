@@ -25,6 +25,7 @@ const SessionFields = {
   started_at: z.int(),
   ended_at: z.int().nullable(),
   deleted_at: z.int().nullable(),
+  deletion_token: z.string().nullable(),
   created_at: z.int(),
   updated_at: z.int(),
 };
@@ -98,6 +99,8 @@ const SessionEventInputJson = z
 
 const SessionParams = z.object({ id: z.uuid({ version: "v7" }) });
 
+const DeletedQuery = z.object({ deleted: z.enum(["true", "false"]).optional() });
+
 function workspaceOrThrow(workspace: Workspace | null): Workspace {
   if (workspace === null) {
     throw new HTTPException(404, { message: "The workspace no longer exists" });
@@ -114,6 +117,7 @@ function toSession(session: Session): z.infer<typeof SessionJson> {
     started_at: session.startedAt,
     ended_at: session.endedAt,
     deleted_at: session.deletedAt,
+    deletion_token: session.deletionToken,
     created_at: session.createdAt,
     updated_at: session.updatedAt,
   };
@@ -209,7 +213,7 @@ const getSessionRoute = createRoute({
   method: "get",
   path: "/sessions/{id}",
   summary: "Read a session with its events and durations",
-  request: { params: SessionParams },
+  request: { params: SessionParams, query: DeletedQuery },
   responses: {
     200: sessionDetailResponse("The session, its events and computed durations"),
     400: problemResponse("An invalid session id"),
@@ -245,6 +249,49 @@ const sessionEventRoute = createRoute({
   },
 });
 
+const deleteSessionRoute = createRoute({
+  method: "delete",
+  path: "/sessions/{id}",
+  summary: "Delete a session",
+  request: { params: SessionParams },
+  responses: {
+    204: { description: "The session was deleted" },
+    400: problemResponse("An invalid session id"),
+    401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
+    404: problemResponse("The session does not exist"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
+  },
+});
+
+const RestoreSessionJson = z
+  .strictObject({ deletion_token: z.string().min(1).max(200) })
+  .openapi("RestoreSession");
+
+const restoreSessionRoute = createRoute({
+  method: "post",
+  path: "/sessions/{id}/restore",
+  summary: "Restore a deleted session",
+  request: {
+    params: SessionParams,
+    body: { required: true, content: { "application/json": { schema: RestoreSessionJson } } },
+  },
+  responses: {
+    200: sessionResponse("The restored session"),
+    400: problemResponse("An invalid session id or restore input"),
+    401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
+    404: problemResponse("The session does not exist"),
+    409: problemResponse(
+      "The session is not deleted, the token does not match, its task is deleted, or a session is active",
+    ),
+    413: problemResponse("Request body too large"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
+  },
+});
+
 function normalizeJsonRequest(c: Context<AppEnv>, message: string): void {
   const type = mediaType(c.req.header("content-type"));
   if (type !== "application/json") {
@@ -269,6 +316,12 @@ export function sessionsRoutes() {
   routes.use("/sessions/:id/events", async (c, next) => {
     if (c.req.method === "POST") {
       normalizeJsonRequest(c, "Send the event as application/json");
+    }
+    await next();
+  });
+  routes.use("/sessions/:id/restore", async (c, next) => {
+    if (c.req.method === "POST") {
+      normalizeJsonRequest(c, "Send the restore as application/json");
     }
     await next();
   });
@@ -315,11 +368,12 @@ export function sessionsRoutes() {
       return c.json(toSession(details.session), 200);
     })
     .openapi(getSessionRoute, async (c) => {
+      const query = c.req.valid("query");
       const { repo, clock } = c.var.adapters;
       const details = await repo.getSession(
         c.var.workspaceId,
         c.req.param("id").toLowerCase(),
-        false,
+        query.deleted === "true",
       );
       if (details === null) {
         throw new HTTPException(404, { message: "The session does not exist" });
@@ -358,5 +412,50 @@ export function sessionsRoutes() {
         });
       }
       return c.json(toSessionDetail(result.details, now), 200);
+    })
+    .openapi(deleteSessionRoute, async (c) => {
+      const { repo, clock } = c.var.adapters;
+      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      const result = await repo.deleteSession(
+        workspace,
+        c.req.param("id").toLowerCase(),
+        clock.now(),
+      );
+      if (result.kind === "missing") {
+        throw new HTTPException(404, { message: "The session does not exist" });
+      }
+      return c.body(null, 204);
+    })
+    .openapi(restoreSessionRoute, async (c) => {
+      const body = c.req.valid("json");
+      const { repo, clock } = c.var.adapters;
+      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      const result = await repo.restoreSession(
+        workspace,
+        c.req.param("id").toLowerCase(),
+        body.deletion_token,
+        clock.now(),
+      );
+      if (result.kind === "missing") {
+        throw new HTTPException(404, { message: "The session does not exist" });
+      }
+      if (result.kind === "not-deleted") {
+        throw new HTTPException(409, { message: "The session is not deleted" });
+      }
+      if (result.kind === "token-mismatch") {
+        throw new HTTPException(409, { message: "The deletion token does not match" });
+      }
+      if (result.kind === "parent-deleted") {
+        throw new HTTPException(409, { message: "Restore the session's task first" });
+      }
+      if (result.kind === "active-session") {
+        throw new HTTPException(409, {
+          message: "Restoring the session would create a second active session",
+        });
+      }
+      if (result.kind !== "ok") {
+        throw new HTTPException(409, { message: "The session cannot be restored" });
+      }
+      return c.json(toSession(result.record), 200);
     });
 }
