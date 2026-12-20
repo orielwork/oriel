@@ -1293,7 +1293,13 @@ describe("the daily close and stats", () => {
       NOW + 1800,
     );
     await repo.recordActivity(ws, "sweep", NOW + 1900);
-    await repo.recordActivity(ws, "review", NOW + 1900);
+    const review = await repo.recordActivity(ws, "review", NOW + 1900);
+    expect(review).toMatchObject({
+      workspaceId: "ws-1",
+      type: "review",
+      day: "2026-12-19",
+      at: NOW + 1900,
+    });
     await repo.closeDay(ws, [], NOW + 1900);
 
     const stats = await repo.dailyStats("ws-1", "2026-12-19", "2026-12-19", NOW + 2000);
@@ -1320,7 +1326,14 @@ describe("the daily close and stats", () => {
         computedAt: NOW + 2000,
       },
     ]);
-    await expect(db.select().from(dailyStats)).resolves.toHaveLength(1);
+    await expect(db.select().from(dailyStats)).resolves.toEqual(stats);
+
+    await repo.createTask(ws, taskDraft("task-2"), NOW + 2100);
+    await repo.changeTaskStatus(ws, "task-2", "complete", NOW + 2200);
+    const rebuilt = await repo.dailyStats("ws-1", "2026-12-19", "2026-12-19", NOW + 3000);
+
+    expect(rebuilt[0]).toMatchObject({ tasksCompleted: 1, computedAt: NOW + 3000 });
+    await expect(db.select().from(dailyStats)).resolves.toEqual(rebuilt);
   });
 
   it("erases the activity log and stats but leaves content alone", async () => {

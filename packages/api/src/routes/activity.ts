@@ -18,7 +18,7 @@ const CloseJson = z
       .array(CloseTaskJson)
       .max(200)
       .refine(
-        (tasks) => new Set(tasks.map((task) => task.id)).size === tasks.length,
+        (tasks) => new Set(tasks.map((task) => task.id.toLowerCase())).size === tasks.length,
         "task ids must be unique",
       )
       .optional(),
@@ -184,6 +184,9 @@ export function activityRoutes() {
   routes.use("/close", async (c, next) => {
     if (c.req.method === "POST") {
       const type = mediaType(c.req.header("content-type"));
+      if (type === undefined && c.req.raw.body !== null) {
+        throw new HTTPException(400, { message: "Send the close as application/json" });
+      }
       if (type !== undefined && type !== "application/json") {
         throw new HTTPException(400, { message: "Send the close as application/json" });
       }

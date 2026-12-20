@@ -1,5 +1,6 @@
 import { createApp } from "@api/app";
 import { authorized, TEST_NOW, testAdapters } from "@api/testing";
+import { activityEvents } from "@oriel/db/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 
 const TODAY = "2026-12-19";
@@ -7,11 +8,12 @@ const TOMORROW = "2026-12-20";
 const MISSING_TASK = "0193c0de-0000-7000-8000-000000000999";
 
 let app: ReturnType<typeof createApp>;
+let adapters: Awaited<ReturnType<typeof testAdapters>>;
 let now: number;
 
 beforeEach(async () => {
   now = TEST_NOW;
-  const adapters = await testAdapters();
+  adapters = await testAdapters();
   adapters.clock = { now: () => now };
   app = createApp(adapters);
 });
@@ -120,9 +122,18 @@ describe("POST /v1/close", () => {
     const res = await closeDay({
       tasks: [
         { id: task.id, planned_for: TOMORROW },
-        { id: task.id, planned_for: "2026-12-21" },
+        { id: task.id.toUpperCase(), planned_for: "2026-12-21" },
       ],
     });
+
+    expect(res.status).toBe(400);
+  });
+
+  it("refuses a close body without a JSON content type", async () => {
+    const res = await app.request(
+      "/v1/close",
+      authorized({ method: "POST", body: new Uint8Array([123, 125]) }),
+    );
 
     expect(res.status).toBe(400);
   });
@@ -134,6 +145,8 @@ describe("the activity endpoints", () => {
     expect(sweep.status).toBe(204);
     const review = await app.request("/v1/review", authorized({ method: "POST" }));
     expect(review.status).toBe(204);
+    const events = await adapters.db.select().from(activityEvents);
+    expect(events.filter((event) => event.type === "review")).toHaveLength(1);
 
     const beforeClose = await stats(TODAY, TODAY);
     await expect(beforeClose.json()).resolves.toMatchObject({

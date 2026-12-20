@@ -143,7 +143,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   read/rename, items, tasks, sessions, `/v1/close`, `/v1/sweep`, `/v1/review`,
   `/v1/stats` and `DELETE /v1/activity`. `apps/server` applies migrations, creates
   `My Workspace` on first start, serves and drains on shutdown. `pnpm check` is green
-  (306 tests).
+  (307 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`)
   and fails when `packages/api/openapi.json` is stale. Deferred work and open questions
   live on the public Oriel project board; there is no to-do file in the repo. GitHub
@@ -153,7 +153,8 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
 - **Next:** deletes (#32, including payload/purge cleanup #42), then the release (#33).
 - **Open questions:** each is a `question` issue on the project board: soft-deleting tasks
   and sessions (#16), how clients learn about deletions (#17), payload expiry after a
-  reopen (#19), tying a restore to its delete (#20), stale decision wording (#24), and
-  the docs root (#7). Later ordering/research questions are tracked as #43 to #46.
+  reopen (#19), tying a restore to its delete (#20), the stats range limit (#52), stale
+  decision wording (#24), and the docs root (#7). Later ordering/research questions are
+  tracked as #43 to #46.
   Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` can't
   push or open its pull request (#11).
