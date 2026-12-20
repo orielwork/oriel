@@ -15,6 +15,13 @@
       "when": 1797762792373,
       "tag": "0001_naive_goblin_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797786635803,
+      "tag": "0002_mature_silver_sable",
+      "breakpoints": true
     }
   ]
 }

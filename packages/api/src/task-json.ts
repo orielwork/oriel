@@ -15,6 +15,7 @@ export const TaskJson = z
     times_carried: z.int(),
     completed_at: z.int().nullable(),
     deleted_at: z.int().nullable(),
+    deletion_token: z.string().nullable(),
     created_at: z.int(),
     updated_at: z.int(),
   })
@@ -41,6 +42,7 @@ export function toTask(task: Task): z.infer<typeof TaskJson> {
     times_carried: task.timesCarried,
     completed_at: task.completedAt,
     deleted_at: task.deletedAt,
+    deletion_token: task.deletionToken,
     created_at: task.createdAt,
     updated_at: task.updatedAt,
   };

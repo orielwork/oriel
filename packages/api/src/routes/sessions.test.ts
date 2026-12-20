@@ -58,6 +58,7 @@ describe("POST /v1/sessions", () => {
       started_at: TEST_NOW,
       ended_at: null,
       deleted_at: null,
+      deletion_token: null,
       created_at: TEST_NOW,
       updated_at: TEST_NOW,
     });

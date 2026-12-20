@@ -208,7 +208,9 @@ export function activityRoutes() {
       }));
       const { repo, clock } = c.var.adapters;
       const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
-      const result = await repo.closeDay(workspace, carry, clock.now());
+      const now = clock.now();
+      await repo.cleanup(workspace.id, now);
+      const result = await repo.closeDay(workspace, carry, now);
       if (result.kind === "missing-task") {
         throw new HTTPException(404, { message: "The task does not exist" });
       }

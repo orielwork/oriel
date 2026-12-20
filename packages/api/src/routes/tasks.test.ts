@@ -56,6 +56,7 @@ describe("POST /v1/tasks", () => {
       times_carried: 0,
       completed_at: null,
       deleted_at: null,
+      deletion_token: null,
       created_at: TEST_NOW,
       updated_at: TEST_NOW,
     });

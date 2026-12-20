@@ -2,6 +2,7 @@ import type { Database } from "@db/client";
 import {
   activityEvents,
   dailyStats,
+  type ItemRow,
   items,
   type SessionEventRow,
   type SessionRow,
@@ -16,6 +17,7 @@ import {
   addDays,
   type CalendarDate,
   type CloseMutation,
+  DAY_MS,
   type DailyStats,
   daysBetween,
   type IdGenerator,
@@ -87,6 +89,22 @@ async function lastSessionEventAt(
     .orderBy(desc(sessionEvents.at), desc(sql`session_events.rowid`))
     .limit(1);
   return last?.at ?? null;
+}
+
+function nextPayloadExpiry(
+  item: Pick<ItemRow, "createdAt" | "processedAt" | "payloadExpiresAt">,
+  workspace: Workspace,
+  at: number | null,
+): number {
+  const deadlines = [item.createdAt + workspace.archiveAfterDays * DAY_MS];
+  if (item.processedAt !== null) {
+    deadlines.push(item.processedAt);
+  }
+  if (at !== null) {
+    deadlines.push(at);
+  }
+  const candidate = Math.min(...deadlines) + workspace.payloadRetentionDays * DAY_MS;
+  return item.payloadExpiresAt === null ? candidate : Math.min(item.payloadExpiresAt, candidate);
 }
 
 async function sessionDetailsFor(
@@ -401,7 +419,12 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         }
         const [updated] = await tx
           .update(items)
-          .set({ outcome, processedAt: at, updatedAt: at })
+          .set({
+            outcome,
+            processedAt: at,
+            payloadExpiresAt: nextPayloadExpiry(row, workspace, at),
+            updatedAt: at,
+          })
           .where(and(eq(items.workspaceId, workspace.id), eq(items.id, id)))
           .returning();
         if (!updated) {
@@ -1287,6 +1310,329 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
       await db.transaction(async (tx) => {
         await tx.delete(dailyStats).where(eq(dailyStats.workspaceId, workspaceId));
         await tx.delete(activityEvents).where(eq(activityEvents.workspaceId, workspaceId));
+      });
+    },
+
+    async deleteItem(workspace, id, at) {
+      const token = ids.next();
+      const rows = await db
+        .update(items)
+        .set({ deletedAt: at, deletionToken: token, updatedAt: at })
+        .where(and(eq(items.workspaceId, workspace.id), eq(items.id, id), isNull(items.deletedAt)))
+        .returning({ id: items.id });
+      return rows.length === 0 ? { kind: "missing" } : { kind: "ok" };
+    },
+
+    async restoreItem(workspace, id, token, at) {
+      return db.transaction(async (tx) => {
+        const [row] = await tx
+          .select()
+          .from(items)
+          .where(and(eq(items.workspaceId, workspace.id), eq(items.id, id)))
+          .limit(1);
+        if (!row) {
+          return { kind: "missing" };
+        }
+        if (row.deletedAt === null) {
+          return { kind: "not-deleted" };
+        }
+        if (row.deletionToken !== token) {
+          return { kind: "token-mismatch" };
+        }
+        const [updated] = await tx
+          .update(items)
+          .set({ deletedAt: null, deletionToken: null, updatedAt: at })
+          .where(and(eq(items.workspaceId, workspace.id), eq(items.id, id)))
+          .returning();
+        if (!updated) {
+          throw new Error("The item disappeared after its restore");
+        }
+        return { kind: "ok", record: updated };
+      });
+    },
+
+    async deleteTask(workspace, id, at) {
+      return db.transaction(async (tx) => {
+        const [row] = await tx
+          .select()
+          .from(tasks)
+          .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, id)))
+          .limit(1);
+        if (!row || row.deletedAt !== null) {
+          return { kind: "missing" };
+        }
+        let effectiveAt = at;
+        const [active] = await tx
+          .select()
+          .from(sessions)
+          .where(
+            and(
+              eq(sessions.workspaceId, workspace.id),
+              eq(sessions.taskId, id),
+              isNull(sessions.endedAt),
+              isNull(sessions.deletedAt),
+            ),
+          )
+          .limit(1);
+        if (active) {
+          const lastAt = await lastSessionEventAt(tx, workspace.id, active.id);
+          if (lastAt !== null && effectiveAt < lastAt) {
+            effectiveAt = lastAt;
+          }
+          await endSession(tx, workspace, active, effectiveAt, effectiveAt);
+        }
+        const token = ids.next();
+        const deleted = await tx
+          .update(tasks)
+          .set({ deletedAt: effectiveAt, deletionToken: token, updatedAt: effectiveAt })
+          .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, id)))
+          .returning({ id: tasks.id });
+        if (deleted.length === 0) {
+          throw new Error("The task disappeared after its delete");
+        }
+        await tx
+          .update(sessions)
+          .set({ deletedAt: effectiveAt, deletionToken: token, updatedAt: effectiveAt })
+          .where(
+            and(
+              eq(sessions.workspaceId, workspace.id),
+              eq(sessions.taskId, id),
+              isNull(sessions.deletedAt),
+            ),
+          );
+        return { kind: "ok" };
+      });
+    },
+
+    async restoreTask(workspace, id, token, at) {
+      return db.transaction(async (tx) => {
+        const [row] = await tx
+          .select()
+          .from(tasks)
+          .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, id)))
+          .limit(1);
+        if (!row) {
+          return { kind: "missing" };
+        }
+        if (row.deletedAt === null) {
+          return { kind: "not-deleted" };
+        }
+        if (row.deletionToken !== token) {
+          return { kind: "token-mismatch" };
+        }
+        const cascaded = await tx
+          .select()
+          .from(sessions)
+          .where(
+            and(
+              eq(sessions.workspaceId, workspace.id),
+              eq(sessions.taskId, id),
+              eq(sessions.deletionToken, token),
+            ),
+          );
+        if (cascaded.some((session) => session.endedAt === null)) {
+          const [otherActive] = await tx
+            .select({ id: sessions.id })
+            .from(sessions)
+            .where(
+              and(
+                eq(sessions.workspaceId, workspace.id),
+                isNull(sessions.endedAt),
+                isNull(sessions.deletedAt),
+              ),
+            )
+            .limit(1);
+          if (otherActive) {
+            return { kind: "active-session" };
+          }
+        }
+        const [updated] = await tx
+          .update(tasks)
+          .set({ deletedAt: null, deletionToken: null, updatedAt: at })
+          .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, id)))
+          .returning();
+        if (!updated) {
+          throw new Error("The task disappeared after its restore");
+        }
+        await tx
+          .update(sessions)
+          .set({ deletedAt: null, deletionToken: null, updatedAt: at })
+          .where(
+            and(
+              eq(sessions.workspaceId, workspace.id),
+              eq(sessions.taskId, id),
+              eq(sessions.deletionToken, token),
+            ),
+          );
+        return { kind: "ok", record: updated };
+      });
+    },
+
+    async deleteSession(workspace, id, at) {
+      return db.transaction(async (tx) => {
+        const [row] = await tx
+          .select()
+          .from(sessions)
+          .where(and(eq(sessions.workspaceId, workspace.id), eq(sessions.id, id)))
+          .limit(1);
+        if (!row || row.deletedAt !== null) {
+          return { kind: "missing" };
+        }
+        let effectiveAt = at;
+        if (row.endedAt === null) {
+          const lastAt = await lastSessionEventAt(tx, workspace.id, id);
+          if (lastAt !== null && effectiveAt < lastAt) {
+            effectiveAt = lastAt;
+          }
+          await endSession(tx, workspace, row, effectiveAt, effectiveAt);
+        }
+        const [updated] = await tx
+          .update(sessions)
+          .set({
+            deletedAt: effectiveAt,
+            deletionToken: ids.next(),
+            updatedAt: effectiveAt,
+          })
+          .where(and(eq(sessions.workspaceId, workspace.id), eq(sessions.id, id)))
+          .returning({ id: sessions.id });
+        if (!updated) {
+          throw new Error("The session disappeared after its delete");
+        }
+        return { kind: "ok" };
+      });
+    },
+
+    async restoreSession(workspace, id, token, at) {
+      return db.transaction(async (tx) => {
+        const [row] = await tx
+          .select()
+          .from(sessions)
+          .where(and(eq(sessions.workspaceId, workspace.id), eq(sessions.id, id)))
+          .limit(1);
+        if (!row) {
+          return { kind: "missing" };
+        }
+        if (row.deletedAt === null) {
+          return { kind: "not-deleted" };
+        }
+        if (row.deletionToken !== token) {
+          return { kind: "token-mismatch" };
+        }
+        const [task] = await tx
+          .select({ deletedAt: tasks.deletedAt })
+          .from(tasks)
+          .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, row.taskId)))
+          .limit(1);
+        if (task?.deletedAt !== null && task?.deletedAt !== undefined) {
+          return { kind: "parent-deleted" };
+        }
+        if (row.endedAt === null) {
+          const [otherActive] = await tx
+            .select({ id: sessions.id })
+            .from(sessions)
+            .where(
+              and(
+                eq(sessions.workspaceId, workspace.id),
+                isNull(sessions.endedAt),
+                isNull(sessions.deletedAt),
+              ),
+            )
+            .limit(1);
+          if (otherActive) {
+            return { kind: "active-session" };
+          }
+        }
+        const [updated] = await tx
+          .update(sessions)
+          .set({ deletedAt: null, deletionToken: null, updatedAt: at })
+          .where(and(eq(sessions.workspaceId, workspace.id), eq(sessions.id, id)))
+          .returning();
+        if (!updated) {
+          throw new Error("The session disappeared after its restore");
+        }
+        return { kind: "ok", record: updated };
+      });
+    },
+
+    async cleanup(workspaceId, at) {
+      return db.transaction(async (tx) => {
+        const [workspace] = await tx
+          .select()
+          .from(workspaces)
+          .where(eq(workspaces.id, workspaceId))
+          .limit(1);
+        if (!workspace) {
+          return { purged: false, payloadsCleared: 0 };
+        }
+        const cutoff = at - workspace.purgeAfterDays * DAY_MS;
+        const purgedItems = await tx
+          .delete(items)
+          .where(
+            and(
+              eq(items.workspaceId, workspaceId),
+              isNotNull(items.deletedAt),
+              lte(items.deletedAt, cutoff),
+            ),
+          )
+          .returning({ id: items.id });
+        const purgedTasks = await tx
+          .delete(tasks)
+          .where(
+            and(
+              eq(tasks.workspaceId, workspaceId),
+              isNotNull(tasks.deletedAt),
+              lte(tasks.deletedAt, cutoff),
+            ),
+          )
+          .returning({ id: tasks.id });
+        const purgedSessions = await tx
+          .delete(sessions)
+          .where(
+            and(
+              eq(sessions.workspaceId, workspaceId),
+              isNotNull(sessions.deletedAt),
+              lte(sessions.deletedAt, cutoff),
+            ),
+          )
+          .returning({ id: sessions.id });
+        const purged = purgedItems.length + purgedTasks.length + purgedSessions.length > 0;
+        if (purged) {
+          const marker =
+            workspace.lastPurgedAt === null ? at : Math.max(at, workspace.lastPurgedAt + 1);
+          await tx
+            .update(workspaces)
+            .set({ lastPurgedAt: marker })
+            .where(eq(workspaces.id, workspaceId));
+        }
+        const payloadRows = await tx
+          .select()
+          .from(items)
+          .where(
+            and(
+              eq(items.workspaceId, workspaceId),
+              or(isNotNull(items.payload), isNotNull(items.payloadExpiresAt)),
+            ),
+          );
+        let payloadsCleared = 0;
+        for (const item of payloadRows) {
+          if (item.payload === null) {
+            if (item.payloadExpiresAt !== null) {
+              await tx.update(items).set({ payloadExpiresAt: null }).where(eq(items.id, item.id));
+            }
+            continue;
+          }
+          const next = nextPayloadExpiry(item, workspace, null);
+          if (next <= at) {
+            await tx
+              .update(items)
+              .set({ payload: null, payloadExpiresAt: null, updatedAt: at })
+              .where(eq(items.id, item.id));
+            payloadsCleared += 1;
+          } else if (next !== item.payloadExpiresAt) {
+            await tx.update(items).set({ payloadExpiresAt: next }).where(eq(items.id, item.id));
+          }
+        }
+        return { purged, payloadsCleared };
       });
     },
   };

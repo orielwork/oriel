@@ -3,7 +3,13 @@ import { createRepository } from "@db/repository";
 import { activityEvents, dailyStats, items, sessions, tasks, workspaces } from "@db/schema";
 import { ensureWorkspace, MIGRATIONS_FOLDER, migrateDatabase } from "@db/setup";
 import { createClient } from "@libsql/client";
-import { type IdGenerator, type Repository, type Workspace, workspaceDay } from "@oriel/core";
+import {
+  DAY_MS,
+  type IdGenerator,
+  type Repository,
+  type Workspace,
+  workspaceDay,
+} from "@oriel/core";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -1348,5 +1354,186 @@ describe("the daily close and stats", () => {
     await expect(db.select().from(activityEvents)).resolves.toEqual([]);
     await expect(db.select().from(dailyStats)).resolves.toEqual([]);
     await expect(db.select().from(tasks)).resolves.toHaveLength(1);
+  });
+});
+
+describe("deleting, restoring and clean-up", () => {
+  it("deletes and restores an item with its deletion token", async () => {
+    const ws = await workspace();
+    await repo.createItem(ws, {
+      id: "item-1",
+      text: "Restore me",
+      source: "http",
+      payload: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+
+    await expect(repo.deleteItem(ws, "item-1", NOW + 1)).resolves.toEqual({ kind: "ok" });
+    await expect(repo.deleteItem(ws, "item-1", NOW + 2)).resolves.toEqual({ kind: "missing" });
+    await expect(repo.getItem("ws-1", "item-1", false)).resolves.toBeNull();
+    const tombstone = await repo.getItem("ws-1", "item-1", true);
+    expect(tombstone?.item).toMatchObject({
+      deletedAt: NOW + 1,
+      deletionToken: expect.any(String),
+    });
+    const token = tombstone?.item.deletionToken;
+    if (!token) {
+      throw new Error("Expected a deletion token");
+    }
+
+    await expect(repo.restoreItem(ws, "item-1", "wrong", NOW + 3)).resolves.toEqual({
+      kind: "token-mismatch",
+    });
+    await expect(repo.restoreItem(ws, "item-1", token, NOW + 4)).resolves.toMatchObject({
+      kind: "ok",
+      record: { id: "item-1", deletedAt: null, deletionToken: null, updatedAt: NOW + 4 },
+    });
+    await expect(repo.restoreItem(ws, "item-1", token, NOW + 5)).resolves.toEqual({
+      kind: "not-deleted",
+    });
+  });
+
+  it("deletes a task and its sessions with one token, then restores them together", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task-1"), NOW);
+    await repo.createSession(
+      ws,
+      { id: "session-1", taskId: "task-1", plannedFocusMinutes: 25, at: NOW + 1000 },
+      NOW + 1000,
+    );
+
+    await expect(repo.deleteTask(ws, "task-1", NOW + 2000)).resolves.toEqual({ kind: "ok" });
+
+    const task = await repo.getTask("ws-1", "task-1", true);
+    const session = await repo.getSession("ws-1", "session-1", true);
+    expect(task).toMatchObject({ deletedAt: NOW + 2000, deletionToken: expect.any(String) });
+    expect(session?.session).toMatchObject({
+      deletedAt: task?.deletedAt,
+      deletionToken: task?.deletionToken,
+      state: "ended",
+      endedAt: NOW + 2000,
+    });
+    const token = task?.deletionToken;
+    if (!token) {
+      throw new Error("Expected a deletion token");
+    }
+
+    await expect(repo.restoreSession(ws, "session-1", token, NOW + 3000)).resolves.toEqual({
+      kind: "parent-deleted",
+    });
+    await expect(repo.restoreTask(ws, "task-1", token, NOW + 4000)).resolves.toMatchObject({
+      kind: "ok",
+      record: { id: "task-1", deletedAt: null, deletionToken: null, updatedAt: NOW + 4000 },
+    });
+    await expect(repo.getSession("ws-1", "session-1", false)).resolves.toMatchObject({
+      session: { deletedAt: null, deletionToken: null, updatedAt: NOW + 4000 },
+    });
+  });
+
+  it("leaves an independently deleted session out of a task restore", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task-1"), NOW);
+    await repo.createSession(
+      ws,
+      { id: "session-1", taskId: "task-1", plannedFocusMinutes: 25, at: NOW + 1000 },
+      NOW + 1000,
+    );
+    await repo.deleteSession(ws, "session-1", NOW + 2000);
+    const independent = await repo.getSession("ws-1", "session-1", true);
+    const independentToken = independent?.session.deletionToken;
+    if (!independentToken) {
+      throw new Error("Expected the independent token");
+    }
+    await repo.createSession(
+      ws,
+      { id: "session-2", taskId: "task-1", plannedFocusMinutes: 25, at: NOW + 3000 },
+      NOW + 3000,
+    );
+    await repo.deleteTask(ws, "task-1", NOW + 4000);
+
+    const task = await repo.getTask("ws-1", "task-1", true);
+    const taskToken = task?.deletionToken;
+    if (!taskToken) {
+      throw new Error("Expected the task token");
+    }
+    await expect(repo.restoreTask(ws, "task-1", taskToken, NOW + 5000)).resolves.toMatchObject({
+      kind: "ok",
+    });
+
+    await expect(repo.getSession("ws-1", "session-1", false)).resolves.toBeNull();
+    await expect(repo.getSession("ws-1", "session-1", true)).resolves.toMatchObject({
+      session: { deletionToken: independentToken },
+    });
+    await expect(repo.getSession("ws-1", "session-2", false)).resolves.toMatchObject({
+      session: { deletedAt: null, deletionToken: null },
+    });
+  });
+
+  it("purges old deletes, keeps the purge marker monotonic and expires payloads", async () => {
+    const ws = await workspace();
+    await repo.createItem(ws, {
+      id: "old-1",
+      text: "Old",
+      source: "http",
+      payload: { secret: true },
+      createdAt: NOW - 40 * DAY_MS,
+      updatedAt: NOW - 40 * DAY_MS,
+    });
+    await repo.deleteItem(ws, "old-1", NOW - 31 * DAY_MS);
+
+    await expect(repo.cleanup("ws-1", NOW)).resolves.toMatchObject({ purged: true });
+    await expect(db.select().from(items)).resolves.toEqual([]);
+    await expect(repo.workspace("ws-1")).resolves.toMatchObject({ lastPurgedAt: NOW });
+
+    await repo.createItem(ws, {
+      id: "old-2",
+      text: "Older",
+      source: "http",
+      payload: null,
+      createdAt: NOW - 40 * DAY_MS,
+      updatedAt: NOW - 40 * DAY_MS,
+    });
+    await repo.deleteItem(ws, "old-2", NOW - 31 * DAY_MS);
+    await repo.cleanup("ws-1", NOW);
+    await expect(repo.workspace("ws-1")).resolves.toMatchObject({ lastPurgedAt: NOW + 1 });
+
+    await repo.createItem(ws, {
+      id: "payload",
+      text: "Payload",
+      source: "http",
+      payload: { secret: true },
+      createdAt: NOW - 50 * DAY_MS,
+      updatedAt: NOW - 50 * DAY_MS,
+    });
+    await expect(repo.cleanup("ws-1", NOW)).resolves.toMatchObject({ payloadsCleared: 1 });
+    await expect(repo.getItem("ws-1", "payload", false)).resolves.toMatchObject({
+      item: { payload: null, payloadExpiresAt: null },
+    });
+    await expect(repo.workspace("ws-1")).resolves.toMatchObject({ lastPurgedAt: NOW + 1 });
+  });
+
+  it("keeps a payload expiry through a reopen", async () => {
+    const ws = await workspace();
+    await repo.createItem(ws, {
+      id: "item-1",
+      text: "Keep the deadline",
+      source: "http",
+      payload: { raw: true },
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    await expect(
+      repo.processItem(ws, "item-1", "reference", [], NOW + 1000),
+    ).resolves.toMatchObject({ kind: "ok" });
+    const processed = await repo.getItem("ws-1", "item-1", false);
+    const expiry = processed?.item.payloadExpiresAt;
+    expect(expiry).toBe(NOW + 1000 + 30 * DAY_MS);
+
+    await expect(repo.reopenItem(ws, "item-1", NOW + 2000)).resolves.toMatchObject({ kind: "ok" });
+
+    await expect(repo.getItem("ws-1", "item-1", false)).resolves.toMatchObject({
+      item: { processedAt: null, payloadExpiresAt: expiry },
+    });
   });
 });

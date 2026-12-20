@@ -127,34 +127,34 @@ and `main` stay in step. Shared toolchain setup lives in `.github/actions/setup`
 
 _Rewrite this section (don't append) at the end of each task. Keep it under one screen._
 
-- **Done:** v0.1 spec settled through the ordering, close and stats decisions: item lists
-  are oldest first; task ranks are server-generated fractional indexing with position
-  intent; a close snapshots the day on its activity event, a second close never undoes an
-  earlier one, and the latest close is ordered by `at` then append order; `daily_stats` is
-  a read-through projection rebuilt by `GET /v1/stats`; erasing activity is permanent.
-  `packages/core` holds ports, domain types, item/task/session state machines,
+- **Done:** v0.1 spec settled through the ordering, close, stats and delete decisions:
+  item lists are oldest first; task ranks are server-generated fractional indexing with
+  position intent; a close snapshots the day on its activity event, a second close never
+  undoes an earlier one, and the latest close is ordered by `at` then append order;
+  `daily_stats` is a read-through projection rebuilt by `GET /v1/stats`; erasing activity
+  is permanent; deletes carry a token, a task delete cascades to its sessions, tombstones
+  read with `?deleted=true`, purge moves `last_purged_at`, and payload expiry never
+  extends. `packages/core` holds ports, domain types, item/task/session state machines,
   workspace-day and archive logic, session durations, the shared client-time rule,
   fractional rank generation, activity types and `DEFAULT_WORKSPACE_NAME`. `packages/db`
-  has seven tables with check constraints and foreign-key delete rules, two generated
+  has seven tables with check constraints and foreign-key delete rules, three generated
   migrations, `createDatabase`, `migrateDatabase`, `ensureWorkspace` and
-  `createRepository` (workspace, items, tasks, sessions, close, stats and activity
-  erasure), writing activity events in the same transaction as the change. `packages/api`
-  builds the app with middleware, bearer auth (except health and OpenAPI), workspace
-  read/rename, items, tasks, sessions, `/v1/close`, `/v1/sweep`, `/v1/review`,
-  `/v1/stats` and `DELETE /v1/activity`. `apps/server` applies migrations, creates
-  `My Workspace` on first start, serves and drains on shutdown. `pnpm check` is green
-  (307 tests).
+  `createRepository` (workspace, items, tasks, sessions, close, stats, deletes, restores,
+  purge and payload clean-up), writing activity events in the same transaction as the
+  change. `packages/api` builds the app with middleware, bearer auth (except health and
+  OpenAPI), workspace read/rename, items, tasks, sessions, `/v1/close`, `/v1/sweep`,
+  `/v1/review`, `/v1/stats`, `DELETE /v1/activity`, and delete/restore for items, tasks and
+  sessions. `apps/server` applies migrations, creates `My Workspace` on first start, runs
+  clean-up, serves and drains on shutdown. `pnpm check` is green (318 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`)
   and fails when `packages/api/openapi.json` is stale. Deferred work and open questions
   live on the public Oriel project board; there is no to-do file in the repo. GitHub
   deletes branches merged in this repo, and `pnpm branches:tidy` clears local copies
   (a fork branch that still exists is kept).
 - **In progress:** nothing.
-- **Next:** deletes (#32, including payload/purge cleanup #42), then the release (#33).
-- **Open questions:** each is a `question` issue on the project board: soft-deleting tasks
-  and sessions (#16), how clients learn about deletions (#17), payload expiry after a
-  reopen (#19), tying a restore to its delete (#20), the stats range limit (#52), stale
-  decision wording (#24), and the docs root (#7). Later ordering/research questions are
-  tracked as #43 to #46.
+- **Next:** the release (#33), with #52 settled first if it should land in v0.1.
+- **Open questions:** each is a `question` issue on the project board: the stats range
+  limit (#52), stale decision wording (#24), and the docs root (#7). Later
+  ordering/research questions are tracked as #43 to #46.
   Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` can't
   push or open its pull request (#11).

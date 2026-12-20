@@ -21,9 +21,11 @@ export interface Item {
   text: string;
   source: string;
   payload: unknown;
+  payloadExpiresAt: number | null;
   outcome: ItemOutcome | null;
   processedAt: number | null;
   deletedAt: number | null;
+  deletionToken: string | null;
   createdAt: number;
   updatedAt: number;
 }

@@ -28,6 +28,7 @@ export interface Task {
   timesCarried: number;
   completedAt: number | null;
   deletedAt: number | null;
+  deletionToken: string | null;
   createdAt: number;
   updatedAt: number;
 }
