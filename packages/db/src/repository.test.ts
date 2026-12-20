@@ -1,6 +1,6 @@
 import { createDatabase, type Database } from "@db/client";
 import { createRepository } from "@db/repository";
-import { activityEvents, items, sessions, tasks, workspaces } from "@db/schema";
+import { activityEvents, dailyStats, items, sessions, tasks, workspaces } from "@db/schema";
 import { ensureWorkspace, MIGRATIONS_FOLDER, migrateDatabase } from "@db/setup";
 import { createClient } from "@libsql/client";
 import { type IdGenerator, type Repository, type Workspace, workspaceDay } from "@oriel/core";
@@ -173,6 +173,7 @@ describe("items", () => {
           source: "share",
           outcome: "task",
           ageMs: 60_000,
+          count: 1,
           day: workspaceDay(NOW, ws),
           at: NOW,
         }),
@@ -1159,5 +1160,193 @@ describe("sessions", () => {
       ),
     ).resolves.toEqual({ kind: "conflict" });
     await expect(db.select().from(sessions)).resolves.toHaveLength(1);
+  });
+});
+
+describe("the daily close and stats", () => {
+  it("carries named tasks, returns the rest and snapshots every task assigned to the day", async () => {
+    const ws = await workspace();
+    await repo.createTask(
+      ws,
+      taskDraft("carried", { plannedFor: "2026-12-19", trigger: "after coffee" }),
+      NOW,
+    );
+    await repo.createTask(ws, taskDraft("returned", { plannedFor: "2026-12-19" }), NOW);
+    await repo.createTask(ws, taskDraft("done", { plannedFor: "2026-12-19" }), NOW);
+    await repo.changeTaskStatus(ws, "done", "complete", NOW + 1);
+
+    const result = await repo.closeDay(ws, [{ id: "carried", plannedFor: "2026-12-20" }], NOW + 2);
+
+    expect(result).toEqual({
+      kind: "ok",
+      summary: {
+        day: "2026-12-19",
+        tasksPlanned: 3,
+        tasksCarried: 1,
+        tasksReturned: 1,
+      },
+    });
+    await expect(repo.getTask("ws-1", "carried", false)).resolves.toMatchObject({
+      plannedFor: "2026-12-20",
+      rank: expect.any(String),
+      trigger: "after coffee",
+      timesCarried: 1,
+      updatedAt: NOW + 2,
+    });
+    await expect(repo.getTask("ws-1", "returned", false)).resolves.toMatchObject({
+      plannedFor: null,
+      rank: null,
+      trigger: null,
+      timesCarried: 0,
+      updatedAt: NOW + 2,
+    });
+
+    const events = await db.select().from(activityEvents).orderBy(activityEvents.at);
+    expect(events.map((event) => event.type)).toEqual([
+      "task_created",
+      "task_planned",
+      "task_created",
+      "task_planned",
+      "task_created",
+      "task_planned",
+      "task_completed",
+      "task_carried",
+      "task_returned",
+      "close",
+    ]);
+    expect(events.find((event) => event.type === "task_carried")).toMatchObject({
+      taskId: "carried",
+      timesCarried: 1,
+    });
+    expect(events.find((event) => event.type === "close")).toMatchObject({
+      day: "2026-12-19",
+      at: NOW + 2,
+      tasksPlanned: 3,
+      tasksCarried: 1,
+      tasksReturned: 1,
+    });
+  });
+
+  it("replaces the snapshot with the latest close, ordered by at then append order", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("first", { plannedFor: "2026-12-19" }), NOW);
+    await repo.createTask(ws, taskDraft("second", { plannedFor: "2026-12-19" }), NOW);
+    await repo.closeDay(ws, [{ id: "first", plannedFor: "2026-12-20" }], NOW + 1);
+
+    await repo.createTask(ws, taskDraft("third", { plannedFor: "2026-12-19" }), NOW + 2);
+    await repo.closeDay(ws, [{ id: "third", plannedFor: "2026-12-20" }], NOW + 1);
+
+    const [stats] = await repo.dailyStats("ws-1", "2026-12-19", "2026-12-19", NOW + 3);
+
+    expect(stats).toMatchObject({
+      day: "2026-12-19",
+      tasksPlanned: 1,
+      tasksCarried: 1,
+      tasksReturned: 0,
+      closed: true,
+      computedAt: NOW + 3,
+    });
+  });
+
+  it("rebuilds every daily metric from activity events and upserts the row", async () => {
+    const ws = await workspace();
+    await repo.createItem(ws, {
+      id: "item-1",
+      text: "Plan the day",
+      source: "http",
+      payload: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    await repo.processItem(
+      ws,
+      "item-1",
+      "task",
+      [
+        {
+          id: "task-1",
+          title: "Plan",
+          nextAction: "Open the calendar",
+          trigger: null,
+          deadline: null,
+          plannedFor: "2026-12-19",
+        },
+      ],
+      NOW + 1000,
+    );
+    await repo.createSession(
+      ws,
+      { id: "session-1", taskId: "task-1", plannedFocusMinutes: 25, at: NOW + 1500 },
+      NOW + 1500,
+    );
+    await repo.applySessionEvent(
+      ws,
+      "session-1",
+      { type: "interrupt", note: null, at: NOW + 1600 },
+      NOW + 1600,
+    );
+    await repo.applySessionEvent(ws, "session-1", { type: "resume", at: NOW + 1700 }, NOW + 1700);
+    await repo.applySessionEvent(
+      ws,
+      "session-1",
+      { type: "end", completeTask: false, at: NOW + 1800 },
+      NOW + 1800,
+    );
+    await repo.recordActivity(ws, "sweep", NOW + 1900);
+    const review = await repo.recordActivity(ws, "review", NOW + 1900);
+    expect(review).toMatchObject({
+      workspaceId: "ws-1",
+      type: "review",
+      day: "2026-12-19",
+      at: NOW + 1900,
+    });
+    await repo.closeDay(ws, [], NOW + 1900);
+
+    const stats = await repo.dailyStats("ws-1", "2026-12-19", "2026-12-19", NOW + 2000);
+
+    expect(stats).toEqual([
+      {
+        workspaceId: "ws-1",
+        day: "2026-12-19",
+        itemsCaptured: 1,
+        itemsProcessed: 1,
+        tasksCreated: 1,
+        tasksPlanned: 1,
+        tasksCompleted: 0,
+        tasksDropped: 0,
+        tasksCarried: 0,
+        tasksReturned: 1,
+        sessions: 1,
+        focusMs: 200,
+        breakMs: 0,
+        interruptedMs: 100,
+        interruptions: 1,
+        swept: true,
+        closed: true,
+        computedAt: NOW + 2000,
+      },
+    ]);
+    await expect(db.select().from(dailyStats)).resolves.toEqual(stats);
+
+    await repo.createTask(ws, taskDraft("task-2"), NOW + 2100);
+    await repo.changeTaskStatus(ws, "task-2", "complete", NOW + 2200);
+    const rebuilt = await repo.dailyStats("ws-1", "2026-12-19", "2026-12-19", NOW + 3000);
+
+    expect(rebuilt[0]).toMatchObject({ tasksCompleted: 1, computedAt: NOW + 3000 });
+    await expect(db.select().from(dailyStats)).resolves.toEqual(rebuilt);
+  });
+
+  it("erases the activity log and stats but leaves content alone", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task-1"), NOW);
+    await repo.recordActivity(ws, "sweep", NOW + 1);
+    await repo.closeDay(ws, [], NOW + 2);
+    await repo.dailyStats("ws-1", "2026-12-19", "2026-12-19", NOW + 3);
+
+    await repo.eraseActivity("ws-1");
+
+    await expect(db.select().from(activityEvents)).resolves.toEqual([]);
+    await expect(db.select().from(dailyStats)).resolves.toEqual([]);
+    await expect(db.select().from(tasks)).resolves.toHaveLength(1);
   });
 });

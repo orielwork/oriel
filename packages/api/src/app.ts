@@ -5,6 +5,7 @@ import { requestLogging } from "@api/http/logging";
 import { errorHandler, notFoundHandler, problem, titleFor } from "@api/http/problem";
 import { rateLimit } from "@api/http/rate-limit";
 import { BEARER, OPENAPI_PATH, openApiConfig, openApiDocumentRoute } from "@api/openapi";
+import { activityRoutes } from "@api/routes/activity";
 import { healthRoute } from "@api/routes/health";
 import { itemsRoutes } from "@api/routes/items";
 import { sessionsRoutes } from "@api/routes/sessions";
@@ -114,6 +115,7 @@ export function createApp(adapters: Adapters, options: HttpOptions = {}) {
   app.route("/v1", itemsRoutes());
   app.route("/v1", tasksRoutes());
   app.route("/v1", sessionsRoutes());
+  app.route("/v1", activityRoutes());
   app.doc31(OPENAPI_PATH, openApiConfig);
 
   return app;

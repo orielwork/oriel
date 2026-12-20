@@ -179,6 +179,9 @@ export const activityEvents = sqliteTable(
     interruptions: integer("interruptions"),
     timesCarried: integer("times_carried"),
     count: integer("count"),
+    tasksPlanned: integer("tasks_planned"),
+    tasksCarried: integer("tasks_carried"),
+    tasksReturned: integer("tasks_returned"),
   },
   (t) => [
     index("activity_day_idx").on(t.workspaceId, t.day, t.type),

@@ -1,3 +1,4 @@
+import type { ActivityEvent, DailyStats, ManualActivityType } from "@core/activity";
 import type { CalendarDate } from "@core/day";
 import type { Item, ItemOutcome, ItemView } from "@core/item";
 import type { Session, SessionEvent } from "@core/session";
@@ -136,6 +137,25 @@ export type SessionMutation =
   | { kind: "conflict" }
   | { kind: "earlier-event" };
 
+export interface CarryTask {
+  id: string;
+  plannedFor: CalendarDate;
+}
+
+export interface CloseSummary {
+  day: CalendarDate;
+  tasksPlanned: number;
+  tasksCarried: number;
+  tasksReturned: number;
+}
+
+export type CloseMutation =
+  | { kind: "ok"; summary: CloseSummary }
+  | { kind: "missing-task"; id: string }
+  | { kind: "task-not-open"; id: string }
+  | { kind: "task-not-today"; id: string }
+  | { kind: "invalid-day"; id: string };
+
 export interface Repository {
   workspace(id: string): Promise<Workspace | null>;
   updateWorkspace(id: string, changes: WorkspaceChanges, at: number): Promise<Workspace | null>;
@@ -178,4 +198,17 @@ export interface Repository {
     event: SessionEventInput,
     now: number,
   ): Promise<SessionMutation>;
+  closeDay(workspace: Workspace, carry: CarryTask[], at: number): Promise<CloseMutation>;
+  recordActivity(
+    workspace: Workspace,
+    type: ManualActivityType,
+    at: number,
+  ): Promise<ActivityEvent>;
+  dailyStats(
+    workspaceId: string,
+    from: CalendarDate,
+    to: CalendarDate,
+    at: number,
+  ): Promise<DailyStats[]>;
+  eraseActivity(workspaceId: string): Promise<void>;
 }
