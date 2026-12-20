@@ -258,7 +258,7 @@ describe("POST /v1/items", () => {
 });
 
 describe("GET /v1/items", () => {
-  it("lists the inbox newest first and hides other outcomes", async () => {
+  it("lists the inbox oldest first and hides other outcomes", async () => {
     await captureJson({ text: "Older", captured_at: TEST_NOW - 2000 });
     await captureJson({ text: "Newer", captured_at: TEST_NOW - 1000 });
     const processed = await captureJson({ text: "Reference" });
@@ -269,8 +269,8 @@ describe("GET /v1/items", () => {
     expect(inbox.status).toBe(200);
     await expect(inbox.json()).resolves.toMatchObject({
       items: [
-        { text: "Newer", links: [] },
         { text: "Older", links: [] },
+        { text: "Newer", links: [] },
       ],
       next_cursor: null,
     });
@@ -292,7 +292,7 @@ describe("GET /v1/items", () => {
     });
     const inbox = await app.request("/v1/items?view=inbox", authorized());
     const body = (await inbox.json()) as { items: { text: string }[] };
-    expect(body.items.map((item) => item.text)).toEqual(["Recent", "At the cutoff"]);
+    expect(body.items.map((item) => item.text)).toEqual(["At the cutoff", "Recent"]);
   });
 
   it("paginates with an opaque cursor", async () => {
@@ -305,7 +305,7 @@ describe("GET /v1/items", () => {
       items: { text: string }[];
       next_cursor: string | null;
     };
-    expect(firstBody.items.map((item) => item.text)).toEqual(["Third", "Second"]);
+    expect(firstBody.items.map((item) => item.text)).toEqual(["First", "Second"]);
     expect(firstBody.next_cursor).toEqual(expect.any(String));
 
     const second = await app.request(
@@ -313,7 +313,7 @@ describe("GET /v1/items", () => {
       authorized(),
     );
     await expect(second.json()).resolves.toMatchObject({
-      items: [{ text: "First" }],
+      items: [{ text: "Third" }],
       next_cursor: null,
     });
   });
@@ -327,7 +327,7 @@ describe("GET /v1/items", () => {
       items: { text: string }[];
       next_cursor: string | null;
     };
-    expect(firstBody.items.map((item) => item.text)).toEqual(["Second at the same time"]);
+    expect(firstBody.items.map((item) => item.text)).toEqual(["First at the same time"]);
     expect(firstBody.next_cursor).toEqual(expect.any(String));
 
     const second = await app.request(
@@ -335,7 +335,7 @@ describe("GET /v1/items", () => {
       authorized(),
     );
     await expect(second.json()).resolves.toMatchObject({
-      items: [{ text: "First at the same time" }],
+      items: [{ text: "Second at the same time" }],
       next_cursor: null,
     });
   });

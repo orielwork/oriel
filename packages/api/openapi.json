@@ -817,7 +817,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Items newest first, with a cursor for the next page",
+            "description": "Items oldest first, with a cursor for the next page",
             "content": {
               "application/json": {
                 "schema": {

@@ -212,7 +212,7 @@ const listRoute = createRoute({
   request: { query: ListItemsQuery },
   responses: {
     200: {
-      description: "Items newest first, with a cursor for the next page",
+      description: "Items oldest first, with a cursor for the next page",
       content: { "application/json": { schema: ItemListJson } },
     },
     400: problemResponse("An invalid cursor or query"),
@@ -451,14 +451,14 @@ export function itemsRoutes() {
       const query = c.req.valid("query");
       const { repo, clock } = c.var.adapters;
       const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
-      const before =
+      const after =
         query.cursor === undefined || query.cursor === "" ? undefined : decodeCursor(query.cursor);
       const rows = await repo.listItems(workspace.id, {
         view: query.view,
         cutoff: archiveCutoff(clock.now(), workspace.archiveAfterDays),
         includeDeleted: query.deleted === "true",
         limit: query.limit + 1,
-        ...(before === undefined ? {} : { before }),
+        ...(after === undefined ? {} : { after }),
       });
       const page = rows.slice(0, query.limit);
       const last = page.at(-1);
