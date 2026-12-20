@@ -127,7 +127,8 @@ export type SessionCreate =
   | { kind: "ok"; details: SessionDetails; created: boolean }
   | { kind: "missing-task" }
   | { kind: "task-not-open" }
-  | { kind: "active" };
+  | { kind: "active" }
+  | { kind: "id-taken" };
 
 export type SessionMutation =
   | { kind: "ok"; details: SessionDetails }

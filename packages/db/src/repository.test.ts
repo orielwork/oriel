@@ -1,6 +1,6 @@
 import { createDatabase, type Database } from "@db/client";
 import { createRepository } from "@db/repository";
-import { activityEvents, items, sessions, tasks } from "@db/schema";
+import { activityEvents, items, sessions, tasks, workspaces } from "@db/schema";
 import { ensureWorkspace, MIGRATIONS_FOLDER, migrateDatabase } from "@db/setup";
 import { createClient } from "@libsql/client";
 import { type IdGenerator, type Repository, type Workspace, workspaceDay } from "@oriel/core";
@@ -926,6 +926,105 @@ describe("sessions", () => {
       breakMs: 5 * MINUTE,
       interruptions: 1,
     });
+  });
+
+  it("keeps append order for events with the same time", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task-1"), NOW);
+    await repo.createSession(
+      ws,
+      { id: "session-1", taskId: "task-1", plannedFocusMinutes: 25, at: NOW },
+      NOW,
+    );
+
+    await repo.applySessionEvent(
+      ws,
+      "session-1",
+      { type: "interrupt", note: null, at: NOW },
+      NOW + 1000,
+    );
+    const resumed = await repo.applySessionEvent(ws, "session-1", { type: "resume", at: NOW }, NOW);
+    expect(resumed).toMatchObject({
+      kind: "ok",
+      details: {
+        session: { state: "focus" },
+        events: [
+          { type: "start", at: NOW },
+          { type: "interrupt", at: NOW },
+          { type: "resume", at: NOW },
+        ],
+      },
+    });
+  });
+
+  it("keeps a task-driven session end after the previous event", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task-1"), NOW);
+    await repo.createSession(
+      ws,
+      { id: "session-1", taskId: "task-1", plannedFocusMinutes: 25, at: NOW },
+      NOW,
+    );
+    await repo.applySessionEvent(
+      ws,
+      "session-1",
+      { type: "break", at: NOW + 5 * MINUTE },
+      NOW + 5 * MINUTE,
+    );
+
+    const completed = await repo.changeTaskStatus(ws, "task-1", "complete", NOW + MINUTE);
+    expect(completed).toMatchObject({
+      kind: "ok",
+      task: { status: "done", completedAt: NOW + 5 * MINUTE, updatedAt: NOW + 5 * MINUTE },
+    });
+    await expect(repo.getSession("ws-1", "session-1", false)).resolves.toMatchObject({
+      session: { state: "ended", endedAt: NOW + 5 * MINUTE },
+      events: [
+        { type: "start", at: NOW },
+        { type: "break", at: NOW + 5 * MINUTE },
+        { type: "end", at: NOW + 5 * MINUTE },
+      ],
+    });
+
+    const events = await db.select().from(activityEvents);
+    expect(events.find((event) => event.type === "session_ended")).toMatchObject({
+      at: NOW + 5 * MINUTE,
+      focusMs: 5 * MINUTE,
+      breakMs: 0,
+    });
+    expect(events.find((event) => event.type === "task_completed")).toMatchObject({
+      at: NOW + 5 * MINUTE,
+      day: workspaceDay(NOW + 5 * MINUTE, ws),
+    });
+  });
+
+  it("refuses a session id already used by another workspace", async () => {
+    const ws = await workspace();
+    await db.insert(workspaces).values({
+      id: "ws-2",
+      name: "Other",
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    const other = await repo.workspace("ws-2");
+    if (other === null) {
+      throw new Error("The second workspace is missing");
+    }
+    await repo.createTask(ws, taskDraft("task-1"), NOW);
+    await repo.createSession(
+      ws,
+      { id: "session-1", taskId: "task-1", plannedFocusMinutes: 25, at: NOW },
+      NOW,
+    );
+    await repo.createTask(other, taskDraft("task-2"), NOW);
+
+    await expect(
+      repo.createSession(
+        other,
+        { id: "session-1", taskId: "task-2", plannedFocusMinutes: 25, at: NOW },
+        NOW,
+      ),
+    ).resolves.toEqual({ kind: "id-taken" });
   });
 
   it("rejects earlier event times, invalid transitions and missing sessions", async () => {

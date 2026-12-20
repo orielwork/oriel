@@ -155,6 +155,12 @@ describe("POST /v1/sessions", () => {
       at: TEST_NOW + 6 * MINUTE,
     });
     expect(res.status).toBe(400);
+
+    const outOfRange = await jsonRequest("/v1/sessions", "POST", {
+      task_id: taskId,
+      at: -8_640_000_000_000_001,
+    });
+    expect(outOfRange.status).toBe(400);
   });
 
   it.each([
@@ -310,6 +316,12 @@ describe("POST /v1/sessions/{id}/events", () => {
       at: TEST_NOW + 6 * MINUTE,
     });
     expect(beyond.status).toBe(400);
+
+    const outOfRange = await sendEvent(session.id, {
+      type: "break",
+      at: -8_640_000_000_000_001,
+    });
+    expect(outOfRange.status).toBe(400);
 
     const clamped = await sendEvent(session.id, {
       type: "break",

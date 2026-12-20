@@ -151,6 +151,9 @@ function resolveAt(at: number | undefined, now: number): number {
       message: "at cannot be more than 5 minutes in the future",
     });
   }
+  if (resolved < -8_640_000_000_000_000 || resolved > 8_640_000_000_000_000) {
+    throw new HTTPException(400, { message: "at is outside the supported range" });
+  }
   return resolved;
 }
 
@@ -296,6 +299,9 @@ export function sessionsRoutes() {
       }
       if (result.kind === "active") {
         throw new HTTPException(409, { message: "A session is already active" });
+      }
+      if (result.kind === "id-taken") {
+        throw new HTTPException(409, { message: "The session id is already in use" });
       }
       return c.json(toSession(result.details.session), result.created ? 201 : 200);
     })

@@ -60,7 +60,25 @@ async function sessionEventsFor(
     .select()
     .from(sessionEvents)
     .where(and(eq(sessionEvents.workspaceId, workspaceId), eq(sessionEvents.sessionId, sessionId)))
-    .orderBy(asc(sessionEvents.at), asc(sessionEvents.createdAt), asc(sessionEvents.id));
+    .orderBy(
+      asc(sessionEvents.at),
+      // SQLite rowid preserves append order when events share an event time.
+      asc(sql`session_events.rowid`),
+    );
+}
+
+async function lastSessionEventAt(
+  reader: Reader,
+  workspaceId: string,
+  sessionId: string,
+): Promise<number | null> {
+  const [last] = await reader
+    .select({ at: sessionEvents.at })
+    .from(sessionEvents)
+    .where(and(eq(sessionEvents.workspaceId, workspaceId), eq(sessionEvents.sessionId, sessionId)))
+    .orderBy(desc(sessionEvents.at), desc(sql`session_events.rowid`))
+    .limit(1);
+  return last?.at ?? null;
 }
 
 async function sessionDetailsFor(
@@ -750,6 +768,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         if (!next.allowed) {
           return { kind: "conflict" };
         }
+        let effectiveAt = at;
         if (action === "complete" || action === "drop") {
           const [active] = await tx
             .select()
@@ -764,15 +783,19 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
             )
             .limit(1);
           if (active) {
-            await endSession(tx, workspace, active, at, at);
+            const lastAt = await lastSessionEventAt(tx, workspace.id, active.id);
+            if (lastAt !== null && effectiveAt < lastAt) {
+              effectiveAt = lastAt;
+            }
+            await endSession(tx, workspace, active, effectiveAt, effectiveAt);
           }
         }
         const [updated] = await tx
           .update(tasks)
           .set({
             status: next.state,
-            completedAt: next.state === "done" ? at : null,
-            updatedAt: at,
+            completedAt: next.state === "done" ? effectiveAt : null,
+            updatedAt: effectiveAt,
           })
           .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, id)))
           .returning();
@@ -783,8 +806,8 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           id: ids.next(),
           workspaceId: workspace.id,
           type: taskActivityType(action),
-          day: workspaceDay(at, workspace),
-          at,
+          day: workspaceDay(effectiveAt, workspace),
+          at: effectiveAt,
           taskId: id,
         });
         return { kind: "ok", task: updated };
@@ -801,6 +824,14 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         if (existing) {
           const events = await sessionEventsFor(tx, workspace.id, existing.id);
           return { kind: "ok", details: { session: existing, events }, created: false };
+        }
+        const [taken] = await tx
+          .select({ id: sessions.id })
+          .from(sessions)
+          .where(eq(sessions.id, session.id))
+          .limit(1);
+        if (taken) {
+          return { kind: "id-taken" };
         }
         const active = await activeSessionFor(tx, workspace.id);
         if (active !== null) {
@@ -857,11 +888,11 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
     },
 
     async getSession(workspaceId, id, includeDeleted) {
-      return sessionDetailsFor(db, workspaceId, id, includeDeleted);
+      return db.transaction(async (tx) => sessionDetailsFor(tx, workspaceId, id, includeDeleted));
     },
 
     async getActiveSession(workspaceId) {
-      return activeSessionFor(db, workspaceId);
+      return db.transaction(async (tx) => activeSessionFor(tx, workspaceId));
     },
 
     async applySessionEvent(workspace, id, event, now) {
@@ -874,13 +905,8 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         if (!row || row.deletedAt !== null) {
           return { kind: "missing" };
         }
-        const [previous] = await tx
-          .select({ at: sessionEvents.at })
-          .from(sessionEvents)
-          .where(and(eq(sessionEvents.workspaceId, workspace.id), eq(sessionEvents.sessionId, id)))
-          .orderBy(desc(sessionEvents.at), desc(sessionEvents.createdAt), desc(sessionEvents.id))
-          .limit(1);
-        if (previous && event.at < previous.at) {
+        const previous = await lastSessionEventAt(tx, workspace.id, id);
+        if (previous !== null && event.at < previous) {
           return { kind: "earlier-event" };
         }
         const next = sessionTransition(row.state, event.type);
