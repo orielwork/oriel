@@ -8,21 +8,21 @@ Oriel is an open-source, self-hosted server for capturing, processing, planning 
 It's built first for its author, who has ADHD, and later for anyone, neurotypical or not.
 The design follows the evidence summarised in `docs/research.md`.
 
-v0.1 is a single-user HTTP API. Clients (web, mobile, shell) come later and are not part of this repo's v0.1 scope.
+v0.1 is a single-user HTTP API plus a responsive web client. Native mobile and shell clients come later, and offline web use is a later PWA task.
 
 ## Read this first, in order
 
 1. This file.
-2. `docs/spec/v0.1.md`: what v0.1 does, the data model, state transitions and API.
-3. `docs/decisions.md`: every decision, with its ID (D01–D70), plus any later changes. Read only the rows your task touches.
+2. `docs/spec/v0.1.md`: what v0.1 does, the data model, state transitions and API. For web work, `docs/spec/web.md` covers the client screens and interaction rules.
+3. `docs/decisions.md`: every backend and product decision, with its `D##` ID, plus any later changes. For frontend work, `docs/frontend-decisions.md` holds the `F##` decisions. Read only the rows your task touches.
 4. `docs/research.md`: only when a task touches product behaviour (what users see, defaults, wording).
 5. The [Oriel project board](https://github.com/orgs/orielwork/projects/1) and the pinned [v0.1 roadmap](https://github.com/orielwork/oriel/issues/37): every piece of remaining work, one issue each. Check them (`gh project item-list 1 --owner orielwork`) before proposing anything the repo looks like it is missing, and pick work up in **Step** order. New work goes there as an issue, never into a file in the repo, with a milestone (`v0.1`, `v0.1 review` or `Later`) and a **Track** (`Core`, `Decision`, `Side`, `Review` or `Later`); a core item also gets a **Step**, and a sub-issue link from the roadmap when it's in `v0.1`. Nothing from `Later` starts until `v0.1 review` is closed.
 
 ## Rules
 
 1. **The repo is the source of truth.** If a decision or status change isn't written here, it didn't happen. Conversations elsewhere are where ideas get worked out, and this repo is where they're recorded.
-2. **Decided means decided.** Don't change behaviour that contradicts `docs/decisions.md` or the spec. If you think a decision is wrong, stop and raise it. To change one, add a new row to the "Changes" section of `docs/decisions.md` (new ID, which ID it replaces, why), update the spec, and do it in its own PR.
-3. **Decision IDs stay in `docs/`.** `docs/decisions.md`, the spec and the research table are the only places D-numbers belong. Never put them in code, comments, tests, config or the Status section below. Write the reason in plain words instead, so the code reads without a lookup table.
+2. **Decided means decided.** Don't change behaviour that contradicts `docs/decisions.md`, `docs/frontend-decisions.md` or the spec. If you think a decision is wrong, stop and raise it. To change one, add a new row to the "Changes" section of the owning log (`docs/decisions.md` for backend and product, `docs/frontend-decisions.md` for frontend) with a new ID, the ID it replaces and why, update the spec, and do it in its own PR.
+3. **Decision IDs stay in `docs/`.** `docs/decisions.md`, `docs/frontend-decisions.md`, the specs and the research table are the only places `D##` and `F##` IDs belong. Never put them in code, comments, tests, config or the Status section below. Write the reason in plain words instead, so the code reads without a lookup table.
 4. **Coding agents implement, decision agents decide.** If the spec is ambiguous or contradicts itself, flag it in the PR description and ask; never resolve it silently.
 5. **Respect the non-goals.** Don't add anything listed under "Non-goals" in the spec, however small.
 6. **Core stays pure.** `packages/core` has no I/O, no framework imports and no runtime-specific APIs. Cloudflare-only or Bun-only code lives behind adapter interfaces.
@@ -40,8 +40,9 @@ v0.1 is a single-user HTTP API. Clients (web, mobile, shell) come later and are 
 ## Stack
 
 TypeScript · Bun · Hono + @hono/zod-openapi · Drizzle with @libsql/client (a SQLite file or hosted SQLite) · pino · Zod · pnpm workspaces + Turborepo · Vitest · Biome.
+Web: React · Vite · Tailwind CSS · shadcn/ui on Radix · TanStack Query · React Router · React Hook Form · openapi-fetch.
 Nothing here is hand-written when a maintained library does it: ids come from `uuid`, rate limiting from `rate-limiter-flexible`, timeouts, body limits and IP rules from Hono's own middleware.
-Full reasoning is in `docs/decisions.md`. Versions are pinned exactly; bumping one means adding a `minimumReleaseAgeExclude` entry in `pnpm-workspace.yaml`.
+Full reasoning is in the decision logs. Versions are pinned exactly; bumping one means adding a `minimumReleaseAgeExclude` entry in `pnpm-workspace.yaml`.
 
 ## Repository layout
 
@@ -49,15 +50,16 @@ Full reasoning is in `docs/decisions.md`. Versions are pinned exactly; bumping o
 packages/core     domain types, state machines, day/duration logic. Pure, no I/O
 packages/db       Drizzle schema, migrations, SQLite repository
 packages/api      Hono routes, Zod schemas, OpenAPI, createApp(adapters)
+apps/web          React web client: screens, forms, generated API types
 apps/server       Bun entry: config, logging, libSQL client, migrations on start
-docs/             spec, decisions, research
+docs/             specs, decision logs, research
 assets/           images the README and the docs site point at
 ```
 
 Packages are source-only: each one is imported through its `exports` map straight
-from `src/index.ts`, so nothing but `apps/server` has a build step. Every package
-carries its own `tsconfig.json`, `vitest.config.ts` and scripts; Turborepo runs
-them (`turbo.json`), Biome is configured once at the root (`biome.json`).
+from `src/index.ts`, so only the apps have a build step. Every package carries its own
+`tsconfig.json`, `vitest.config.ts` and scripts; Turborepo runs them (`turbo.json`),
+Biome is configured once at the root (`biome.json`).
 
 ## Commands
 
@@ -134,7 +136,9 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   `daily_stats` is a read-through projection rebuilt by `GET /v1/stats`; erasing activity
   is permanent; deletes carry a token, a task delete cascades to its sessions, tombstones
   read with `?deleted=true`, purge moves `last_purged_at`, and payload expiry never
-  extends. `packages/core` holds ports, domain types, item/task/session state machines,
+  extends. The web client is now part of v0.1: `docs/frontend-decisions.md` holds F01 to
+  F08, `docs/spec/web.md` holds the screens and stack, and PWA offline work is #56.
+  `packages/core` holds ports, domain types, item/task/session state machines,
   workspace-day and archive logic, session durations, the shared client-time rule,
   fractional rank generation, activity types and `DEFAULT_WORKSPACE_NAME`. `packages/db`
   has seven tables with check constraints and foreign-key delete rules, three generated
@@ -152,7 +156,8 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   deletes branches merged in this repo, and `pnpm branches:tidy` clears local copies
   (a fork branch that still exists is kept).
 - **In progress:** nothing.
-- **Next:** the release (#33), with #52 settled first if it should land in v0.1.
+- **Next:** scaffold the web app (#55), then the remaining web slices and the release
+  (#33), with #52 settled first if it should land in v0.1.
 - **Open questions:** each is a `question` issue on the project board: the stats range
   limit (#52), stale decision wording (#24), and the docs root (#7). Later
   ordering/research questions are tracked as #43 to #46.

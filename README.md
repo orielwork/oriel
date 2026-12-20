@@ -16,7 +16,7 @@ Oriel is an open-source, self-hostable server for getting things done. Capture
 without thinking, process in a batch, plan one day at a time, then work a
 session.
 
-[Spec](docs/spec/v0.1.md) · [Decisions](docs/decisions.md) · [API contract](packages/api/openapi.json) · [Research](docs/research.md) · [Security](SECURITY.md)
+[Spec](docs/spec/v0.1.md) · [Web spec](docs/spec/web.md) · [Decisions](docs/decisions.md) · [Frontend decisions](docs/frontend-decisions.md) · [API contract](packages/api/openapi.json) · [Research](docs/research.md) · [Security](SECURITY.md)
 
 > **Early.** The spec and the decisions behind it are settled and the monorepo is
 > scaffolded; the domain logic is being written. There is no release to run yet.
@@ -35,7 +35,8 @@ pnpm dev
 ```
 
 The API is then on `http://127.0.0.1:8787`, with `/v1/openapi.json` describing
-it. A container image, a hosted docs site and clients all come
+it. The web client is part of v0.1, and mobile and shell clients follow. A
+container image and a hosted docs site also come
 [later](https://github.com/orgs/orielwork/projects/1).
 
 ## Contributing
