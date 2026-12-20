@@ -22,6 +22,7 @@ import {
   gt,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
   ne,
@@ -61,6 +62,28 @@ async function orderedDayTasks(
     );
 }
 
+async function dayRanks(
+  tx: Transaction,
+  workspaceId: string,
+  day: CalendarDate,
+  excludeId: string | null,
+): Promise<string[]> {
+  const conditions: SQL[] = [
+    eq(tasks.workspaceId, workspaceId),
+    eq(tasks.plannedFor, day),
+    isNotNull(tasks.rank),
+  ];
+  if (excludeId !== null) {
+    conditions.push(ne(tasks.id, excludeId));
+  }
+  const rows = await tx
+    .select({ rank: tasks.rank })
+    .from(tasks)
+    .where(and(...conditions))
+    .orderBy(asc(tasks.rank));
+  return rows.map((row) => row.rank).filter((rank): rank is string => rank !== null);
+}
+
 async function resolveRank(
   tx: Transaction,
   workspaceId: string,
@@ -68,54 +91,49 @@ async function resolveRank(
   position: TaskPosition | undefined,
   excludeId: string | null,
 ): Promise<RankResult> {
-  const rows = await orderedDayTasks(tx, workspaceId, day, excludeId);
+  let rows = await orderedDayTasks(tx, workspaceId, day, excludeId);
+  const unranked = rows.filter((row) => row.rank === null);
+  if (unranked.length > 0) {
+    let last = (await dayRanks(tx, workspaceId, day, excludeId)).at(-1) ?? null;
+    for (const row of unranked) {
+      const rank = rankBetween(last, null);
+      last = rank;
+      await tx
+        .update(tasks)
+        .set({ rank })
+        .where(and(eq(tasks.workspaceId, workspaceId), eq(tasks.id, row.id)));
+    }
+    rows = await orderedDayTasks(tx, workspaceId, day, excludeId);
+  }
+  const ranks = await dayRanks(tx, workspaceId, day, excludeId);
   if (position === undefined || position.kind === "end") {
-    const ranked = rows.filter((row) => row.rank !== null);
-    const last = ranked.at(-1)?.rank ?? null;
-    return { kind: "ok", rank: rankBetween(last, null) };
+    return { kind: "ok", rank: rankBetween(ranks.at(-1) ?? null, null) };
   }
   if (position.id === excludeId) {
     return { kind: "invalid-position" };
   }
-  const index = rows.findIndex((row) => row.id === position.id);
-  if (index === -1) {
-    const [target] = await tx
+  const target = rows.find((row) => row.id === position.id);
+  if (target === undefined) {
+    const [found] = await tx
       .select({ id: tasks.id, deletedAt: tasks.deletedAt })
       .from(tasks)
       .where(and(eq(tasks.workspaceId, workspaceId), eq(tasks.id, position.id)))
       .limit(1);
-    if (!target || target.deletedAt !== null) {
+    if (!found || found.deletedAt !== null) {
       return { kind: "missing-reference" };
     }
     return { kind: "invalid-position" };
   }
-  const target = rows[index];
-  if (target === undefined) {
-    return { kind: "invalid-position" };
-  }
-  if (position.kind === "before") {
-    let previous: string | null = null;
-    for (let i = index - 1; i >= 0; i -= 1) {
-      const row = rows[i];
-      if (row !== undefined && row.rank !== null) {
-        previous = row.rank;
-        break;
-      }
-    }
-    return { kind: "ok", rank: rankBetween(previous, target.rank) };
-  }
   if (target.rank === null) {
     return { kind: "invalid-position" };
   }
-  let next: string | null = null;
-  for (let i = index + 1; i < rows.length; i += 1) {
-    const row = rows[i];
-    if (row !== undefined && row.rank !== null) {
-      next = row.rank;
-      break;
-    }
+  const targetRank = target.rank;
+  if (position.kind === "before") {
+    const previous = ranks.filter((rank) => rank < targetRank).at(-1) ?? null;
+    return { kind: "ok", rank: rankBetween(previous, targetRank) };
   }
-  return { kind: "ok", rank: rankBetween(target.rank, next) };
+  const next = ranks.find((rank) => rank > targetRank) ?? null;
+  return { kind: "ok", rank: rankBetween(targetRank, next) };
 }
 
 function taskActivityType(action: "complete" | "drop" | "reopen") {

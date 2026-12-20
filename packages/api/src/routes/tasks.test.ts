@@ -167,6 +167,18 @@ describe("POST /v1/tasks", () => {
     expect(res.headers.get("content-type")).toContain("application/problem+json");
   });
 
+  it("accepts a JSON content type with parameters", async () => {
+    const res = await app.request(
+      "/v1/tasks",
+      authorized({
+        method: "POST",
+        headers: { "content-type": "application/json ; charset=utf-8" },
+        body: JSON.stringify({ title: "With parameters" }),
+      }),
+    );
+    expect(res.status).toBe(201);
+  });
+
   it("requires a JSON content type", async () => {
     const res = await app.request(
       "/v1/tasks",
@@ -439,6 +451,20 @@ describe("PATCH /v1/tasks/{id}", () => {
 
     expect(res.status).toBe(400);
     expect(res.headers.get("content-type")).toContain("application/problem+json");
+  });
+
+  it("accepts a JSON content type with parameters", async () => {
+    const task = await created({ title: "Task" });
+    const res = await app.request(
+      `/v1/tasks/${task.id}`,
+      authorized({
+        method: "PATCH",
+        headers: { "content-type": "application/json ; charset=utf-8" },
+        body: JSON.stringify({ title: "New" }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({ title: "New" });
   });
 
   it("requires a JSON content type", async () => {

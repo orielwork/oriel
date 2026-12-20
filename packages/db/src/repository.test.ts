@@ -525,6 +525,73 @@ describe("tasks", () => {
     expect(third).toEqual([]);
   });
 
+  it("backfills null-ranked planned tasks before positioning against them", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("ranked", { plannedFor: "2026-12-19" }), NOW);
+    await repo.createTask(ws, taskDraft("anchor", { plannedFor: "2026-12-19" }), NOW);
+    await repo.createTask(ws, taskDraft("other", { plannedFor: "2026-12-19" }), NOW);
+    await db.update(tasks).set({ rank: null }).where(eq(tasks.id, "anchor"));
+
+    const before = await repo.createTask(
+      ws,
+      taskDraft("before", {
+        plannedFor: "2026-12-19",
+        position: { kind: "before", id: "anchor" },
+      }),
+      NOW,
+    );
+    expect(before.kind).toBe("ok");
+    const after = await repo.createTask(
+      ws,
+      taskDraft("after", {
+        plannedFor: "2026-12-19",
+        position: { kind: "after", id: "anchor" },
+      }),
+      NOW,
+    );
+    expect(after.kind).toBe("ok");
+
+    const listed = await repo.listTasks("ws-1", {
+      view: "today",
+      today: "2026-12-19",
+      includeDeleted: false,
+      limit: 10,
+    });
+    expect(listed.map((task) => task.id)).toEqual(["ranked", "other", "before", "anchor", "after"]);
+    expect(listed.every((task) => task.rank !== null)).toBe(true);
+  });
+
+  it("prevents rank collisions when reopening completed or dropped tasks", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("done", { plannedFor: "2026-12-19" }), NOW);
+    await repo.changeTaskStatus(ws, "done", "complete", NOW + 1);
+    await repo.createTask(ws, taskDraft("dropped", { plannedFor: "2026-12-19" }), NOW + 2);
+    await repo.changeTaskStatus(ws, "dropped", "drop", NOW + 3);
+
+    const reopenedDone = await repo.changeTaskStatus(ws, "done", "reopen", NOW + 4);
+    const reopenedDropped = await repo.changeTaskStatus(ws, "dropped", "reopen", NOW + 5);
+    expect(reopenedDone.kind).toBe("ok");
+    expect(reopenedDropped.kind).toBe("ok");
+
+    const extra = await repo.createTask(
+      ws,
+      taskDraft("extra", {
+        plannedFor: "2026-12-19",
+        position: { kind: "before", id: "done" },
+      }),
+      NOW + 6,
+    );
+    expect(extra.kind).toBe("ok");
+
+    const rows = await db
+      .select({ id: tasks.id, rank: tasks.rank })
+      .from(tasks)
+      .where(eq(tasks.workspaceId, "ws-1"));
+    const ranks = rows.map((row) => row.rank);
+    expect(ranks.every((rank) => rank !== null)).toBe(true);
+    expect(new Set(ranks).size).toBe(ranks.length);
+  });
+
   it("edits, plans, reorders and unplans a task with activity events", async () => {
     const ws = await workspace();
     await repo.createTask(ws, taskDraft("anchor", { plannedFor: "2026-12-19" }), NOW);

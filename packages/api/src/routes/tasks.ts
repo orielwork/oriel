@@ -1,4 +1,4 @@
-import { isJsonContentType } from "@api/http/content-type";
+import { mediaType } from "@api/http/content-type";
 import type { AppEnv } from "@api/http/env";
 import { problemResponse } from "@api/http/problem";
 import { FreeText, TaskJson, TaskText, toTask } from "@api/task-json";
@@ -260,14 +260,32 @@ const reopenTaskRoute = createRoute({
 export function tasksRoutes() {
   const routes = new OpenAPIHono<AppEnv>();
   routes.use("/tasks", async (c, next) => {
-    if (c.req.method === "POST" && !isJsonContentType(c.req.header("content-type"))) {
-      throw new HTTPException(400, { message: "Send the task as application/json" });
+    if (c.req.method === "POST") {
+      const type = mediaType(c.req.header("content-type"));
+      if (type !== "application/json") {
+        throw new HTTPException(400, { message: "Send the task as application/json" });
+      }
+      const current = c.req.header("content-type");
+      if (current !== undefined && current !== type) {
+        const headers = new Headers(c.req.raw.headers);
+        headers.set("content-type", type);
+        c.req.raw = new Request(c.req.raw, { headers });
+      }
     }
     await next();
   });
   routes.use("/tasks/:id", async (c, next) => {
-    if (c.req.method === "PATCH" && !isJsonContentType(c.req.header("content-type"))) {
-      throw new HTTPException(400, { message: "Send the task changes as application/json" });
+    if (c.req.method === "PATCH") {
+      const type = mediaType(c.req.header("content-type"));
+      if (type !== "application/json") {
+        throw new HTTPException(400, { message: "Send the task changes as application/json" });
+      }
+      const current = c.req.header("content-type");
+      if (current !== undefined && current !== type) {
+        const headers = new Headers(c.req.raw.headers);
+        headers.set("content-type", type);
+        c.req.raw = new Request(c.req.raw, { headers });
+      }
     }
     await next();
   });

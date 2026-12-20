@@ -144,7 +144,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   `id`, day planning and position intent, today/backlog/done cursor lists, detail,
   edit, complete, drop and reopen). `apps/server` applies migrations, creates
   `My Workspace` on first start, serves and drains on shutdown. `pnpm check` is green
-  (255 tests).
+  (259 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`)
   and fails when `packages/api/openapi.json` is stale. Deferred work and open questions
   live on the public Oriel project board; there is no to-do file in the repo. GitHub
