@@ -75,6 +75,17 @@ export function createApp(adapters: Adapters, options: HttpOptions = {}) {
 
   app.use("*", authentication());
 
+  if (options.requestTimeoutMs !== undefined) {
+    const { requestTimeoutMs } = options;
+    app.use(
+      "*",
+      timeout(
+        requestTimeoutMs,
+        new HTTPException(504, { message: `Exceeded ${requestTimeoutMs}ms` }),
+      ),
+    );
+  }
+
   let lastCleanupAt = 0;
   app.use("*", async (c, next) => {
     if (!PUBLIC_PATHS.has(c.req.path)) {
@@ -90,17 +101,6 @@ export function createApp(adapters: Adapters, options: HttpOptions = {}) {
     }
     await next();
   });
-
-  if (options.requestTimeoutMs !== undefined) {
-    const { requestTimeoutMs } = options;
-    app.use(
-      "*",
-      timeout(
-        requestTimeoutMs,
-        new HTTPException(504, { message: `Exceeded ${requestTimeoutMs}ms` }),
-      ),
-    );
-  }
 
   if (options.bodyLimitBytes !== undefined) {
     const { bodyLimitBytes } = options;

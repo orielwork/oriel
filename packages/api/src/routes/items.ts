@@ -377,8 +377,17 @@ export function itemsRoutes() {
     await next();
   });
   routes.use("/items/:id/restore", async (c, next) => {
-    if (c.req.method === "POST" && !isJsonContentType(c.req.header("content-type"))) {
-      throw new HTTPException(400, { message: "Send the restore as application/json" });
+    if (c.req.method === "POST") {
+      const type = mediaType(c.req.header("content-type"));
+      if (type !== "application/json") {
+        throw new HTTPException(400, { message: "Send the restore as application/json" });
+      }
+      const current = c.req.header("content-type");
+      if (current !== undefined && current !== type) {
+        const headers = new Headers(c.req.raw.headers);
+        headers.set("content-type", type);
+        c.req.raw = new Request(c.req.raw, { headers });
+      }
     }
     await next();
   });
