@@ -127,38 +127,33 @@ and `main` stay in step. Shared toolchain setup lives in `.github/actions/setup`
 
 _Rewrite this section (don't append) at the end of each task. Keep it under one screen._
 
-- **Done:** v0.1 spec settled through the ordering decisions: item lists are oldest first,
-  task ranks are server-generated fractional indexing with position intent (append,
-  before, after, end), null ranks sort after ranked tasks, no automatic reordering or
-  rebalancing, and rank is separate from priority and urgency. `packages/core` holds
-  ports, domain types, item/task/session state machines, workspace-day and archive logic,
-  session durations, the shared client-time rule, fractional rank generation, enum lists
-  and `DEFAULT_WORKSPACE_NAME`. `packages/db` has seven tables with check constraints
-  and foreign-key delete rules, one generated migration, `createDatabase`,
-  `migrateDatabase`, `ensureWorkspace` and `createRepository` (workspace, items, tasks
-  and sessions), writing task, item and session activity events in the same transaction.
-  `packages/api` builds the app with middleware, bearer auth (except health and OpenAPI),
-  workspace read/rename, `/v1/items` (JSON/form/text capture with optional `url`,
-  `captured_at`, `source`, `payload`; oldest-first cursor lists for inbox/archive; detail
-  with tasks; process/reopen; links on every item), `/v1/tasks` (direct create with
-  optional `id`, day planning and position intent, today/backlog/done cursor lists,
-  detail, edit, complete, drop and reopen) and `/v1/sessions` (start, active, detail with
-  events and computed durations, interrupt/break/resume/end events with optional client
-  times and interruption notes; completing or dropping a task ends its active session
-  first). `apps/server` applies migrations, creates `My Workspace` on first start, serves
-  and drains on shutdown. `pnpm check` is green (295 tests).
+- **Done:** v0.1 spec settled through the ordering, close and stats decisions: item lists
+  are oldest first; task ranks are server-generated fractional indexing with position
+  intent; a close snapshots the day on its activity event, a second close never undoes an
+  earlier one, and the latest close is ordered by `at` then append order; `daily_stats` is
+  a read-through projection rebuilt by `GET /v1/stats`; erasing activity is permanent.
+  `packages/core` holds ports, domain types, item/task/session state machines,
+  workspace-day and archive logic, session durations, the shared client-time rule,
+  fractional rank generation, activity types and `DEFAULT_WORKSPACE_NAME`. `packages/db`
+  has seven tables with check constraints and foreign-key delete rules, two generated
+  migrations, `createDatabase`, `migrateDatabase`, `ensureWorkspace` and
+  `createRepository` (workspace, items, tasks, sessions, close, stats and activity
+  erasure), writing activity events in the same transaction as the change. `packages/api`
+  builds the app with middleware, bearer auth (except health and OpenAPI), workspace
+  read/rename, items, tasks, sessions, `/v1/close`, `/v1/sweep`, `/v1/review`,
+  `/v1/stats` and `DELETE /v1/activity`. `apps/server` applies migrations, creates
+  `My Workspace` on first start, serves and drains on shutdown. `pnpm check` is green
+  (306 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`)
   and fails when `packages/api/openapi.json` is stale. Deferred work and open questions
   live on the public Oriel project board; there is no to-do file in the repo. GitHub
   deletes branches merged in this repo, and `pnpm branches:tidy` clears local copies
   (a fork branch that still exists is kept).
 - **In progress:** nothing.
-- **Next:** close and stats (#31), deletes (#32, including payload/purge cleanup #42),
-  then the release (#33).
+- **Next:** deletes (#32, including payload/purge cleanup #42), then the release (#33).
 - **Open questions:** each is a `question` issue on the project board: soft-deleting tasks
-  and sessions (#16), how clients learn about deletions (#17), the close and daily stats
-  (#18), payload expiry after a reopen (#19), tying a restore to its delete (#20), the
-  draft's undocumented columns (#23), stale decision wording (#24), and the docs root
-  (#7). Later ordering/research questions are tracked as #43 to #46. Blocked: the
-  organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` can't push or open
-  its pull request (#11).
+  and sessions (#16), how clients learn about deletions (#17), payload expiry after a
+  reopen (#19), tying a restore to its delete (#20), stale decision wording (#24), and
+  the docs root (#7). Later ordering/research questions are tracked as #43 to #46.
+  Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` can't
+  push or open its pull request (#11).

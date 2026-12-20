@@ -25,6 +25,10 @@ export const ACTIVITY_TYPES = [
 
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
+export const MANUAL_ACTIVITY_TYPES = ["sweep", "review"] as const;
+
+export type ManualActivityType = (typeof MANUAL_ACTIVITY_TYPES)[number];
+
 export interface ActivityEvent {
   id: string;
   workspaceId: string;
@@ -43,6 +47,9 @@ export interface ActivityEvent {
   interruptions: number | null;
   timesCarried: number | null;
   count: number | null;
+  tasksPlanned: number | null;
+  tasksCarried: number | null;
+  tasksReturned: number | null;
 }
 
 export interface DailyStats {

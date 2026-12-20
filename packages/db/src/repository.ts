@@ -1,6 +1,7 @@
 import type { Database } from "@db/client";
 import {
   activityEvents,
+  dailyStats,
   items,
   type SessionEventRow,
   type SessionRow,
@@ -11,11 +12,17 @@ import {
   workspaces,
 } from "@db/schema";
 import {
+  type ActivityEvent,
+  addDays,
   type CalendarDate,
+  type CloseMutation,
+  type DailyStats,
+  daysBetween,
   type IdGenerator,
   type ItemMutation,
   itemState,
   itemTransition,
+  type ManualActivityType,
   type Repository,
   rankBetween,
   type SessionCreate,
@@ -41,6 +48,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   ne,
   or,
   type SQL,
@@ -410,6 +418,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           source: row.source,
           outcome,
           ageMs: at - row.createdAt,
+          count: outcome === "task" ? drafts.length : 0,
         });
         if (outcome !== "task") {
           return { kind: "ok", item: updated, tasks: [] };
@@ -1015,6 +1024,269 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           throw new Error("The session disappeared after its update");
         }
         return { kind: "ok", details };
+      });
+    },
+
+    async closeDay(workspace, carry, at) {
+      return db.transaction(async (tx): Promise<CloseMutation> => {
+        const day = workspaceDay(at, workspace);
+        const planned = await tx
+          .select()
+          .from(tasks)
+          .where(
+            and(
+              eq(tasks.workspaceId, workspace.id),
+              isNull(tasks.deletedAt),
+              eq(tasks.plannedFor, day),
+            ),
+          )
+          .orderBy(
+            sql`case when ${tasks.rank} is null then 1 else 0 end`,
+            asc(tasks.rank),
+            asc(tasks.id),
+          );
+        const byId = new Map(planned.map((row) => [row.id, row]));
+        for (const entry of carry) {
+          const row = byId.get(entry.id);
+          if (!row) {
+            const [existing] = await tx
+              .select({ id: tasks.id })
+              .from(tasks)
+              .where(
+                and(
+                  eq(tasks.workspaceId, workspace.id),
+                  eq(tasks.id, entry.id),
+                  isNull(tasks.deletedAt),
+                ),
+              )
+              .limit(1);
+            return existing
+              ? { kind: "task-not-today", id: entry.id }
+              : { kind: "missing-task", id: entry.id };
+          }
+          if (row.status !== "open") {
+            return { kind: "task-not-open", id: entry.id };
+          }
+          if (entry.plannedFor <= day) {
+            return { kind: "invalid-day", id: entry.id };
+          }
+        }
+        const carryTo = new Map(carry.map((entry) => [entry.id, entry.plannedFor]));
+        let carried = 0;
+        let returned = 0;
+        for (const row of planned) {
+          if (row.status !== "open") {
+            continue;
+          }
+          const target = carryTo.get(row.id);
+          if (target !== undefined) {
+            const resolved = await resolveRank(tx, workspace.id, target, undefined, row.id);
+            if (resolved.kind !== "ok") {
+              throw new Error("A carried task could not be ranked");
+            }
+            const nextTimesCarried = row.timesCarried + 1;
+            const [updated] = await tx
+              .update(tasks)
+              .set({
+                plannedFor: target,
+                rank: resolved.rank,
+                timesCarried: nextTimesCarried,
+                updatedAt: at,
+              })
+              .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, row.id)))
+              .returning({ id: tasks.id });
+            if (!updated) {
+              throw new Error("The carried task disappeared");
+            }
+            await tx.insert(activityEvents).values({
+              id: ids.next(),
+              workspaceId: workspace.id,
+              type: "task_carried",
+              day,
+              at,
+              taskId: row.id,
+              timesCarried: nextTimesCarried,
+            });
+            carried += 1;
+          } else {
+            const [updated] = await tx
+              .update(tasks)
+              .set({ plannedFor: null, rank: null, trigger: null, updatedAt: at })
+              .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, row.id)))
+              .returning({ id: tasks.id });
+            if (!updated) {
+              throw new Error("The returned task disappeared");
+            }
+            await tx.insert(activityEvents).values({
+              id: ids.next(),
+              workspaceId: workspace.id,
+              type: "task_returned",
+              day,
+              at,
+              taskId: row.id,
+            });
+            returned += 1;
+          }
+        }
+        const summary = {
+          day,
+          tasksPlanned: planned.length,
+          tasksCarried: carried,
+          tasksReturned: returned,
+        };
+        await tx.insert(activityEvents).values({
+          id: ids.next(),
+          workspaceId: workspace.id,
+          type: "close",
+          day,
+          at,
+          tasksPlanned: summary.tasksPlanned,
+          tasksCarried: summary.tasksCarried,
+          tasksReturned: summary.tasksReturned,
+        });
+        return { kind: "ok", summary };
+      });
+    },
+
+    async recordActivity(workspace, type: ManualActivityType, at: number): Promise<ActivityEvent> {
+      const [row] = await db
+        .insert(activityEvents)
+        .values({
+          id: ids.next(),
+          workspaceId: workspace.id,
+          type,
+          day: workspaceDay(at, workspace),
+          at,
+        })
+        .returning();
+      if (!row) {
+        throw new Error("The activity event was not written");
+      }
+      return row;
+    },
+
+    async dailyStats(workspaceId, from, to, at) {
+      const span = daysBetween(from, to);
+      if (span < 0) {
+        return [];
+      }
+      const days = Array.from({ length: span + 1 }, (_, offset) => addDays(from, offset));
+      return db.transaction(async (tx): Promise<DailyStats[]> => {
+        const byDay = new Map<CalendarDate, DailyStats>(
+          days.map((day) => [
+            day,
+            {
+              workspaceId,
+              day,
+              itemsCaptured: 0,
+              itemsProcessed: 0,
+              tasksCreated: 0,
+              tasksPlanned: null,
+              tasksCompleted: 0,
+              tasksDropped: 0,
+              tasksCarried: null,
+              tasksReturned: null,
+              sessions: 0,
+              focusMs: 0,
+              breakMs: 0,
+              interruptedMs: 0,
+              interruptions: 0,
+              swept: false,
+              closed: false,
+              computedAt: at,
+            },
+          ]),
+        );
+        const events = await tx
+          .select()
+          .from(activityEvents)
+          .where(
+            and(
+              eq(activityEvents.workspaceId, workspaceId),
+              gte(activityEvents.day, from),
+              lte(activityEvents.day, to),
+            ),
+          )
+          .orderBy(
+            asc(activityEvents.day),
+            asc(activityEvents.at),
+            // Equal timestamps keep their append order, so the latest close wins.
+            asc(sql`activity_events.rowid`),
+          );
+        for (const event of events) {
+          const stats = byDay.get(event.day);
+          if (!stats) {
+            continue;
+          }
+          switch (event.type) {
+            case "item_captured":
+              stats.itemsCaptured += 1;
+              break;
+            case "item_processed":
+              stats.itemsProcessed += 1;
+              break;
+            case "task_created":
+              stats.tasksCreated += 1;
+              break;
+            case "task_completed":
+              stats.tasksCompleted += 1;
+              break;
+            case "task_dropped":
+              stats.tasksDropped += 1;
+              break;
+            case "session_ended":
+              stats.sessions += 1;
+              stats.focusMs += event.focusMs ?? 0;
+              stats.breakMs += event.breakMs ?? 0;
+              stats.interruptedMs += event.interruptedMs ?? 0;
+              stats.interruptions += event.interruptions ?? 0;
+              break;
+            case "sweep":
+              stats.swept = true;
+              break;
+            case "close":
+              stats.closed = true;
+              stats.tasksPlanned = event.tasksPlanned;
+              stats.tasksCarried = event.tasksCarried;
+              stats.tasksReturned = event.tasksReturned;
+              break;
+          }
+        }
+        const rows = [...byDay.values()];
+        for (const row of rows) {
+          await tx
+            .insert(dailyStats)
+            .values(row)
+            .onConflictDoUpdate({
+              target: [dailyStats.workspaceId, dailyStats.day],
+              set: {
+                itemsCaptured: row.itemsCaptured,
+                itemsProcessed: row.itemsProcessed,
+                tasksCreated: row.tasksCreated,
+                tasksPlanned: row.tasksPlanned,
+                tasksCompleted: row.tasksCompleted,
+                tasksDropped: row.tasksDropped,
+                tasksCarried: row.tasksCarried,
+                tasksReturned: row.tasksReturned,
+                sessions: row.sessions,
+                focusMs: row.focusMs,
+                breakMs: row.breakMs,
+                interruptedMs: row.interruptedMs,
+                interruptions: row.interruptions,
+                swept: row.swept,
+                closed: row.closed,
+                computedAt: row.computedAt,
+              },
+            });
+        }
+        return rows;
+      });
+    },
+
+    async eraseActivity(workspaceId) {
+      await db.transaction(async (tx) => {
+        await tx.delete(dailyStats).where(eq(dailyStats.workspaceId, workspaceId));
+        await tx.delete(activityEvents).where(eq(activityEvents.workspaceId, workspaceId));
       });
     },
   };
