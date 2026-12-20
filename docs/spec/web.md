@@ -52,7 +52,7 @@ a session bar stays visible on every screen [F05].
 | Focus | Active session, elapsed time, interrupt with a note, break, resume, end, complete the task |
 | Close | Day summary, carry unfinished tasks to future dates, return the rest, close, sweep, review |
 | Stats | Daily stats for a selected range |
-| Deleted | Deleted items, tasks and sessions, with restore by tombstone token |
+| Deleted | Deleted tasks, and deleted items returned by the item lists, with restore by tombstone token. Sessions deleted with a task restore with it; independent session tombstones are not listed until the API has a tombstone feed |
 | Settings | Workspace name and day settings, retention settings, `last_purged_at`, theme, token |
 
 Item and task details open as a page on phone and as a drawer on desktop.
@@ -86,4 +86,5 @@ replay and conflict handling are a later task [F07].
 
 - Component and hook tests with Vitest, Testing Library and MSW [F06].
 - A Playwright smoke flow after the main screens settle [F06].
-- Web lint, typecheck, tests and build run through Turborepo with `pnpm check` [F06].
+- Web lint, typecheck and tests run through Turborepo with `pnpm check`. CI runs
+  `pnpm build` separately [F06].

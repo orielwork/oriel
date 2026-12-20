@@ -159,7 +159,8 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
 - **Next:** scaffold the web app (#55), then the remaining web slices and the release
   (#33), with #52 settled first if it should land in v0.1.
 - **Open questions:** each is a `question` issue on the project board: the stats range
-  limit (#52), stale decision wording (#24), and the docs root (#7). Later
-  ordering/research questions are tracked as #43 to #46.
+  limit (#52), tombstone enumeration for the Deleted screen (#58), stale decision wording
+  (#24), and the docs root (#7). Later ordering/research questions are tracked as #43 to
+  #46.
   Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` can't
   push or open its pull request (#11).
