@@ -1,5 +1,15 @@
 import type { Database } from "@db/client";
-import { activityEvents, items, type TaskRow, tasks, workspaces } from "@db/schema";
+import {
+  activityEvents,
+  items,
+  type SessionEventRow,
+  type SessionRow,
+  sessionEvents,
+  sessions,
+  type TaskRow,
+  tasks,
+  workspaces,
+} from "@db/schema";
 import {
   type CalendarDate,
   type IdGenerator,
@@ -8,10 +18,16 @@ import {
   itemTransition,
   type Repository,
   rankBetween,
+  type SessionCreate,
+  type SessionDetails,
+  type SessionMutation,
+  sessionDurations,
+  sessionTransition,
   type TaskCreate,
   type TaskMutation,
   type TaskPosition,
   taskTransition,
+  type Workspace,
   workspaceDay,
 } from "@oriel/core";
 import {
@@ -32,6 +48,61 @@ import {
 } from "drizzle-orm";
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+type Reader = Database | Transaction;
+
+async function sessionEventsFor(
+  reader: Reader,
+  workspaceId: string,
+  sessionId: string,
+): Promise<SessionEventRow[]> {
+  return reader
+    .select()
+    .from(sessionEvents)
+    .where(and(eq(sessionEvents.workspaceId, workspaceId), eq(sessionEvents.sessionId, sessionId)))
+    .orderBy(asc(sessionEvents.at), asc(sessionEvents.createdAt), asc(sessionEvents.id));
+}
+
+async function sessionDetailsFor(
+  reader: Reader,
+  workspaceId: string,
+  id: string,
+  includeDeleted: boolean,
+): Promise<SessionDetails | null> {
+  const [row] = await reader
+    .select()
+    .from(sessions)
+    .where(and(eq(sessions.workspaceId, workspaceId), eq(sessions.id, id)))
+    .limit(1);
+  if (!row || (!includeDeleted && row.deletedAt !== null)) {
+    return null;
+  }
+  return { session: row, events: await sessionEventsFor(reader, workspaceId, id) };
+}
+
+async function activeSessionFor(
+  reader: Reader,
+  workspaceId: string,
+): Promise<SessionDetails | null> {
+  const [row] = await reader
+    .select()
+    .from(sessions)
+    .where(
+      and(
+        eq(sessions.workspaceId, workspaceId),
+        isNull(sessions.endedAt),
+        isNull(sessions.deletedAt),
+      ),
+    )
+    .limit(1);
+  if (!row) {
+    return null;
+  }
+  return {
+    session: row,
+    events: await sessionEventsFor(reader, workspaceId, row.id),
+  };
+}
 
 type RankResult =
   { kind: "ok"; rank: string } | { kind: "missing-reference" } | { kind: "invalid-position" };
@@ -143,6 +214,47 @@ function taskActivityType(action: "complete" | "drop" | "reopen") {
 }
 
 export function createRepository(db: Database, ids: IdGenerator): Repository {
+  async function endSession(
+    tx: Transaction,
+    workspace: Workspace,
+    session: SessionRow,
+    at: number,
+    now: number,
+  ): Promise<SessionRow> {
+    await tx.insert(sessionEvents).values({
+      id: ids.next(),
+      workspaceId: workspace.id,
+      sessionId: session.id,
+      type: "end",
+      at,
+      createdAt: now,
+    });
+    const [updated] = await tx
+      .update(sessions)
+      .set({ state: "ended", endedAt: at, updatedAt: at })
+      .where(and(eq(sessions.workspaceId, workspace.id), eq(sessions.id, session.id)))
+      .returning();
+    if (!updated) {
+      throw new Error("The session update returned no row");
+    }
+    const events = await sessionEventsFor(tx, workspace.id, session.id);
+    const durations = sessionDurations(events, at);
+    await tx.insert(activityEvents).values({
+      id: ids.next(),
+      workspaceId: workspace.id,
+      type: "session_ended",
+      day: workspaceDay(at, workspace),
+      at,
+      taskId: session.taskId,
+      sessionId: session.id,
+      focusMs: durations.focusMs,
+      breakMs: durations.breakMs,
+      interruptedMs: durations.interruptedMs,
+      interruptions: durations.interruptions,
+    });
+    return updated;
+  }
+
   return {
     async workspace(id) {
       const [row] = await db.select().from(workspaces).where(eq(workspaces.id, id));
@@ -638,6 +750,23 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         if (!next.allowed) {
           return { kind: "conflict" };
         }
+        if (action === "complete" || action === "drop") {
+          const [active] = await tx
+            .select()
+            .from(sessions)
+            .where(
+              and(
+                eq(sessions.workspaceId, workspace.id),
+                eq(sessions.taskId, id),
+                isNull(sessions.endedAt),
+                isNull(sessions.deletedAt),
+              ),
+            )
+            .limit(1);
+          if (active) {
+            await endSession(tx, workspace, active, at, at);
+          }
+        }
         const [updated] = await tx
           .update(tasks)
           .set({
@@ -659,6 +788,207 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           taskId: id,
         });
         return { kind: "ok", task: updated };
+      });
+    },
+
+    async createSession(workspace, session, now) {
+      return db.transaction(async (tx): Promise<SessionCreate> => {
+        const [existing] = await tx
+          .select()
+          .from(sessions)
+          .where(and(eq(sessions.workspaceId, workspace.id), eq(sessions.id, session.id)))
+          .limit(1);
+        if (existing) {
+          const events = await sessionEventsFor(tx, workspace.id, existing.id);
+          return { kind: "ok", details: { session: existing, events }, created: false };
+        }
+        const active = await activeSessionFor(tx, workspace.id);
+        if (active !== null) {
+          return { kind: "active" };
+        }
+        const [task] = await tx
+          .select()
+          .from(tasks)
+          .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, session.taskId)))
+          .limit(1);
+        if (!task || task.deletedAt !== null) {
+          return { kind: "missing-task" };
+        }
+        if (task.status !== "open") {
+          return { kind: "task-not-open" };
+        }
+        const [row] = await tx
+          .insert(sessions)
+          .values({
+            id: session.id,
+            workspaceId: workspace.id,
+            taskId: session.taskId,
+            plannedFocusMinutes: session.plannedFocusMinutes,
+            state: "focus",
+            startedAt: session.at,
+            endedAt: null,
+            createdAt: session.at,
+            updatedAt: session.at,
+          })
+          .returning();
+        if (!row) {
+          throw new Error("The session insert returned no row");
+        }
+        await tx.insert(sessionEvents).values({
+          id: ids.next(),
+          workspaceId: workspace.id,
+          sessionId: row.id,
+          type: "start",
+          at: session.at,
+          createdAt: now,
+        });
+        await tx.insert(activityEvents).values({
+          id: ids.next(),
+          workspaceId: workspace.id,
+          type: "session_started",
+          day: workspaceDay(session.at, workspace),
+          at: session.at,
+          taskId: session.taskId,
+          sessionId: row.id,
+        });
+        const events = await sessionEventsFor(tx, workspace.id, row.id);
+        return { kind: "ok", details: { session: row, events }, created: true };
+      });
+    },
+
+    async getSession(workspaceId, id, includeDeleted) {
+      return sessionDetailsFor(db, workspaceId, id, includeDeleted);
+    },
+
+    async getActiveSession(workspaceId) {
+      return activeSessionFor(db, workspaceId);
+    },
+
+    async applySessionEvent(workspace, id, event, now) {
+      return db.transaction(async (tx): Promise<SessionMutation> => {
+        const [row] = await tx
+          .select()
+          .from(sessions)
+          .where(and(eq(sessions.workspaceId, workspace.id), eq(sessions.id, id)))
+          .limit(1);
+        if (!row || row.deletedAt !== null) {
+          return { kind: "missing" };
+        }
+        const [previous] = await tx
+          .select({ at: sessionEvents.at })
+          .from(sessionEvents)
+          .where(and(eq(sessionEvents.workspaceId, workspace.id), eq(sessionEvents.sessionId, id)))
+          .orderBy(desc(sessionEvents.at), desc(sessionEvents.createdAt), desc(sessionEvents.id))
+          .limit(1);
+        if (previous && event.at < previous.at) {
+          return { kind: "earlier-event" };
+        }
+        const next = sessionTransition(row.state, event.type);
+        if (!next.allowed) {
+          return { kind: "conflict" };
+        }
+        if (event.type === "end" && event.completeTask) {
+          const [task] = await tx
+            .select()
+            .from(tasks)
+            .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, row.taskId)))
+            .limit(1);
+          if (!task || task.deletedAt !== null || task.status !== "open") {
+            return { kind: "conflict" };
+          }
+        }
+        if (event.type === "end") {
+          await endSession(tx, workspace, row, event.at, now);
+          if (event.completeTask) {
+            const [task] = await tx
+              .update(tasks)
+              .set({ status: "done", completedAt: event.at, updatedAt: event.at })
+              .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, row.taskId)))
+              .returning();
+            if (!task) {
+              throw new Error("The task update returned no row");
+            }
+            await tx.insert(activityEvents).values({
+              id: ids.next(),
+              workspaceId: workspace.id,
+              type: "task_completed",
+              day: workspaceDay(event.at, workspace),
+              at: event.at,
+              taskId: row.taskId,
+            });
+          }
+          const details = await sessionDetailsFor(tx, workspace.id, id, false);
+          if (!details) {
+            throw new Error("The session disappeared after its update");
+          }
+          return { kind: "ok", details };
+        }
+        let itemId: string | null = null;
+        if (event.type === "interrupt" && event.note !== null) {
+          const [item] = await tx
+            .insert(items)
+            .values({
+              id: ids.next(),
+              workspaceId: workspace.id,
+              text: event.note,
+              source: "interruption",
+              payload: null,
+              createdAt: event.at,
+              updatedAt: now,
+            })
+            .returning();
+          if (!item) {
+            throw new Error("The item insert returned no row");
+          }
+          itemId = item.id;
+          await tx.insert(activityEvents).values({
+            id: ids.next(),
+            workspaceId: workspace.id,
+            type: "item_captured",
+            day: workspaceDay(event.at, workspace),
+            at: event.at,
+            itemId: item.id,
+            source: "interruption",
+          });
+        }
+        await tx.insert(sessionEvents).values({
+          id: ids.next(),
+          workspaceId: workspace.id,
+          sessionId: id,
+          type: event.type,
+          at: event.at,
+          itemId,
+          createdAt: now,
+        });
+        const [updated] = await tx
+          .update(sessions)
+          .set({ state: next.state, updatedAt: event.at })
+          .where(and(eq(sessions.workspaceId, workspace.id), eq(sessions.id, id)))
+          .returning();
+        if (!updated) {
+          throw new Error("The session update returned no row");
+        }
+        const activityType =
+          event.type === "interrupt"
+            ? "session_interrupted"
+            : event.type === "break"
+              ? "session_break"
+              : "session_resumed";
+        await tx.insert(activityEvents).values({
+          id: ids.next(),
+          workspaceId: workspace.id,
+          type: activityType,
+          day: workspaceDay(event.at, workspace),
+          at: event.at,
+          itemId,
+          taskId: row.taskId,
+          sessionId: id,
+        });
+        const details = await sessionDetailsFor(tx, workspace.id, id, false);
+        if (!details) {
+          throw new Error("The session disappeared after its update");
+        }
+        return { kind: "ok", details };
       });
     },
   };

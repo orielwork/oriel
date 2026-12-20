@@ -1,5 +1,6 @@
 import type { CalendarDate } from "@core/day";
 import type { Item, ItemOutcome, ItemView } from "@core/item";
+import type { Session, SessionEvent } from "@core/session";
 import type { Task, TaskStatusAction, TaskView } from "@core/task";
 import type { Workspace } from "@core/workspace";
 
@@ -104,6 +105,36 @@ export interface ItemCapture {
   created: boolean;
 }
 
+export interface NewSession {
+  id: string;
+  taskId: string;
+  plannedFocusMinutes: number;
+  at: number;
+}
+
+export type SessionEventInput =
+  | { type: "interrupt"; note: string | null; at: number }
+  | { type: "break"; at: number }
+  | { type: "resume"; at: number }
+  | { type: "end"; completeTask: boolean; at: number };
+
+export interface SessionDetails {
+  session: Session;
+  events: SessionEvent[];
+}
+
+export type SessionCreate =
+  | { kind: "ok"; details: SessionDetails; created: boolean }
+  | { kind: "missing-task" }
+  | { kind: "task-not-open" }
+  | { kind: "active" };
+
+export type SessionMutation =
+  | { kind: "ok"; details: SessionDetails }
+  | { kind: "missing" }
+  | { kind: "conflict" }
+  | { kind: "earlier-event" };
+
 export interface Repository {
   workspace(id: string): Promise<Workspace | null>;
   updateWorkspace(id: string, changes: WorkspaceChanges, at: number): Promise<Workspace | null>;
@@ -133,4 +164,17 @@ export interface Repository {
     action: TaskStatusAction,
     at: number,
   ): Promise<TaskMutation>;
+  createSession(workspace: Workspace, session: NewSession, now: number): Promise<SessionCreate>;
+  getSession(
+    workspaceId: string,
+    id: string,
+    includeDeleted: boolean,
+  ): Promise<SessionDetails | null>;
+  getActiveSession(workspaceId: string): Promise<SessionDetails | null>;
+  applySessionEvent(
+    workspace: Workspace,
+    id: string,
+    event: SessionEventInput,
+    now: number,
+  ): Promise<SessionMutation>;
 }
