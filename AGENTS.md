@@ -127,37 +127,36 @@ and `main` stay in step. Shared toolchain setup lives in `.github/actions/setup`
 
 _Rewrite this section (don't append) at the end of each task. Keep it under one screen._
 
-- **Done:** v0.1 spec settled through the current ordering decisions: `/v1/openapi.json` is
-  public, the workspace starts as `My Workspace` and is renamed through `PATCH /v1/workspace`
-  (no `ORIEL_WORKSPACE_NAME`), links are unique absolute `http(s)` URLs matched by
-  `linkify-it`, and client timestamps allow five minutes of skew and stay ordered within a
-  session. Task rank is server-generated fractional indexing (client sends position intent,
-  null ranks sort last, rank is execution order not priority). Inbox/archive item lists are
-  oldest first by `created_at`, then `id`. `packages/core` holds ports, domain types,
-  item/task/session state machines, workspace-day and archive logic, session durations, the
-  shared client-time rule, enum lists and `DEFAULT_WORKSPACE_NAME`. `packages/db` has seven
-  tables with check constraints and foreign-key delete rules, one generated migration,
-  `createDatabase`, `migrateDatabase`, `ensureWorkspace` and `createRepository` (workspace,
-  items and tasks so far), which writes capture, process, task-created and reopen activity
-  events in the same transaction. `packages/api` builds the app with middleware, bearer auth
-  (except health/OpenAPI), the public OpenAPI document, `GET`/`PATCH /v1/workspace`, and
-  `/v1/items` (JSON/form/text capture with optional `url`, `captured_at`, `source`,
-  `payload`; oldest-first cursor lists for inbox/archive; detail with tasks; process/reopen;
-  `links` on every item). `apps/server` applies migrations, creates `My Workspace` on first
-  start, serves and drains on shutdown. `pnpm check` is green (191 tests).
-- **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`) and
-  fails when `packages/api/openapi.json` is stale. Deferred work and open questions live on the
-  public Oriel project board; there is no to-do file in the repo. GitHub deletes branches
-  merged in this repo, and `pnpm branches:tidy` clears local copies (a fork branch that still
-  exists is kept).
+- **Done:** v0.1 spec settled through the ordering decisions: item lists are oldest first,
+  task ranks are server-generated fractional indexing with position intent (append,
+  before, after, end), null ranks sort after ranked tasks, no automatic reordering or
+  rebalancing, and rank is separate from priority and urgency. `packages/core` holds
+  ports, domain types, item/task/session state machines, workspace-day and archive logic,
+  session durations, the shared client-time rule, fractional rank generation, enum lists
+  and `DEFAULT_WORKSPACE_NAME`. `packages/db` has seven tables with check constraints
+  and foreign-key delete rules, one generated migration, `createDatabase`,
+  `migrateDatabase`, `ensureWorkspace` and `createRepository` (workspace, items and
+  tasks), writing task and item activity events in the same transaction. `packages/api`
+  builds the app with middleware, bearer auth (except health and OpenAPI), workspace
+  read/rename, `/v1/items` (JSON/form/text capture with optional `url`, `captured_at`,
+  `source`, `payload`; oldest-first cursor lists for inbox/archive; detail with tasks;
+  process/reopen; links on every item) and `/v1/tasks` (direct create with optional
+  `id`, day planning and position intent, today/backlog/done cursor lists, detail,
+  edit, complete, drop and reopen). `apps/server` applies migrations, creates
+  `My Workspace` on first start, serves and drains on shutdown. `pnpm check` is green
+  (259 tests).
+- **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`)
+  and fails when `packages/api/openapi.json` is stale. Deferred work and open questions
+  live on the public Oriel project board; there is no to-do file in the repo. GitHub
+  deletes branches merged in this repo, and `pnpm branches:tidy` clears local copies
+  (a fork branch that still exists is kept).
 - **In progress:** nothing.
-- **Next:** tasks (#29, now unblocked by the recorded rank decision), then sessions (#30),
-  close and stats (#31), deletes (#32, including payload/purge cleanup #42), then the release
-  (#33). Session event ordering lands with #30.
-- **Open questions:** each is a `question` issue on the project board: soft-deleting tasks and
-  sessions (#16), how clients learn about deletions (#17), the close and daily stats (#18),
-  payload expiry after a reopen (#19), tying a restore to its delete (#20), the draft's
-  undocumented columns (#23), stale decision wording (#24), and the docs root (#7). Later
-  ordering/research questions are tracked as #43 to #46. Blocked: the organisation forces a
-  read-only `GITHUB_TOKEN`, so
-  `release.yml` can't push or open its pull request (#11).
+- **Next:** sessions (#30), close and stats (#31), deletes (#32, including payload/purge
+  cleanup #42), then the release (#33). Session event ordering lands with #30.
+- **Open questions:** each is a `question` issue on the project board: soft-deleting tasks
+  and sessions (#16), how clients learn about deletions (#17), the close and daily stats
+  (#18), payload expiry after a reopen (#19), tying a restore to its delete (#20), the
+  draft's undocumented columns (#23), stale decision wording (#24), and the docs root
+  (#7). Later ordering/research questions are tracked as #43 to #46. Blocked: the
+  organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` can't push or open
+  its pull request (#11).

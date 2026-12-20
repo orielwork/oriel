@@ -2,6 +2,7 @@ import { isJsonContentType, mediaType } from "@api/http/content-type";
 import type { AppEnv } from "@api/http/env";
 import { problemResponse } from "@api/http/problem";
 import { appendUrl, isHttpUrl, itemLinks } from "@api/links";
+import { TaskJson, TaskText, toTask } from "@api/task-json";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   archiveCutoff,
@@ -13,32 +14,12 @@ import {
   type ItemCursor,
   type NewTaskDraft,
   resolveClientTime,
-  TASK_STATUSES,
   type Task,
   type Workspace,
 } from "@oriel/core";
 import { HTTPException } from "hono/http-exception";
 
 const CaptureSources = z.enum(ITEM_SOURCES);
-
-const TaskJson = z
-  .object({
-    id: z.string(),
-    item_id: z.string().nullable(),
-    title: z.string(),
-    next_action: z.string(),
-    trigger: z.string().nullable(),
-    deadline: z.iso.date().nullable(),
-    planned_for: z.iso.date().nullable(),
-    rank: z.string().nullable(),
-    status: z.enum(TASK_STATUSES),
-    times_carried: z.int(),
-    completed_at: z.int().nullable(),
-    deleted_at: z.int().nullable(),
-    created_at: z.int(),
-    updated_at: z.int(),
-  })
-  .openapi("Task");
 
 const ItemFields = {
   id: z.string(),
@@ -101,11 +82,6 @@ const ListItemsQuery = z.object({
   deleted: z.enum(["true", "false"]).optional(),
 });
 
-const TaskText = z
-  .string()
-  .refine((value) => value.trim().length > 0, "must not be blank")
-  .refine((value) => !value.includes("\0"), "must not contain NUL");
-
 const TaskDraft = z
   .strictObject({
     title: TaskText,
@@ -144,25 +120,6 @@ function toItem(item: Item): z.infer<typeof ItemJson> {
     created_at: item.createdAt,
     updated_at: item.updatedAt,
     links: itemLinks(item.text),
-  };
-}
-
-function toTask(task: Task): z.infer<typeof TaskJson> {
-  return {
-    id: task.id,
-    item_id: task.itemId,
-    title: task.title,
-    next_action: task.nextAction,
-    trigger: task.trigger,
-    deadline: task.deadline,
-    planned_for: task.plannedFor,
-    rank: task.rank,
-    status: task.status,
-    times_carried: task.timesCarried,
-    completed_at: task.completedAt,
-    deleted_at: task.deletedAt,
-    created_at: task.createdAt,
-    updated_at: task.updatedAt,
   };
 }
 

@@ -39,8 +39,15 @@ export type {
   ItemListQuery,
   ItemMutation,
   NewItem,
+  NewTask,
   NewTaskDraft,
   Repository,
+  TaskChanges,
+  TaskCreate,
+  TaskCursor,
+  TaskListQuery,
+  TaskMutation,
+  TaskPosition,
   WorkspaceChanges,
 } from "@core/repository";
 export {
@@ -56,11 +63,13 @@ export {
   sessionTransition,
 } from "@core/session";
 export {
+  rankBetween,
   TASK_STATUSES,
   TASK_VIEWS,
   type Task,
   type TaskAction,
   type TaskStatus,
+  type TaskStatusAction,
   type TaskView,
   taskTransition,
 } from "@core/task";

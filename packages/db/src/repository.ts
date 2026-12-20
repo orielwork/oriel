@@ -1,14 +1,146 @@
 import type { Database } from "@db/client";
-import { activityEvents, items, tasks, workspaces } from "@db/schema";
+import { activityEvents, items, type TaskRow, tasks, workspaces } from "@db/schema";
 import {
+  type CalendarDate,
   type IdGenerator,
   type ItemMutation,
   itemState,
   itemTransition,
   type Repository,
+  rankBetween,
+  type TaskCreate,
+  type TaskMutation,
+  type TaskPosition,
+  taskTransition,
   workspaceDay,
 } from "@oriel/core";
-import { and, asc, eq, gt, gte, isNull, lt, or, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
+
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+type RankResult =
+  { kind: "ok"; rank: string } | { kind: "missing-reference" } | { kind: "invalid-position" };
+
+async function orderedDayTasks(
+  tx: Transaction,
+  workspaceId: string,
+  day: CalendarDate,
+  excludeId: string | null,
+): Promise<TaskRow[]> {
+  const conditions: SQL[] = [
+    eq(tasks.workspaceId, workspaceId),
+    isNull(tasks.deletedAt),
+    eq(tasks.status, "open"),
+    eq(tasks.plannedFor, day),
+  ];
+  if (excludeId !== null) {
+    conditions.push(ne(tasks.id, excludeId));
+  }
+  return tx
+    .select()
+    .from(tasks)
+    .where(and(...conditions))
+    .orderBy(
+      sql`case when ${tasks.rank} is null then 1 else 0 end`,
+      asc(tasks.rank),
+      asc(tasks.id),
+    );
+}
+
+async function dayRanks(
+  tx: Transaction,
+  workspaceId: string,
+  day: CalendarDate,
+  excludeId: string | null,
+): Promise<string[]> {
+  const conditions: SQL[] = [
+    eq(tasks.workspaceId, workspaceId),
+    eq(tasks.plannedFor, day),
+    isNotNull(tasks.rank),
+  ];
+  if (excludeId !== null) {
+    conditions.push(ne(tasks.id, excludeId));
+  }
+  const rows = await tx
+    .select({ rank: tasks.rank })
+    .from(tasks)
+    .where(and(...conditions))
+    .orderBy(asc(tasks.rank));
+  return rows.map((row) => row.rank).filter((rank): rank is string => rank !== null);
+}
+
+async function resolveRank(
+  tx: Transaction,
+  workspaceId: string,
+  day: CalendarDate,
+  position: TaskPosition | undefined,
+  excludeId: string | null,
+): Promise<RankResult> {
+  let rows = await orderedDayTasks(tx, workspaceId, day, excludeId);
+  const unranked = rows.filter((row) => row.rank === null);
+  if (unranked.length > 0) {
+    let last = (await dayRanks(tx, workspaceId, day, excludeId)).at(-1) ?? null;
+    for (const row of unranked) {
+      const rank = rankBetween(last, null);
+      last = rank;
+      await tx
+        .update(tasks)
+        .set({ rank })
+        .where(and(eq(tasks.workspaceId, workspaceId), eq(tasks.id, row.id)));
+    }
+    rows = await orderedDayTasks(tx, workspaceId, day, excludeId);
+  }
+  const ranks = await dayRanks(tx, workspaceId, day, excludeId);
+  if (position === undefined || position.kind === "end") {
+    return { kind: "ok", rank: rankBetween(ranks.at(-1) ?? null, null) };
+  }
+  if (position.id === excludeId) {
+    return { kind: "invalid-position" };
+  }
+  const target = rows.find((row) => row.id === position.id);
+  if (target === undefined) {
+    const [found] = await tx
+      .select({ id: tasks.id, deletedAt: tasks.deletedAt })
+      .from(tasks)
+      .where(and(eq(tasks.workspaceId, workspaceId), eq(tasks.id, position.id)))
+      .limit(1);
+    if (!found || found.deletedAt !== null) {
+      return { kind: "missing-reference" };
+    }
+    return { kind: "invalid-position" };
+  }
+  if (target.rank === null) {
+    return { kind: "invalid-position" };
+  }
+  const targetRank = target.rank;
+  if (position.kind === "before") {
+    const previous = ranks.filter((rank) => rank < targetRank).at(-1) ?? null;
+    return { kind: "ok", rank: rankBetween(previous, targetRank) };
+  }
+  const next = ranks.find((rank) => rank > targetRank) ?? null;
+  return { kind: "ok", rank: rankBetween(targetRank, next) };
+}
+
+function taskActivityType(action: "complete" | "drop" | "reopen") {
+  if (action === "complete") return "task_completed" as const;
+  if (action === "drop") return "task_dropped" as const;
+  return "task_reopened" as const;
+}
 
 export function createRepository(db: Database, ids: IdGenerator): Repository {
   return {
@@ -152,10 +284,19 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         if (outcome !== "task") {
           return { kind: "ok", item: updated, tasks: [] };
         }
-        const created = await tx
-          .insert(tasks)
-          .values(
-            drafts.map((draft) => ({
+        const created: TaskRow[] = [];
+        for (const draft of drafts) {
+          let rank: string | null = null;
+          if (draft.plannedFor !== null) {
+            const resolved = await resolveRank(tx, workspace.id, draft.plannedFor, undefined, null);
+            if (resolved.kind !== "ok") {
+              throw new Error("Assigning a rank to a task failed");
+            }
+            rank = resolved.rank;
+          }
+          const [task] = await tx
+            .insert(tasks)
+            .values({
               id: draft.id,
               workspaceId: workspace.id,
               itemId: id,
@@ -164,23 +305,35 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
               trigger: draft.trigger,
               deadline: draft.deadline,
               plannedFor: draft.plannedFor,
+              rank,
               createdAt: at,
               updatedAt: at,
-            })),
-          )
-          .returning();
-        if (created.length > 0) {
-          await tx.insert(activityEvents).values(
-            created.map((task) => ({
+            })
+            .returning();
+          if (!task) {
+            throw new Error("The task insert returned no row");
+          }
+          created.push(task);
+          await tx.insert(activityEvents).values({
+            id: ids.next(),
+            workspaceId: workspace.id,
+            type: "task_created",
+            day,
+            at,
+            itemId: id,
+            taskId: task.id,
+          });
+          if (draft.plannedFor !== null) {
+            await tx.insert(activityEvents).values({
               id: ids.next(),
               workspaceId: workspace.id,
-              type: "task_created" as const,
+              type: "task_planned",
               day,
               at,
               itemId: id,
               taskId: task.id,
-            })),
-          );
+            });
+          }
         }
         return { kind: "ok", item: updated, tasks: created };
       });
@@ -218,6 +371,294 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           outcome: row.outcome,
         });
         return { kind: "ok", item: updated, tasks: [] };
+      });
+    },
+
+    async createTask(workspace, task, at) {
+      return db.transaction(async (tx): Promise<TaskCreate> => {
+        const [existing] = await tx
+          .select()
+          .from(tasks)
+          .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, task.id)))
+          .limit(1);
+        if (existing) {
+          return { kind: "ok", task: existing, created: false };
+        }
+        if (task.plannedFor === null && task.position !== undefined) {
+          return { kind: "invalid-position" };
+        }
+        let rank: string | null = null;
+        if (task.plannedFor !== null) {
+          const resolved = await resolveRank(
+            tx,
+            workspace.id,
+            task.plannedFor,
+            task.position,
+            null,
+          );
+          if (resolved.kind !== "ok") {
+            return resolved;
+          }
+          rank = resolved.rank;
+        }
+        const [row] = await tx
+          .insert(tasks)
+          .values({
+            id: task.id,
+            workspaceId: workspace.id,
+            title: task.title,
+            nextAction: task.nextAction,
+            trigger: task.trigger,
+            deadline: task.deadline,
+            plannedFor: task.plannedFor,
+            rank,
+            createdAt: at,
+            updatedAt: at,
+          })
+          .returning();
+        if (!row) {
+          throw new Error("The task insert returned no row");
+        }
+        const day = workspaceDay(at, workspace);
+        await tx.insert(activityEvents).values({
+          id: ids.next(),
+          workspaceId: workspace.id,
+          type: "task_created",
+          day,
+          at,
+          taskId: row.id,
+        });
+        if (task.plannedFor !== null) {
+          await tx.insert(activityEvents).values({
+            id: ids.next(),
+            workspaceId: workspace.id,
+            type: "task_planned",
+            day,
+            at,
+            taskId: row.id,
+          });
+        }
+        return { kind: "ok", task: row, created: true };
+      });
+    },
+
+    async getTask(workspaceId, id, includeDeleted) {
+      const [row] = await db
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.workspaceId, workspaceId), eq(tasks.id, id)))
+        .limit(1);
+      if (!row || (!includeDeleted && row.deletedAt !== null)) {
+        return null;
+      }
+      return row;
+    },
+
+    async listTasks(workspaceId, query) {
+      const conditions: SQL[] = [eq(tasks.workspaceId, workspaceId)];
+      if (!query.includeDeleted) {
+        conditions.push(isNull(tasks.deletedAt));
+      }
+      if (query.view === "today") {
+        conditions.push(eq(tasks.status, "open"), eq(tasks.plannedFor, query.today));
+        if (query.after?.kind === "rank") {
+          const { rank, id } = query.after;
+          const later =
+            rank === null
+              ? and(isNull(tasks.rank), gt(tasks.id, id))
+              : or(
+                  gt(tasks.rank, rank),
+                  and(eq(tasks.rank, rank), gt(tasks.id, id)),
+                  isNull(tasks.rank),
+                );
+          if (later) {
+            conditions.push(later);
+          }
+        }
+        return db
+          .select()
+          .from(tasks)
+          .where(and(...conditions))
+          .orderBy(
+            sql`case when ${tasks.rank} is null then 1 else 0 end`,
+            asc(tasks.rank),
+            asc(tasks.id),
+          )
+          .limit(query.limit);
+      }
+      if (query.view === "backlog") {
+        conditions.push(eq(tasks.status, "open"));
+        const notToday = or(isNull(tasks.plannedFor), ne(tasks.plannedFor, query.today));
+        if (notToday) {
+          conditions.push(notToday);
+        }
+        if (query.after?.kind === "time") {
+          const later = or(
+            gt(tasks.createdAt, query.after.at),
+            and(eq(tasks.createdAt, query.after.at), gt(tasks.id, query.after.id)),
+          );
+          if (later) {
+            conditions.push(later);
+          }
+        }
+        return db
+          .select()
+          .from(tasks)
+          .where(and(...conditions))
+          .orderBy(asc(tasks.createdAt), asc(tasks.id))
+          .limit(query.limit);
+      }
+      conditions.push(inArray(tasks.status, ["done", "dropped"]));
+      if (query.after?.kind === "time") {
+        const later = or(
+          lt(tasks.updatedAt, query.after.at),
+          and(eq(tasks.updatedAt, query.after.at), gt(tasks.id, query.after.id)),
+        );
+        if (later) {
+          conditions.push(later);
+        }
+      }
+      return db
+        .select()
+        .from(tasks)
+        .where(and(...conditions))
+        .orderBy(desc(tasks.updatedAt), asc(tasks.id))
+        .limit(query.limit);
+    },
+
+    async updateTask(workspace, id, changes, at) {
+      return db.transaction(async (tx): Promise<TaskMutation> => {
+        const [row] = await tx
+          .select()
+          .from(tasks)
+          .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, id)))
+          .limit(1);
+        if (!row || row.deletedAt !== null) {
+          return { kind: "missing" };
+        }
+        if (Object.keys(changes).length === 0) {
+          return { kind: "ok", task: row };
+        }
+        const plannedChanged =
+          changes.plannedFor !== undefined && changes.plannedFor !== row.plannedFor;
+        const nextPlannedFor =
+          changes.plannedFor !== undefined ? changes.plannedFor : row.plannedFor;
+        if (plannedChanged) {
+          const action = nextPlannedFor === null ? "unplan" : "plan";
+          if (!taskTransition(row.status, action).allowed) {
+            return { kind: "conflict" };
+          }
+        }
+        if (changes.position !== undefined) {
+          if (row.status !== "open") {
+            return { kind: "conflict" };
+          }
+          if (nextPlannedFor === null) {
+            return { kind: "invalid-position" };
+          }
+        }
+        let nextRank = row.rank;
+        let needsRank = false;
+        if (plannedChanged) {
+          if (nextPlannedFor === null) {
+            nextRank = null;
+          } else {
+            needsRank = true;
+          }
+        } else if (changes.position !== undefined) {
+          needsRank = true;
+        } else if (
+          nextPlannedFor !== null &&
+          row.rank === null &&
+          changes.plannedFor !== undefined
+        ) {
+          needsRank = true;
+        }
+        if (needsRank) {
+          if (nextPlannedFor === null) {
+            return { kind: "invalid-position" };
+          }
+          const resolved = await resolveRank(
+            tx,
+            workspace.id,
+            nextPlannedFor,
+            changes.position,
+            row.id,
+          );
+          if (resolved.kind !== "ok") {
+            return resolved;
+          }
+          nextRank = resolved.rank;
+        }
+        let nextTrigger = changes.trigger !== undefined ? changes.trigger : row.trigger;
+        if (plannedChanged && nextPlannedFor === null && changes.trigger === undefined) {
+          nextTrigger = null;
+        }
+        const [updated] = await tx
+          .update(tasks)
+          .set({
+            title: changes.title !== undefined ? changes.title : row.title,
+            nextAction: changes.nextAction !== undefined ? changes.nextAction : row.nextAction,
+            trigger: nextTrigger,
+            deadline: changes.deadline !== undefined ? changes.deadline : row.deadline,
+            plannedFor: nextPlannedFor,
+            rank: nextRank,
+            updatedAt: at,
+          })
+          .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, id)))
+          .returning();
+        if (!updated) {
+          throw new Error("The task update returned no row");
+        }
+        if (plannedChanged) {
+          await tx.insert(activityEvents).values({
+            id: ids.next(),
+            workspaceId: workspace.id,
+            type: nextPlannedFor === null ? "task_unplanned" : "task_planned",
+            day: workspaceDay(at, workspace),
+            at,
+            taskId: id,
+          });
+        }
+        return { kind: "ok", task: updated };
+      });
+    },
+
+    async changeTaskStatus(workspace, id, action, at) {
+      return db.transaction(async (tx): Promise<TaskMutation> => {
+        const [row] = await tx
+          .select()
+          .from(tasks)
+          .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, id)))
+          .limit(1);
+        if (!row || row.deletedAt !== null) {
+          return { kind: "missing" };
+        }
+        const next = taskTransition(row.status, action);
+        if (!next.allowed) {
+          return { kind: "conflict" };
+        }
+        const [updated] = await tx
+          .update(tasks)
+          .set({
+            status: next.state,
+            completedAt: next.state === "done" ? at : null,
+            updatedAt: at,
+          })
+          .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, id)))
+          .returning();
+        if (!updated) {
+          throw new Error("The task update returned no row");
+        }
+        await tx.insert(activityEvents).values({
+          id: ids.next(),
+          workspaceId: workspace.id,
+          type: taskActivityType(action),
+          day: workspaceDay(at, workspace),
+          at,
+          taskId: id,
+        });
+        return { kind: "ok", task: updated };
       });
     },
   };

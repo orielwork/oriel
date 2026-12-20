@@ -1,0 +1,446 @@
+import { mediaType } from "@api/http/content-type";
+import type { AppEnv } from "@api/http/env";
+import { problemResponse } from "@api/http/problem";
+import { FreeText, TaskJson, TaskText, toTask } from "@api/task-json";
+import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import {
+  TASK_VIEWS,
+  type Task,
+  type TaskChanges,
+  type TaskCursor,
+  type TaskPosition,
+  type TaskView,
+  type Workspace,
+  workspaceDay,
+} from "@oriel/core";
+import { HTTPException } from "hono/http-exception";
+
+const TaskPositionJson = z
+  .union([
+    z.literal("end"),
+    z.strictObject({ before: z.uuid({ version: "v7" }) }),
+    z.strictObject({ after: z.uuid({ version: "v7" }) }),
+  ])
+  .openapi("TaskPosition");
+
+const NewTaskJson = z
+  .strictObject({
+    id: z.uuid({ version: "v7" }).optional(),
+    title: TaskText,
+    next_action: TaskText.optional(),
+    trigger: FreeText.nullable().optional(),
+    deadline: z.iso.date().nullable().optional(),
+    planned_for: z.iso.date().nullable().optional(),
+    position: TaskPositionJson.optional(),
+  })
+  .openapi("NewTask");
+
+const TaskChangesJson = z
+  .strictObject({
+    title: TaskText.optional(),
+    next_action: TaskText.optional(),
+    trigger: FreeText.nullable().optional(),
+    deadline: z.iso.date().nullable().optional(),
+    planned_for: z.iso.date().nullable().optional(),
+    position: TaskPositionJson.optional(),
+  })
+  .openapi("TaskChanges");
+
+const TaskParams = z.object({ id: z.uuid({ version: "v7" }) });
+
+const ListTasksQuery = z.object({
+  view: z.enum(TASK_VIEWS).default("today"),
+  cursor: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  deleted: z.enum(["true", "false"]).optional(),
+});
+
+const TaskListJson = z
+  .object({
+    tasks: z.array(TaskJson),
+    next_cursor: z.string().nullable(),
+  })
+  .openapi("TaskList");
+
+const taskResponse = (description: string) => ({
+  description,
+  content: { "application/json": { schema: TaskJson } },
+});
+
+function toPosition(value: z.infer<typeof TaskPositionJson> | undefined): TaskPosition | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value === "end") {
+    return { kind: "end" };
+  }
+  if ("before" in value) {
+    return { kind: "before", id: value.before.toLowerCase() };
+  }
+  return { kind: "after", id: value.after.toLowerCase() };
+}
+
+function workspaceOrThrow(workspace: Workspace | null): Workspace {
+  if (workspace === null) {
+    throw new HTTPException(404, { message: "The workspace no longer exists" });
+  }
+  return workspace;
+}
+
+function invalidCursor(): never {
+  throw new HTTPException(400, { message: "The cursor is not valid" });
+}
+
+function decodeCursor(view: TaskView, value: string): TaskCursor {
+  const parts = value.split(":");
+  if (view === "today") {
+    if (parts.length !== 3 || parts[0] !== "t1" || !parts[2]) {
+      invalidCursor();
+    }
+    const rawRank = parts[1] ?? "";
+    if (rawRank !== "" && !/^[0-9A-Za-z]+$/.test(rawRank)) {
+      invalidCursor();
+    }
+    return { kind: "rank", rank: rawRank === "" ? null : rawRank, id: parts[2] };
+  }
+  if (parts.length !== 3 || parts[0] !== "c1" || !parts[2] || !/^-?\d+$/.test(parts[1] ?? "")) {
+    invalidCursor();
+  }
+  const at = Number(parts[1]);
+  if (!Number.isSafeInteger(at)) {
+    invalidCursor();
+  }
+  return { kind: "time", at, id: parts[2] };
+}
+
+function encodeCursor(view: TaskView, task: Task): string {
+  if (view === "today") {
+    return `t1:${task.rank ?? ""}:${task.id}`;
+  }
+  if (view === "backlog") {
+    return `c1:${task.createdAt}:${task.id}`;
+  }
+  return `c1:${task.updatedAt}:${task.id}`;
+}
+
+const createTaskRoute = createRoute({
+  method: "post",
+  path: "/tasks",
+  summary: "Create a task directly",
+  request: {
+    body: {
+      required: true,
+      content: { "application/json": { schema: NewTaskJson } },
+    },
+  },
+  responses: {
+    200: taskResponse("The task with that id already exists"),
+    201: taskResponse("The created task"),
+    400: problemResponse("Invalid task input"),
+    401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
+    404: problemResponse("The task to position against does not exist"),
+    409: problemResponse("The task cannot be positioned there"),
+    413: problemResponse("Request body too large"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
+  },
+});
+
+const listTasksRoute = createRoute({
+  method: "get",
+  path: "/tasks",
+  summary: "List tasks in a view",
+  request: { query: ListTasksQuery },
+  responses: {
+    200: {
+      description: "Tasks for the view, with a cursor for the next page",
+      content: { "application/json": { schema: TaskListJson } },
+    },
+    400: problemResponse("An invalid cursor or query"),
+    401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
+    404: problemResponse("The workspace no longer exists"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
+  },
+});
+
+const getTaskRoute = createRoute({
+  method: "get",
+  path: "/tasks/{id}",
+  summary: "Read a task",
+  request: { params: TaskParams },
+  responses: {
+    200: taskResponse("The task"),
+    400: problemResponse("An invalid task id"),
+    401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
+    404: problemResponse("The task does not exist"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
+  },
+});
+
+const updateTaskRoute = createRoute({
+  method: "patch",
+  path: "/tasks/{id}",
+  summary: "Edit or plan a task",
+  request: {
+    params: TaskParams,
+    body: {
+      required: true,
+      content: { "application/json": { schema: TaskChangesJson } },
+    },
+  },
+  responses: {
+    200: taskResponse("The updated task"),
+    400: problemResponse("Invalid task input"),
+    401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
+    404: problemResponse("The task does not exist"),
+    409: problemResponse("The task cannot be changed or positioned there"),
+    413: problemResponse("Request body too large"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
+  },
+});
+
+const completeTaskRoute = createRoute({
+  method: "post",
+  path: "/tasks/{id}/complete",
+  summary: "Complete a task",
+  request: { params: TaskParams },
+  responses: {
+    200: taskResponse("The completed task"),
+    400: problemResponse("An invalid task id"),
+    401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
+    404: problemResponse("The task does not exist"),
+    409: problemResponse("The task cannot be completed from its current status"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
+  },
+});
+
+const dropTaskRoute = createRoute({
+  method: "post",
+  path: "/tasks/{id}/drop",
+  summary: "Drop a task",
+  request: { params: TaskParams },
+  responses: {
+    200: taskResponse("The dropped task"),
+    400: problemResponse("An invalid task id"),
+    401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
+    404: problemResponse("The task does not exist"),
+    409: problemResponse("The task cannot be dropped from its current status"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
+  },
+});
+
+const reopenTaskRoute = createRoute({
+  method: "post",
+  path: "/tasks/{id}/reopen",
+  summary: "Reopen a done or dropped task",
+  request: { params: TaskParams },
+  responses: {
+    200: taskResponse("The reopened task"),
+    400: problemResponse("An invalid task id"),
+    401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
+    404: problemResponse("The task does not exist"),
+    409: problemResponse("The task cannot be reopened from its current status"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
+  },
+});
+
+export function tasksRoutes() {
+  const routes = new OpenAPIHono<AppEnv>();
+  routes.use("/tasks", async (c, next) => {
+    if (c.req.method === "POST") {
+      const type = mediaType(c.req.header("content-type"));
+      if (type !== "application/json") {
+        throw new HTTPException(400, { message: "Send the task as application/json" });
+      }
+      const current = c.req.header("content-type");
+      if (current !== undefined && current !== type) {
+        const headers = new Headers(c.req.raw.headers);
+        headers.set("content-type", type);
+        c.req.raw = new Request(c.req.raw, { headers });
+      }
+    }
+    await next();
+  });
+  routes.use("/tasks/:id", async (c, next) => {
+    if (c.req.method === "PATCH") {
+      const type = mediaType(c.req.header("content-type"));
+      if (type !== "application/json") {
+        throw new HTTPException(400, { message: "Send the task changes as application/json" });
+      }
+      const current = c.req.header("content-type");
+      if (current !== undefined && current !== type) {
+        const headers = new Headers(c.req.raw.headers);
+        headers.set("content-type", type);
+        c.req.raw = new Request(c.req.raw, { headers });
+      }
+    }
+    await next();
+  });
+  return routes
+    .openapi(createTaskRoute, async (c) => {
+      const body = c.req.valid("json");
+      const position = toPosition(body.position);
+      const plannedFor = body.planned_for ?? null;
+      if (position !== undefined && plannedFor === null) {
+        throw new HTTPException(400, { message: "position requires planned_for" });
+      }
+      const { repo, clock, ids } = c.var.adapters;
+      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      const result = await repo.createTask(
+        workspace,
+        {
+          id: body.id?.toLowerCase() ?? ids.next(),
+          title: body.title,
+          nextAction: body.next_action ?? body.title,
+          trigger: body.trigger ?? null,
+          deadline: body.deadline ?? null,
+          plannedFor,
+          ...(position === undefined ? {} : { position }),
+        },
+        clock.now(),
+      );
+      if (result.kind === "missing-reference") {
+        throw new HTTPException(404, { message: "The task to position against does not exist" });
+      }
+      if (result.kind === "invalid-position") {
+        throw new HTTPException(409, { message: "The task cannot be positioned there" });
+      }
+      return c.json(toTask(result.task), result.created ? 201 : 200);
+    })
+    .openapi(listTasksRoute, async (c) => {
+      const query = c.req.valid("query");
+      const { repo, clock } = c.var.adapters;
+      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      const after =
+        query.cursor === undefined || query.cursor === ""
+          ? undefined
+          : decodeCursor(query.view, query.cursor);
+      const rows = await repo.listTasks(workspace.id, {
+        view: query.view,
+        today: workspaceDay(clock.now(), workspace),
+        includeDeleted: query.deleted === "true",
+        limit: query.limit + 1,
+        ...(after === undefined ? {} : { after }),
+      });
+      const page = rows.slice(0, query.limit);
+      const last = page.at(-1);
+      const nextCursor =
+        rows.length > query.limit && last !== undefined ? encodeCursor(query.view, last) : null;
+      return c.json({ tasks: page.map(toTask), next_cursor: nextCursor }, 200);
+    })
+    .openapi(getTaskRoute, async (c) => {
+      const task = await c.var.adapters.repo.getTask(
+        c.var.workspaceId,
+        c.req.param("id").toLowerCase(),
+        false,
+      );
+      if (task === null) {
+        throw new HTTPException(404, { message: "The task does not exist" });
+      }
+      return c.json(toTask(task), 200);
+    })
+    .openapi(updateTaskRoute, async (c) => {
+      const body = c.req.valid("json");
+      const changes: TaskChanges = {};
+      if (body.title !== undefined) changes.title = body.title;
+      if (body.next_action !== undefined) changes.nextAction = body.next_action;
+      if (body.trigger !== undefined) changes.trigger = body.trigger;
+      if (body.deadline !== undefined) changes.deadline = body.deadline;
+      if (body.planned_for !== undefined) changes.plannedFor = body.planned_for;
+      const position = toPosition(body.position);
+      if (position !== undefined) changes.position = position;
+      const { repo, clock } = c.var.adapters;
+      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      const result = await repo.updateTask(
+        workspace,
+        c.req.param("id").toLowerCase(),
+        changes,
+        clock.now(),
+      );
+      if (result.kind === "missing") {
+        throw new HTTPException(404, { message: "The task does not exist" });
+      }
+      if (result.kind === "conflict") {
+        throw new HTTPException(409, {
+          message: "The task cannot be changed in its current status",
+        });
+      }
+      if (result.kind === "missing-reference") {
+        throw new HTTPException(404, { message: "The task to position against does not exist" });
+      }
+      if (result.kind === "invalid-position") {
+        throw new HTTPException(409, { message: "The task cannot be positioned there" });
+      }
+      return c.json(toTask(result.task), 200);
+    })
+    .openapi(completeTaskRoute, async (c) => {
+      const { repo, clock } = c.var.adapters;
+      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      const result = await repo.changeTaskStatus(
+        workspace,
+        c.req.param("id").toLowerCase(),
+        "complete",
+        clock.now(),
+      );
+      if (result.kind === "missing") {
+        throw new HTTPException(404, { message: "The task does not exist" });
+      }
+      if (result.kind !== "ok") {
+        throw new HTTPException(409, {
+          message: "The task cannot be completed from its current status",
+        });
+      }
+      return c.json(toTask(result.task), 200);
+    })
+    .openapi(dropTaskRoute, async (c) => {
+      const { repo, clock } = c.var.adapters;
+      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      const result = await repo.changeTaskStatus(
+        workspace,
+        c.req.param("id").toLowerCase(),
+        "drop",
+        clock.now(),
+      );
+      if (result.kind === "missing") {
+        throw new HTTPException(404, { message: "The task does not exist" });
+      }
+      if (result.kind !== "ok") {
+        throw new HTTPException(409, {
+          message: "The task cannot be dropped from its current status",
+        });
+      }
+      return c.json(toTask(result.task), 200);
+    })
+    .openapi(reopenTaskRoute, async (c) => {
+      const { repo, clock } = c.var.adapters;
+      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      const result = await repo.changeTaskStatus(
+        workspace,
+        c.req.param("id").toLowerCase(),
+        "reopen",
+        clock.now(),
+      );
+      if (result.kind === "missing") {
+        throw new HTTPException(404, { message: "The task does not exist" });
+      }
+      if (result.kind !== "ok") {
+        throw new HTTPException(409, {
+          message: "The task cannot be reopened from its current status",
+        });
+      }
+      return c.json(toTask(result.task), 200);
+    });
+}

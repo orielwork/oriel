@@ -1,4 +1,4 @@
-import { taskTransition } from "@core/task";
+import { rankBetween, taskTransition } from "@core/task";
 import { describe, expect, it } from "vitest";
 
 describe("taskTransition", () => {
@@ -26,5 +26,18 @@ describe("taskTransition", () => {
     expect(taskTransition("done", "complete")).toEqual({ allowed: false });
     expect(taskTransition("dropped", "drop")).toEqual({ allowed: false });
     expect(taskTransition("open", "reopen")).toEqual({ allowed: false });
+  });
+});
+
+describe("rankBetween", () => {
+  it("generates sortable keys for the start, the end and between two ranks", () => {
+    const first = rankBetween(null, null);
+    const last = rankBetween(first, null);
+    const start = rankBetween(null, first);
+    const middle = rankBetween(first, last);
+
+    expect(start < first).toBe(true);
+    expect(first < middle).toBe(true);
+    expect(middle < last).toBe(true);
   });
 });
