@@ -135,24 +135,26 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   session durations, the shared client-time rule, fractional rank generation, enum lists
   and `DEFAULT_WORKSPACE_NAME`. `packages/db` has seven tables with check constraints
   and foreign-key delete rules, one generated migration, `createDatabase`,
-  `migrateDatabase`, `ensureWorkspace` and `createRepository` (workspace, items and
-  tasks), writing task and item activity events in the same transaction. `packages/api`
-  builds the app with middleware, bearer auth (except health and OpenAPI), workspace
-  read/rename, `/v1/items` (JSON/form/text capture with optional `url`, `captured_at`,
-  `source`, `payload`; oldest-first cursor lists for inbox/archive; detail with tasks;
-  process/reopen; links on every item) and `/v1/tasks` (direct create with optional
-  `id`, day planning and position intent, today/backlog/done cursor lists, detail,
-  edit, complete, drop and reopen). `apps/server` applies migrations, creates
-  `My Workspace` on first start, serves and drains on shutdown. `pnpm check` is green
-  (259 tests).
+  `migrateDatabase`, `ensureWorkspace` and `createRepository` (workspace, items, tasks
+  and sessions), writing task, item and session activity events in the same transaction.
+  `packages/api` builds the app with middleware, bearer auth (except health and OpenAPI),
+  workspace read/rename, `/v1/items` (JSON/form/text capture with optional `url`,
+  `captured_at`, `source`, `payload`; oldest-first cursor lists for inbox/archive; detail
+  with tasks; process/reopen; links on every item), `/v1/tasks` (direct create with
+  optional `id`, day planning and position intent, today/backlog/done cursor lists,
+  detail, edit, complete, drop and reopen) and `/v1/sessions` (start, active, detail with
+  events and computed durations, interrupt/break/resume/end events with optional client
+  times and interruption notes; completing or dropping a task ends its active session
+  first). `apps/server` applies migrations, creates `My Workspace` on first start, serves
+  and drains on shutdown. `pnpm check` is green (295 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`)
   and fails when `packages/api/openapi.json` is stale. Deferred work and open questions
   live on the public Oriel project board; there is no to-do file in the repo. GitHub
   deletes branches merged in this repo, and `pnpm branches:tidy` clears local copies
   (a fork branch that still exists is kept).
 - **In progress:** nothing.
-- **Next:** sessions (#30), close and stats (#31), deletes (#32, including payload/purge
-  cleanup #42), then the release (#33). Session event ordering lands with #30.
+- **Next:** close and stats (#31), deletes (#32, including payload/purge cleanup #42),
+  then the release (#33).
 - **Open questions:** each is a `question` issue on the project board: soft-deleting tasks
   and sessions (#16), how clients learn about deletions (#17), the close and daily stats
   (#18), payload expiry after a reopen (#19), tying a restore to its delete (#20), the

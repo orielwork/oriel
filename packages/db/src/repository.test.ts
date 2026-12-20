@@ -1,6 +1,6 @@
 import { createDatabase, type Database } from "@db/client";
 import { createRepository } from "@db/repository";
-import { activityEvents, items, tasks } from "@db/schema";
+import { activityEvents, items, sessions, tasks, workspaces } from "@db/schema";
 import { ensureWorkspace, MIGRATIONS_FOLDER, migrateDatabase } from "@db/setup";
 import { createClient } from "@libsql/client";
 import { type IdGenerator, type Repository, type Workspace, workspaceDay } from "@oriel/core";
@@ -710,5 +710,454 @@ describe("tasks", () => {
     await expect(repo.listTasks("ws-1", { ...query, includeDeleted: true })).resolves.toEqual([
       expect.objectContaining({ id: "task" }),
     ]);
+  });
+});
+
+const MINUTE = 60_000;
+
+describe("sessions", () => {
+  it("starts a session once, logs it and refuses another active session", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task-1"), NOW);
+
+    const created = await repo.createSession(
+      ws,
+      { id: "session-1", taskId: "task-1", plannedFocusMinutes: 25, at: NOW },
+      NOW,
+    );
+    expect(created).toMatchObject({
+      kind: "ok",
+      created: true,
+      details: {
+        session: {
+          id: "session-1",
+          taskId: "task-1",
+          plannedFocusMinutes: 25,
+          state: "focus",
+          startedAt: NOW,
+          endedAt: null,
+          deletedAt: null,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+        events: [{ type: "start", at: NOW, itemId: null, createdAt: NOW }],
+      },
+    });
+
+    const retry = await repo.createSession(
+      ws,
+      { id: "session-1", taskId: "task-1", plannedFocusMinutes: 10, at: NOW + 1000 },
+      NOW + 1000,
+    );
+    expect(retry).toMatchObject({
+      kind: "ok",
+      created: false,
+      details: { session: { id: "session-1", plannedFocusMinutes: 25, startedAt: NOW } },
+    });
+
+    await expect(
+      repo.createSession(
+        ws,
+        { id: "session-2", taskId: "task-1", plannedFocusMinutes: 25, at: NOW },
+        NOW,
+      ),
+    ).resolves.toEqual({ kind: "active" });
+
+    await expect(repo.getActiveSession("ws-1")).resolves.toMatchObject({
+      session: { id: "session-1", state: "focus" },
+    });
+    await expect(repo.getSession("ws-1", "session-1", false)).resolves.toMatchObject({
+      session: { id: "session-1" },
+    });
+    await expect(repo.getSession("ws-1", "nope", false)).resolves.toBeNull();
+
+    const events = await db.select().from(activityEvents);
+    expect(events.filter((event) => event.type === "session_started")).toEqual([
+      expect.objectContaining({
+        workspaceId: "ws-1",
+        type: "session_started",
+        day: workspaceDay(NOW, ws),
+        at: NOW,
+        taskId: "task-1",
+        sessionId: "session-1",
+      }),
+    ]);
+  });
+
+  it("refuses a session for a missing or non-open task", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("done"), NOW);
+    await repo.changeTaskStatus(ws, "done", "complete", NOW + 1);
+
+    await expect(
+      repo.createSession(
+        ws,
+        { id: "session-1", taskId: "missing", plannedFocusMinutes: 25, at: NOW },
+        NOW,
+      ),
+    ).resolves.toEqual({ kind: "missing-task" });
+    await expect(
+      repo.createSession(
+        ws,
+        { id: "session-1", taskId: "done", plannedFocusMinutes: 25, at: NOW },
+        NOW,
+      ),
+    ).resolves.toEqual({ kind: "task-not-open" });
+  });
+
+  it("records interruptions, breaks, resumes and an end with durations", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task-1"), NOW);
+    await repo.createSession(
+      ws,
+      { id: "session-1", taskId: "task-1", plannedFocusMinutes: 25, at: NOW },
+      NOW,
+    );
+
+    const interrupted = await repo.applySessionEvent(
+      ws,
+      "session-1",
+      { type: "interrupt", note: "Call the bank", at: NOW + 10 * MINUTE },
+      NOW + 10 * MINUTE,
+    );
+    expect(interrupted).toMatchObject({
+      kind: "ok",
+      details: {
+        session: { state: "interrupted", updatedAt: NOW + 10 * MINUTE },
+        events: [
+          { type: "start", at: NOW },
+          { type: "interrupt", at: NOW + 10 * MINUTE, itemId: expect.any(String) },
+        ],
+      },
+    });
+    if (interrupted.kind !== "ok") {
+      throw new Error("Expected the session to be interrupted");
+    }
+    const note = interrupted.details.events[1]?.itemId;
+    const [item] = await db
+      .select()
+      .from(items)
+      .where(eq(items.id, note ?? ""));
+    expect(item).toMatchObject({
+      text: "Call the bank",
+      source: "interruption",
+      outcome: null,
+      payload: null,
+      createdAt: NOW + 10 * MINUTE,
+      updatedAt: NOW + 10 * MINUTE,
+    });
+
+    await repo.applySessionEvent(
+      ws,
+      "session-1",
+      { type: "resume", at: NOW + 12 * MINUTE },
+      NOW + 12 * MINUTE,
+    );
+    await repo.applySessionEvent(
+      ws,
+      "session-1",
+      { type: "break", at: NOW + 30 * MINUTE },
+      NOW + 30 * MINUTE,
+    );
+    await repo.applySessionEvent(
+      ws,
+      "session-1",
+      { type: "resume", at: NOW + 35 * MINUTE },
+      NOW + 35 * MINUTE,
+    );
+    const ended = await repo.applySessionEvent(
+      ws,
+      "session-1",
+      { type: "end", completeTask: false, at: NOW + 50 * MINUTE },
+      NOW + 50 * MINUTE,
+    );
+    expect(ended).toMatchObject({
+      kind: "ok",
+      details: {
+        session: {
+          state: "ended",
+          endedAt: NOW + 50 * MINUTE,
+          updatedAt: NOW + 50 * MINUTE,
+        },
+        events: [
+          { type: "start", at: NOW },
+          { type: "interrupt", at: NOW + 10 * MINUTE, itemId: note },
+          { type: "resume", at: NOW + 12 * MINUTE },
+          { type: "break", at: NOW + 30 * MINUTE },
+          { type: "resume", at: NOW + 35 * MINUTE },
+          { type: "end", at: NOW + 50 * MINUTE },
+        ],
+      },
+    });
+
+    await expect(repo.getActiveSession("ws-1")).resolves.toBeNull();
+    await expect(repo.getTask("ws-1", "task-1", false)).resolves.toMatchObject({
+      status: "open",
+    });
+
+    const events = await db.select().from(activityEvents);
+    expect(events.filter((event) => event.type === "item_captured")).toEqual([
+      expect.objectContaining({
+        itemId: note,
+        source: "interruption",
+        at: NOW + 10 * MINUTE,
+        day: workspaceDay(NOW + 10 * MINUTE, ws),
+      }),
+    ]);
+    expect(
+      events.filter((event) => event.sessionId === "session-1").map((event) => event.type),
+    ).toEqual([
+      "session_started",
+      "session_interrupted",
+      "session_resumed",
+      "session_break",
+      "session_resumed",
+      "session_ended",
+    ]);
+    expect(events.find((event) => event.type === "session_ended")).toMatchObject({
+      workspaceId: "ws-1",
+      type: "session_ended",
+      day: workspaceDay(NOW + 50 * MINUTE, ws),
+      at: NOW + 50 * MINUTE,
+      taskId: "task-1",
+      sessionId: "session-1",
+      focusMs: 43 * MINUTE,
+      interruptedMs: 2 * MINUTE,
+      breakMs: 5 * MINUTE,
+      interruptions: 1,
+    });
+  });
+
+  it("keeps append order for events with the same time", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task-1"), NOW);
+    await repo.createSession(
+      ws,
+      { id: "session-1", taskId: "task-1", plannedFocusMinutes: 25, at: NOW },
+      NOW,
+    );
+
+    await repo.applySessionEvent(
+      ws,
+      "session-1",
+      { type: "interrupt", note: null, at: NOW },
+      NOW + 1000,
+    );
+    const resumed = await repo.applySessionEvent(ws, "session-1", { type: "resume", at: NOW }, NOW);
+    expect(resumed).toMatchObject({
+      kind: "ok",
+      details: {
+        session: { state: "focus" },
+        events: [
+          { type: "start", at: NOW },
+          { type: "interrupt", at: NOW },
+          { type: "resume", at: NOW },
+        ],
+      },
+    });
+  });
+
+  it("keeps a task-driven session end after the previous event", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task-1"), NOW);
+    await repo.createSession(
+      ws,
+      { id: "session-1", taskId: "task-1", plannedFocusMinutes: 25, at: NOW },
+      NOW,
+    );
+    await repo.applySessionEvent(
+      ws,
+      "session-1",
+      { type: "break", at: NOW + 5 * MINUTE },
+      NOW + 5 * MINUTE,
+    );
+
+    const completed = await repo.changeTaskStatus(ws, "task-1", "complete", NOW + MINUTE);
+    expect(completed).toMatchObject({
+      kind: "ok",
+      task: { status: "done", completedAt: NOW + 5 * MINUTE, updatedAt: NOW + 5 * MINUTE },
+    });
+    await expect(repo.getSession("ws-1", "session-1", false)).resolves.toMatchObject({
+      session: { state: "ended", endedAt: NOW + 5 * MINUTE },
+      events: [
+        { type: "start", at: NOW },
+        { type: "break", at: NOW + 5 * MINUTE },
+        { type: "end", at: NOW + 5 * MINUTE },
+      ],
+    });
+
+    const events = await db.select().from(activityEvents);
+    expect(events.find((event) => event.type === "session_ended")).toMatchObject({
+      at: NOW + 5 * MINUTE,
+      focusMs: 5 * MINUTE,
+      breakMs: 0,
+    });
+    expect(events.find((event) => event.type === "task_completed")).toMatchObject({
+      at: NOW + 5 * MINUTE,
+      day: workspaceDay(NOW + 5 * MINUTE, ws),
+    });
+  });
+
+  it("refuses a session id already used by another workspace", async () => {
+    const ws = await workspace();
+    await db.insert(workspaces).values({
+      id: "ws-2",
+      name: "Other",
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    const other = await repo.workspace("ws-2");
+    if (other === null) {
+      throw new Error("The second workspace is missing");
+    }
+    await repo.createTask(ws, taskDraft("task-1"), NOW);
+    await repo.createSession(
+      ws,
+      { id: "session-1", taskId: "task-1", plannedFocusMinutes: 25, at: NOW },
+      NOW,
+    );
+    await repo.createTask(other, taskDraft("task-2"), NOW);
+
+    await expect(
+      repo.createSession(
+        other,
+        { id: "session-1", taskId: "task-2", plannedFocusMinutes: 25, at: NOW },
+        NOW,
+      ),
+    ).resolves.toEqual({ kind: "id-taken" });
+  });
+
+  it("rejects earlier event times, invalid transitions and missing sessions", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task-1"), NOW);
+    await repo.createSession(
+      ws,
+      { id: "session-1", taskId: "task-1", plannedFocusMinutes: 25, at: NOW },
+      NOW,
+    );
+
+    await expect(
+      repo.applySessionEvent(ws, "missing", { type: "break", at: NOW }, NOW),
+    ).resolves.toEqual({ kind: "missing" });
+    await expect(
+      repo.applySessionEvent(ws, "session-1", { type: "break", at: NOW - 1 }, NOW),
+    ).resolves.toEqual({ kind: "earlier-event" });
+
+    await expect(
+      repo.applySessionEvent(ws, "session-1", { type: "break", at: NOW }, NOW),
+    ).resolves.toMatchObject({ kind: "ok", details: { session: { state: "break" } } });
+    await expect(
+      repo.applySessionEvent(ws, "session-1", { type: "break", at: NOW }, NOW),
+    ).resolves.toEqual({ kind: "conflict" });
+    await expect(
+      repo.applySessionEvent(ws, "session-1", { type: "interrupt", note: null, at: NOW }, NOW),
+    ).resolves.toEqual({ kind: "conflict" });
+    await expect(
+      repo.applySessionEvent(ws, "session-1", { type: "end", completeTask: false, at: NOW }, NOW),
+    ).resolves.toMatchObject({ kind: "ok", details: { session: { state: "ended" } } });
+    await expect(
+      repo.applySessionEvent(ws, "session-1", { type: "end", completeTask: false, at: NOW }, NOW),
+    ).resolves.toEqual({ kind: "conflict" });
+  });
+
+  it("ends the active session before completing or dropping its task", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task-1"), NOW);
+    await repo.createTask(ws, taskDraft("task-2"), NOW);
+    await repo.createSession(
+      ws,
+      { id: "session-1", taskId: "task-1", plannedFocusMinutes: 25, at: NOW },
+      NOW,
+    );
+
+    const completed = await repo.changeTaskStatus(ws, "task-1", "complete", NOW + 5 * MINUTE);
+    expect(completed).toMatchObject({ kind: "ok", task: { status: "done" } });
+    await expect(repo.getSession("ws-1", "session-1", false)).resolves.toMatchObject({
+      session: { state: "ended", endedAt: NOW + 5 * MINUTE },
+      events: [
+        { type: "start", at: NOW },
+        { type: "end", at: NOW + 5 * MINUTE },
+      ],
+    });
+
+    await repo.createSession(
+      ws,
+      { id: "session-2", taskId: "task-2", plannedFocusMinutes: 25, at: NOW + 10 * MINUTE },
+      NOW + 10 * MINUTE,
+    );
+    const dropped = await repo.changeTaskStatus(ws, "task-2", "drop", NOW + 12 * MINUTE);
+    expect(dropped).toMatchObject({ kind: "ok", task: { status: "dropped" } });
+    await expect(repo.getSession("ws-1", "session-2", false)).resolves.toMatchObject({
+      session: { state: "ended", endedAt: NOW + 12 * MINUTE },
+    });
+
+    const events = await db.select().from(activityEvents).orderBy(activityEvents.at);
+    expect(events.map((event) => event.type)).toEqual([
+      "task_created",
+      "task_created",
+      "session_started",
+      "session_ended",
+      "task_completed",
+      "session_started",
+      "session_ended",
+      "task_dropped",
+    ]);
+    expect(events[3]).toMatchObject({
+      type: "session_ended",
+      sessionId: "session-1",
+      focusMs: 5 * MINUTE,
+    });
+  });
+
+  it("completes the task when an end event asks for it", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task-1"), NOW);
+    await repo.createSession(
+      ws,
+      { id: "session-1", taskId: "task-1", plannedFocusMinutes: 25, at: NOW },
+      NOW,
+    );
+
+    const ended = await repo.applySessionEvent(
+      ws,
+      "session-1",
+      { type: "end", completeTask: true, at: NOW + 20 * MINUTE },
+      NOW + 20 * MINUTE,
+    );
+    expect(ended).toMatchObject({
+      kind: "ok",
+      details: { session: { state: "ended", endedAt: NOW + 20 * MINUTE } },
+    });
+    await expect(repo.getTask("ws-1", "task-1", false)).resolves.toMatchObject({
+      status: "done",
+      completedAt: NOW + 20 * MINUTE,
+      updatedAt: NOW + 20 * MINUTE,
+    });
+
+    const events = await db.select().from(activityEvents).orderBy(activityEvents.at);
+    expect(events.map((event) => event.type)).toEqual([
+      "task_created",
+      "session_started",
+      "session_ended",
+      "task_completed",
+    ]);
+    expect(events[2]).toMatchObject({
+      sessionId: "session-1",
+      focusMs: 20 * MINUTE,
+    });
+    expect(events[3]).toMatchObject({
+      taskId: "task-1",
+      day: workspaceDay(NOW + 20 * MINUTE, ws),
+    });
+
+    await expect(
+      repo.applySessionEvent(
+        ws,
+        "session-1",
+        { type: "end", completeTask: true, at: NOW + 21 * MINUTE },
+        NOW + 21 * MINUTE,
+      ),
+    ).resolves.toEqual({ kind: "conflict" });
+    await expect(db.select().from(sessions)).resolves.toHaveLength(1);
   });
 });

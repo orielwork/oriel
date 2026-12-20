@@ -1,0 +1,447 @@
+import { createApp } from "@api/app";
+import { authorized, TEST_NOW, testAdapters } from "@api/testing";
+import { beforeEach, describe, expect, it } from "vitest";
+
+const MINUTE = 60_000;
+
+let app: ReturnType<typeof createApp>;
+let now: number;
+
+beforeEach(async () => {
+  now = TEST_NOW;
+  const adapters = await testAdapters();
+  adapters.clock = { now: () => now };
+  app = createApp(adapters);
+});
+
+const jsonRequest = (path: string, method: string, body: unknown) =>
+  app.request(
+    path,
+    authorized({
+      method,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+
+async function createdTask(body: unknown = { title: "Task" }): Promise<string> {
+  const res = await jsonRequest("/v1/tasks", "POST", body);
+  if (res.status !== 201) {
+    throw new Error(`Creating a task failed with ${res.status}: ${await res.text()}`);
+  }
+  return ((await res.json()) as { id: string }).id;
+}
+
+async function startedSession(taskId: string, body: Record<string, unknown> = {}) {
+  const res = await jsonRequest("/v1/sessions", "POST", { task_id: taskId, ...body });
+  if (res.status !== 201) {
+    throw new Error(`Starting a session failed with ${res.status}: ${await res.text()}`);
+  }
+  return (await res.json()) as Record<string, unknown> & { id: string };
+}
+
+const sendEvent = (sessionId: string, body: unknown) =>
+  jsonRequest(`/v1/sessions/${sessionId}/events`, "POST", body);
+
+describe("POST /v1/sessions", () => {
+  it("starts a session with defaults and exposes it as active and by id", async () => {
+    const taskId = await createdTask({ title: "Write" });
+
+    const res = await jsonRequest("/v1/sessions", "POST", { task_id: taskId });
+    expect(res.status).toBe(201);
+    const session = (await res.json()) as Record<string, unknown>;
+    expect(session).toEqual({
+      id: expect.any(String),
+      task_id: taskId,
+      planned_focus_minutes: 25,
+      state: "focus",
+      started_at: TEST_NOW,
+      ended_at: null,
+      deleted_at: null,
+      created_at: TEST_NOW,
+      updated_at: TEST_NOW,
+    });
+
+    const active = await app.request("/v1/sessions/active", authorized());
+    expect(active.status).toBe(200);
+    await expect(active.json()).resolves.toEqual(session);
+
+    now = TEST_NOW + 5 * MINUTE;
+    const detail = await app.request(`/v1/sessions/${session.id}`, authorized());
+    expect(detail.status).toBe(200);
+    await expect(detail.json()).resolves.toEqual({
+      ...session,
+      events: [
+        {
+          id: expect.any(String),
+          session_id: session.id,
+          type: "start",
+          at: TEST_NOW,
+          item_id: null,
+          created_at: TEST_NOW,
+        },
+      ],
+      durations: {
+        focus_ms: 5 * MINUTE,
+        interrupted_ms: 0,
+        break_ms: 0,
+        interruptions: 0,
+      },
+    });
+  });
+
+  it("accepts a custom focus length, client id and timestamp", async () => {
+    const taskId = await createdTask();
+    const id = "0193c0de-0000-7000-8000-0000000000aa";
+
+    const past = await jsonRequest("/v1/sessions", "POST", {
+      id,
+      task_id: taskId,
+      planned_focus_minutes: 10,
+      at: TEST_NOW - MINUTE,
+    });
+    expect(past.status).toBe(201);
+    await expect(past.json()).resolves.toMatchObject({
+      id,
+      planned_focus_minutes: 10,
+      started_at: TEST_NOW - MINUTE,
+    });
+
+    const retry = await jsonRequest("/v1/sessions", "POST", {
+      id: id.toUpperCase(),
+      task_id: taskId,
+      planned_focus_minutes: 50,
+    });
+    expect(retry.status).toBe(200);
+    await expect(retry.json()).resolves.toMatchObject({
+      id,
+      planned_focus_minutes: 10,
+      started_at: TEST_NOW - MINUTE,
+    });
+
+    await sendEvent(id, { type: "end" });
+    now = TEST_NOW + 1000;
+    const clamped = await jsonRequest("/v1/sessions", "POST", {
+      task_id: taskId,
+      at: now + 60_000,
+    });
+    expect(clamped.status).toBe(201);
+    await expect(clamped.json()).resolves.toMatchObject({ started_at: now });
+  });
+
+  it("answers 404 for a missing task and 409 for a non-open or already-active one", async () => {
+    const taskId = await createdTask();
+    const doneId = await createdTask({ title: "Done" });
+    await app.request(`/v1/tasks/${doneId}/complete`, authorized({ method: "POST" }));
+
+    const missing = await jsonRequest("/v1/sessions", "POST", {
+      task_id: "0193c0de-0000-7000-8000-000000000999",
+    });
+    expect(missing.status).toBe(404);
+
+    const notOpen = await jsonRequest("/v1/sessions", "POST", { task_id: doneId });
+    expect(notOpen.status).toBe(409);
+
+    await startedSession(taskId);
+    const active = await jsonRequest("/v1/sessions", "POST", { task_id: taskId });
+    expect(active.status).toBe(409);
+    expect(active.headers.get("content-type")).toContain("application/problem+json");
+  });
+
+  it("refuses a timestamp more than 5 minutes in the future", async () => {
+    const taskId = await createdTask();
+    const res = await jsonRequest("/v1/sessions", "POST", {
+      task_id: taskId,
+      at: TEST_NOW + 6 * MINUTE,
+    });
+    expect(res.status).toBe(400);
+
+    const outOfRange = await jsonRequest("/v1/sessions", "POST", {
+      task_id: taskId,
+      at: -8_640_000_000_000_001,
+    });
+    expect(outOfRange.status).toBe(400);
+  });
+
+  it.each([
+    [{}],
+    [{ task_id: "not-a-uuid" }],
+    [{ task_id: "0193c0de-0000-7000-8000-000000000999", planned_focus_minutes: 0 }],
+    [{ task_id: "0193c0de-0000-7000-8000-000000000999", planned_focus_minutes: -5 }],
+    [{ task_id: "0193c0de-0000-7000-8000-000000000999", planned_focus_minutes: 2.5 }],
+    [{ task_id: "0193c0de-0000-7000-8000-000000000999", at: "now" }],
+    [{ task_id: "0193c0de-0000-7000-8000-000000000999", extra: true }],
+  ])("refuses %j", async (body) => {
+    const res = await jsonRequest("/v1/sessions", "POST", body);
+    expect(res.status).toBe(400);
+  });
+
+  it("accepts a JSON content type with parameters and requires one", async () => {
+    const taskId = await createdTask();
+    const withParameters = await app.request(
+      "/v1/sessions",
+      authorized({
+        method: "POST",
+        headers: { "content-type": "application/json ; charset=utf-8" },
+        body: JSON.stringify({ task_id: taskId }),
+      }),
+    );
+    expect(withParameters.status).toBe(201);
+
+    const missing = await app.request(
+      "/v1/sessions",
+      authorized({ method: "POST", body: JSON.stringify({ task_id: taskId }) }),
+    );
+    expect(missing.status).toBe(400);
+  });
+});
+
+describe("GET /v1/sessions", () => {
+  it("answers 404 for active when none is running and for an unknown id", async () => {
+    const active = await app.request("/v1/sessions/active", authorized());
+    expect(active.status).toBe(404);
+
+    const missing = await app.request(
+      "/v1/sessions/0193c0de-0000-7000-8000-000000000999",
+      authorized(),
+    );
+    expect(missing.status).toBe(404);
+
+    const invalid = await app.request("/v1/sessions/not-a-uuid", authorized());
+    expect(invalid.status).toBe(400);
+  });
+});
+
+describe("POST /v1/sessions/{id}/events", () => {
+  it("records a full session and exposes events, durations and interruption notes", async () => {
+    const taskId = await createdTask({ title: "Write" });
+    const session = await startedSession(taskId);
+
+    now = TEST_NOW + 10 * MINUTE;
+    const interrupted = await sendEvent(session.id, {
+      type: "interrupt",
+      note: "Call the bank",
+    });
+    expect(interrupted.status).toBe(200);
+    const interruptedBody = (await interrupted.json()) as {
+      state: string;
+      events: { type: string; item_id: string | null }[];
+      durations: Record<string, number>;
+    };
+    expect(interruptedBody.state).toBe("interrupted");
+    expect(interruptedBody.events.map((event) => event.type)).toEqual(["start", "interrupt"]);
+    expect(interruptedBody.events[1]?.item_id).toEqual(expect.any(String));
+    expect(interruptedBody.durations).toEqual({
+      focus_ms: 10 * MINUTE,
+      interrupted_ms: 0,
+      break_ms: 0,
+      interruptions: 1,
+    });
+
+    const inbox = await app.request("/v1/items?view=inbox", authorized());
+    await expect(inbox.json()).resolves.toMatchObject({
+      items: [
+        {
+          id: interruptedBody.events[1]?.item_id,
+          text: "Call the bank",
+          source: "interruption",
+          outcome: null,
+        },
+      ],
+    });
+
+    now = TEST_NOW + 12 * MINUTE;
+    await sendEvent(session.id, { type: "resume" });
+    now = TEST_NOW + 30 * MINUTE;
+    await sendEvent(session.id, { type: "break" });
+    now = TEST_NOW + 35 * MINUTE;
+    await sendEvent(session.id, { type: "resume" });
+
+    now = TEST_NOW + 50 * MINUTE;
+    const ended = await sendEvent(session.id, { type: "end" });
+    expect(ended.status).toBe(200);
+    await expect(ended.json()).resolves.toMatchObject({
+      state: "ended",
+      ended_at: TEST_NOW + 50 * MINUTE,
+      events: [
+        { type: "start", at: TEST_NOW },
+        { type: "interrupt", at: TEST_NOW + 10 * MINUTE },
+        { type: "resume", at: TEST_NOW + 12 * MINUTE },
+        { type: "break", at: TEST_NOW + 30 * MINUTE },
+        { type: "resume", at: TEST_NOW + 35 * MINUTE },
+        { type: "end", at: TEST_NOW + 50 * MINUTE },
+      ],
+      durations: {
+        focus_ms: 43 * MINUTE,
+        interrupted_ms: 2 * MINUTE,
+        break_ms: 5 * MINUTE,
+        interruptions: 1,
+      },
+    });
+
+    const active = await app.request("/v1/sessions/active", authorized());
+    expect(active.status).toBe(404);
+    const task = await app.request(`/v1/tasks/${taskId}`, authorized());
+    await expect(task.json()).resolves.toMatchObject({ status: "open" });
+  });
+
+  it("interrupts without a note and accepts equal or past event times", async () => {
+    const taskId = await createdTask();
+    const session = await startedSession(taskId);
+
+    now = TEST_NOW + 2 * MINUTE;
+    const interrupted = await sendEvent(session.id, {
+      type: "interrupt",
+      at: TEST_NOW,
+    });
+    expect(interrupted.status).toBe(200);
+    await expect(interrupted.json()).resolves.toMatchObject({
+      state: "interrupted",
+      events: [
+        { type: "start", at: TEST_NOW, item_id: null },
+        { type: "interrupt", at: TEST_NOW, item_id: null },
+      ],
+    });
+
+    const inbox = await app.request("/v1/items?view=inbox", authorized());
+    await expect(inbox.json()).resolves.toMatchObject({ items: [] });
+  });
+
+  it("clamps a future event time within 5 minutes and rejects one beyond it", async () => {
+    const taskId = await createdTask();
+    const session = await startedSession(taskId);
+
+    const beyond = await sendEvent(session.id, {
+      type: "break",
+      at: TEST_NOW + 6 * MINUTE,
+    });
+    expect(beyond.status).toBe(400);
+
+    const outOfRange = await sendEvent(session.id, {
+      type: "break",
+      at: -8_640_000_000_000_001,
+    });
+    expect(outOfRange.status).toBe(400);
+
+    const clamped = await sendEvent(session.id, {
+      type: "break",
+      at: TEST_NOW + MINUTE,
+    });
+    expect(clamped.status).toBe(200);
+    await expect(clamped.json()).resolves.toMatchObject({
+      events: [{ type: "start" }, { type: "break", at: TEST_NOW }],
+    });
+  });
+
+  it("rejects an earlier time, an invalid transition, an ended session and a missing one", async () => {
+    const taskId = await createdTask();
+    const session = await startedSession(taskId);
+
+    now = TEST_NOW + 5 * MINUTE;
+    const earlier = await sendEvent(session.id, { type: "break", at: TEST_NOW - 1 });
+    expect(earlier.status).toBe(400);
+
+    const invalid = await sendEvent(session.id, { type: "resume" });
+    expect(invalid.status).toBe(409);
+
+    await sendEvent(session.id, { type: "end" });
+    const ended = await sendEvent(session.id, { type: "break" });
+    expect(ended.status).toBe(409);
+
+    const missing = await sendEvent("0193c0de-0000-7000-8000-000000000999", { type: "break" });
+    expect(missing.status).toBe(404);
+  });
+
+  it("completes the task when ending with complete_task", async () => {
+    const taskId = await createdTask();
+    const session = await startedSession(taskId);
+
+    now = TEST_NOW + 20 * MINUTE;
+    const ended = await sendEvent(session.id, { type: "end", complete_task: true });
+    expect(ended.status).toBe(200);
+    await expect(ended.json()).resolves.toMatchObject({
+      state: "ended",
+      durations: { focus_ms: 20 * MINUTE },
+    });
+
+    const task = await app.request(`/v1/tasks/${taskId}`, authorized());
+    await expect(task.json()).resolves.toMatchObject({
+      status: "done",
+      completed_at: now,
+      updated_at: now,
+    });
+  });
+
+  it("completes or drops a task only after ending its active session", async () => {
+    for (const action of ["complete", "drop"] as const) {
+      const taskId = await createdTask({ title: `Task ${action}` });
+      const startedAt = now;
+      const session = await startedSession(taskId);
+      now = startedAt + 3 * MINUTE;
+
+      const changed = await app.request(
+        `/v1/tasks/${taskId}/${action}`,
+        authorized({ method: "POST" }),
+      );
+      expect(changed.status).toBe(200);
+      await expect(changed.json()).resolves.toMatchObject({
+        status: action === "complete" ? "done" : "dropped",
+      });
+
+      const active = await app.request("/v1/sessions/active", authorized());
+      expect(active.status).toBe(404);
+      const detail = await app.request(`/v1/sessions/${session.id}`, authorized());
+      await expect(detail.json()).resolves.toMatchObject({
+        state: "ended",
+        ended_at: startedAt + 3 * MINUTE,
+        events: [
+          { type: "start", at: startedAt },
+          { type: "end", at: startedAt + 3 * MINUTE },
+        ],
+        durations: {
+          focus_ms: 3 * MINUTE,
+          interrupted_ms: 0,
+          break_ms: 0,
+          interruptions: 0,
+        },
+      });
+    }
+  });
+
+  it.each([
+    [{}],
+    [{ type: "start" }],
+    [{ type: "break", at: "now" }],
+    [{ type: "interrupt", note: " " }],
+    [{ type: "interrupt", note: "a\u0000b" }],
+    [{ type: "end", complete_task: "yes" }],
+    [{ type: "end", extra: true }],
+  ])("refuses %j", async (body) => {
+    const taskId = await createdTask();
+    const session = await startedSession(taskId);
+
+    const res = await sendEvent(session.id, body);
+    expect(res.status).toBe(400);
+  });
+
+  it("accepts a JSON content type with parameters and requires one", async () => {
+    const taskId = await createdTask();
+    const session = await startedSession(taskId);
+
+    const withParameters = await app.request(
+      `/v1/sessions/${session.id}/events`,
+      authorized({
+        method: "POST",
+        headers: { "content-type": "application/json ; charset=utf-8" },
+        body: JSON.stringify({ type: "break" }),
+      }),
+    );
+    expect(withParameters.status).toBe(200);
+
+    const missing = await app.request(
+      `/v1/sessions/${session.id}/events`,
+      authorized({ method: "POST", body: JSON.stringify({ type: "resume" }) }),
+    );
+    expect(missing.status).toBe(400);
+  });
+});

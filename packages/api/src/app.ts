@@ -7,6 +7,7 @@ import { rateLimit } from "@api/http/rate-limit";
 import { BEARER, OPENAPI_PATH, openApiConfig, openApiDocumentRoute } from "@api/openapi";
 import { healthRoute } from "@api/routes/health";
 import { itemsRoutes } from "@api/routes/items";
+import { sessionsRoutes } from "@api/routes/sessions";
 import { tasksRoutes } from "@api/routes/tasks";
 import { workspaceRoutes } from "@api/routes/workspace";
 import { OpenAPIHono } from "@hono/zod-openapi";
@@ -112,6 +113,7 @@ export function createApp(adapters: Adapters, options: HttpOptions = {}) {
   app.route("/v1", workspaceRoutes());
   app.route("/v1", itemsRoutes());
   app.route("/v1", tasksRoutes());
+  app.route("/v1", sessionsRoutes());
   app.doc31(OPENAPI_PATH, openApiConfig);
 
   return app;
