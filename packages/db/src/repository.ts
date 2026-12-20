@@ -8,7 +8,7 @@ import {
   type Repository,
   workspaceDay,
 } from "@oriel/core";
-import { and, asc, desc, eq, gte, isNull, lt, or, type SQL } from "drizzle-orm";
+import { and, asc, eq, gt, gte, isNull, lt, or, type SQL } from "drizzle-orm";
 
 export function createRepository(db: Database, ids: IdGenerator): Repository {
   return {
@@ -99,20 +99,20 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
       if (!query.includeDeleted) {
         conditions.push(isNull(items.deletedAt));
       }
-      if (query.before) {
-        const older = or(
-          lt(items.createdAt, query.before.createdAt),
-          and(eq(items.createdAt, query.before.createdAt), lt(items.id, query.before.id)),
+      if (query.after) {
+        const later = or(
+          gt(items.createdAt, query.after.createdAt),
+          and(eq(items.createdAt, query.after.createdAt), gt(items.id, query.after.id)),
         );
-        if (older) {
-          conditions.push(older);
+        if (later) {
+          conditions.push(later);
         }
       }
       return db
         .select()
         .from(items)
         .where(and(...conditions))
-        .orderBy(desc(items.createdAt), desc(items.id))
+        .orderBy(asc(items.createdAt), asc(items.id))
         .limit(query.limit);
     },
 

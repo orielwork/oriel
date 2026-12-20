@@ -43,7 +43,7 @@ export interface ItemListQuery {
   cutoff: number;
   includeDeleted: boolean;
   limit: number;
-  before?: ItemCursor;
+  after?: ItemCursor;
 }
 
 export interface ItemDetails {
