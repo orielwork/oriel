@@ -1,6 +1,6 @@
 import { createDatabase, type Database } from "@db/client";
 import { createRepository } from "@db/repository";
-import { activityEvents, items } from "@db/schema";
+import { activityEvents, items, tasks } from "@db/schema";
 import { ensureWorkspace, MIGRATIONS_FOLDER, migrateDatabase } from "@db/setup";
 import { createClient } from "@libsql/client";
 import { type IdGenerator, type Repository, type Workspace, workspaceDay } from "@oriel/core";
@@ -183,9 +183,16 @@ describe("items", () => {
           day: workspaceDay(NOW, ws),
           at: NOW,
         }),
+        expect.objectContaining({
+          type: "task_planned",
+          itemId: "item-1",
+          taskId: "task-1",
+          day: workspaceDay(NOW, ws),
+          at: NOW,
+        }),
       ]),
     );
-    expect(events).toHaveLength(3);
+    expect(events).toHaveLength(4);
     await expect(repo.processItem(ws, "item-1", "reference", [], NOW)).resolves.toEqual({
       kind: "conflict",
     });
@@ -286,6 +293,355 @@ describe("items", () => {
     await expect(repo.listItems("ws-1", { ...query, includeDeleted: false })).resolves.toEqual([]);
     await expect(repo.listItems("ws-1", { ...query, includeDeleted: true })).resolves.toEqual([
       expect.objectContaining({ id: "item-3" }),
+    ]);
+  });
+});
+
+function taskDraft(id: string, extra: Partial<Parameters<Repository["createTask"]>[1]> = {}) {
+  return {
+    id,
+    title: `Task ${id}`,
+    nextAction: `Start ${id}`,
+    trigger: null,
+    deadline: null,
+    plannedFor: null,
+    ...extra,
+  };
+}
+
+describe("tasks", () => {
+  it("creates a task once, appends ranks and logs creation and planning", async () => {
+    const ws = await workspace();
+    const first = await repo.createTask(ws, taskDraft("task-1", { plannedFor: "2026-12-19" }), NOW);
+    expect(first).toMatchObject({
+      kind: "ok",
+      created: true,
+      task: {
+        id: "task-1",
+        title: "Task task-1",
+        nextAction: "Start task-1",
+        plannedFor: "2026-12-19",
+        rank: expect.any(String),
+        status: "open",
+        timesCarried: 0,
+        completedAt: null,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+    });
+    if (first.kind !== "ok") {
+      throw new Error("Expected the task to be created");
+    }
+
+    const retry = await repo.createTask(ws, taskDraft("task-1", { title: "Changed" }), NOW + 1000);
+    expect(retry).toMatchObject({
+      kind: "ok",
+      created: false,
+      task: { id: "task-1", title: "Task task-1", updatedAt: NOW },
+    });
+
+    const second = await repo.createTask(
+      ws,
+      taskDraft("task-2", { plannedFor: "2026-12-19" }),
+      NOW,
+    );
+    if (second.kind !== "ok" || first.task.rank === null || second.task.rank === null) {
+      throw new Error("Expected ranked tasks");
+    }
+    expect(first.task.rank < second.task.rank).toBe(true);
+
+    const events = await db.select().from(activityEvents);
+    expect(events.map((event) => event.type)).toEqual([
+      "task_created",
+      "task_planned",
+      "task_created",
+      "task_planned",
+    ]);
+  });
+
+  it("places tasks before and after others using position intent", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("a", { plannedFor: "2026-12-19" }), NOW);
+    await repo.createTask(ws, taskDraft("b", { plannedFor: "2026-12-19" }), NOW);
+    await repo.createTask(
+      ws,
+      taskDraft("first", {
+        plannedFor: "2026-12-19",
+        position: { kind: "before", id: "a" },
+      }),
+      NOW,
+    );
+    await repo.createTask(
+      ws,
+      taskDraft("middle", {
+        plannedFor: "2026-12-19",
+        position: { kind: "after", id: "a" },
+      }),
+      NOW,
+    );
+    await repo.createTask(
+      ws,
+      taskDraft("last", {
+        plannedFor: "2026-12-19",
+        position: { kind: "end" },
+      }),
+      NOW,
+    );
+
+    const listed = await repo.listTasks("ws-1", {
+      view: "today",
+      today: "2026-12-19",
+      includeDeleted: false,
+      limit: 10,
+    });
+    expect(listed.map((task) => task.id)).toEqual(["first", "a", "middle", "b", "last"]);
+  });
+
+  it("refuses positions against missing or ineligible tasks", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("other-day", { plannedFor: "2026-12-20" }), NOW);
+    const missing = await repo.createTask(
+      ws,
+      taskDraft("new", {
+        plannedFor: "2026-12-19",
+        position: { kind: "after", id: "nope" },
+      }),
+      NOW,
+    );
+    expect(missing).toEqual({ kind: "missing-reference" });
+
+    const otherDay = await repo.createTask(
+      ws,
+      taskDraft("new", {
+        plannedFor: "2026-12-19",
+        position: { kind: "after", id: "other-day" },
+      }),
+      NOW,
+    );
+    expect(otherDay).toEqual({ kind: "invalid-position" });
+
+    const unplanned = await repo.createTask(
+      ws,
+      taskDraft("new", { position: { kind: "end" } }),
+      NOW,
+    );
+    expect(unplanned).toEqual({ kind: "invalid-position" });
+  });
+
+  it("lists today, backlog and done views with stable cursors", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("today-1", { plannedFor: "2026-12-19" }), NOW);
+    await repo.createTask(ws, taskDraft("today-2", { plannedFor: "2026-12-19" }), NOW + 1);
+    await repo.createTask(ws, taskDraft("unplanned"), NOW + 2);
+    await repo.createTask(ws, taskDraft("future", { plannedFor: "2026-12-21" }), NOW + 3);
+    await repo.createTask(ws, taskDraft("past", { plannedFor: "2026-12-18" }), NOW + 4);
+    await repo.createTask(ws, taskDraft("done-task"), NOW + 5);
+    await repo.createTask(ws, taskDraft("dropped-task"), NOW + 6);
+    await repo.changeTaskStatus(ws, "done-task", "complete", NOW + 100);
+    await repo.changeTaskStatus(ws, "dropped-task", "drop", NOW + 200);
+
+    const todayQuery = {
+      view: "today" as const,
+      today: "2026-12-19",
+      includeDeleted: false,
+    };
+    const today = await repo.listTasks("ws-1", { ...todayQuery, limit: 10 });
+    expect(today.map((task) => task.id)).toEqual(["today-1", "today-2"]);
+
+    const todayPage = await repo.listTasks("ws-1", { ...todayQuery, limit: 1 });
+    expect(todayPage.map((task) => task.id)).toEqual(["today-1"]);
+    const first = todayPage[0];
+    if (first === undefined) {
+      throw new Error("Expected a first page task");
+    }
+    const todayNext = await repo.listTasks("ws-1", {
+      ...todayQuery,
+      limit: 1,
+      after: { kind: "rank", rank: first.rank, id: first.id },
+    });
+    expect(todayNext.map((task) => task.id)).toEqual(["today-2"]);
+
+    const backlogQuery = { view: "backlog" as const, today: "2026-12-19", includeDeleted: false };
+    const backlog = await repo.listTasks("ws-1", { ...backlogQuery, limit: 10 });
+    expect(backlog.map((task) => task.id)).toEqual(["unplanned", "future", "past"]);
+    const backlogFirst = backlog[0];
+    if (backlogFirst === undefined) {
+      throw new Error("Expected a backlog task");
+    }
+    const backlogNext = await repo.listTasks("ws-1", {
+      ...backlogQuery,
+      limit: 10,
+      after: { kind: "time", at: backlogFirst.createdAt, id: backlogFirst.id },
+    });
+    expect(backlogNext.map((task) => task.id)).toEqual(["future", "past"]);
+
+    const doneQuery = { view: "done" as const, today: "2026-12-19", includeDeleted: false };
+    const done = await repo.listTasks("ws-1", { ...doneQuery, limit: 10 });
+    expect(done.map((task) => task.id)).toEqual(["dropped-task", "done-task"]);
+    const doneFirst = done[0];
+    if (doneFirst === undefined) {
+      throw new Error("Expected a done task");
+    }
+    const doneNext = await repo.listTasks("ws-1", {
+      ...doneQuery,
+      limit: 10,
+      after: { kind: "time", at: doneFirst.updatedAt, id: doneFirst.id },
+    });
+    expect(doneNext.map((task) => task.id)).toEqual(["done-task"]);
+  });
+
+  it("sorts null ranks after ranked tasks and paginates through them", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("ranked", { plannedFor: "2026-12-19" }), NOW);
+    await repo.createTask(ws, taskDraft("unranked", { plannedFor: "2026-12-19" }), NOW);
+    await db.update(tasks).set({ rank: null }).where(eq(tasks.id, "unranked"));
+
+    const query = {
+      view: "today" as const,
+      today: "2026-12-19",
+      includeDeleted: false,
+    };
+    const first = await repo.listTasks("ws-1", { ...query, limit: 1 });
+    expect(first.map((task) => task.id)).toEqual(["ranked"]);
+    const firstTask = first[0];
+    if (firstTask === undefined) {
+      throw new Error("Expected a ranked task");
+    }
+    const second = await repo.listTasks("ws-1", {
+      ...query,
+      limit: 1,
+      after: { kind: "rank", rank: firstTask.rank, id: firstTask.id },
+    });
+    expect(second.map((task) => task.id)).toEqual(["unranked"]);
+    const secondTask = second[0];
+    if (secondTask === undefined) {
+      throw new Error("Expected an unranked task");
+    }
+    const third = await repo.listTasks("ws-1", {
+      ...query,
+      limit: 1,
+      after: { kind: "rank", rank: null, id: secondTask.id },
+    });
+    expect(third).toEqual([]);
+  });
+
+  it("edits, plans, reorders and unplans a task with activity events", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("anchor", { plannedFor: "2026-12-19" }), NOW);
+    await repo.createTask(ws, taskDraft("task"), NOW);
+
+    const planned = await repo.updateTask(
+      ws,
+      "task",
+      { plannedFor: "2026-12-19", trigger: "after coffee", title: "Renamed" },
+      NOW + 1000,
+    );
+    expect(planned).toMatchObject({
+      kind: "ok",
+      task: {
+        title: "Renamed",
+        trigger: "after coffee",
+        plannedFor: "2026-12-19",
+        rank: expect.any(String),
+        updatedAt: NOW + 1000,
+      },
+    });
+
+    const reordered = await repo.updateTask(
+      ws,
+      "task",
+      { position: { kind: "before", id: "anchor" } },
+      NOW + 2000,
+    );
+    expect(reordered.kind).toBe("ok");
+    const listed = await repo.listTasks("ws-1", {
+      view: "today",
+      today: "2026-12-19",
+      includeDeleted: false,
+      limit: 10,
+    });
+    expect(listed.map((task) => task.id)).toEqual(["task", "anchor"]);
+
+    const unplanned = await repo.updateTask(ws, "task", { plannedFor: null }, NOW + 3000);
+    expect(unplanned).toMatchObject({
+      kind: "ok",
+      task: { plannedFor: null, rank: null, trigger: null, updatedAt: NOW + 3000 },
+    });
+
+    const events = await db.select().from(activityEvents);
+    expect(events.filter((event) => event.taskId === "task").map((event) => event.type)).toEqual([
+      "task_created",
+      "task_planned",
+      "task_unplanned",
+    ]);
+
+    const missingReference = await repo.updateTask(
+      ws,
+      "task",
+      { plannedFor: "2026-12-19", position: { kind: "after", id: "nope" } },
+      NOW + 4000,
+    );
+    expect(missingReference).toEqual({ kind: "missing-reference" });
+
+    const unknown = await repo.updateTask(ws, "nope", { title: "x" }, NOW);
+    expect(unknown).toEqual({ kind: "missing" });
+  });
+
+  it("completes, drops and reopens tasks with activity events", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task"), NOW);
+
+    const completed = await repo.changeTaskStatus(ws, "task", "complete", NOW + 1000);
+    expect(completed).toMatchObject({
+      kind: "ok",
+      task: { status: "done", completedAt: NOW + 1000, updatedAt: NOW + 1000 },
+    });
+    expect(await repo.changeTaskStatus(ws, "task", "complete", NOW + 2000)).toEqual({
+      kind: "conflict",
+    });
+    expect(await repo.updateTask(ws, "task", { plannedFor: "2026-12-19" }, NOW + 2000)).toEqual({
+      kind: "conflict",
+    });
+
+    const reopened = await repo.changeTaskStatus(ws, "task", "reopen", NOW + 3000);
+    expect(reopened).toMatchObject({
+      kind: "ok",
+      task: { status: "open", completedAt: null, updatedAt: NOW + 3000 },
+    });
+
+    const dropped = await repo.changeTaskStatus(ws, "task", "drop", NOW + 4000);
+    expect(dropped).toMatchObject({
+      kind: "ok",
+      task: { status: "dropped", completedAt: null, updatedAt: NOW + 4000 },
+    });
+    expect(await repo.changeTaskStatus(ws, "task", "drop", NOW + 5000)).toEqual({
+      kind: "conflict",
+    });
+    expect(await repo.changeTaskStatus(ws, "nope", "complete", NOW)).toEqual({ kind: "missing" });
+
+    const events = await db.select().from(activityEvents).where(eq(activityEvents.taskId, "task"));
+    expect(events.map((event) => event.type)).toEqual([
+      "task_created",
+      "task_completed",
+      "task_reopened",
+      "task_dropped",
+    ]);
+  });
+
+  it("hides deleted tasks unless asked", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task"), NOW);
+    await db.update(tasks).set({ deletedAt: NOW }).where(eq(tasks.id, "task"));
+
+    await expect(repo.getTask("ws-1", "task", false)).resolves.toBeNull();
+    await expect(repo.getTask("ws-1", "task", true)).resolves.toMatchObject({
+      id: "task",
+      deletedAt: NOW,
+    });
+    const query = { view: "backlog" as const, today: "2026-12-19", limit: 10 };
+    await expect(repo.listTasks("ws-1", { ...query, includeDeleted: false })).resolves.toEqual([]);
+    await expect(repo.listTasks("ws-1", { ...query, includeDeleted: true })).resolves.toEqual([
+      expect.objectContaining({ id: "task" }),
     ]);
   });
 });

@@ -463,7 +463,7 @@ describe("POST /v1/items/{id}/process", () => {
       trigger: "morning",
       deadline: "2026-12-20",
       planned_for: "2026-12-21",
-      rank: null,
+      rank: expect.any(String),
       status: "open",
       times_carried: 0,
       completed_at: null,

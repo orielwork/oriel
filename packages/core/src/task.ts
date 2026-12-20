@@ -1,11 +1,14 @@
 import type { CalendarDate } from "@core/day";
 import { type Transition, type TransitionTable, transition } from "@core/transition";
+import { generateKeyBetween } from "fractional-indexing";
 
 export const TASK_STATUSES = ["open", "done", "dropped"] as const;
 
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 export type TaskAction = "complete" | "drop" | "reopen" | "plan" | "unplan";
+
+export type TaskStatusAction = "complete" | "drop" | "reopen";
 
 export const TASK_VIEWS = ["today", "backlog", "done"] as const;
 
@@ -42,4 +45,8 @@ const TASK_TRANSITIONS = {
 
 export function taskTransition(from: TaskStatus, action: TaskAction): Transition<TaskStatus> {
   return transition(TASK_TRANSITIONS, from, action);
+}
+
+export function rankBetween(before: string | null, after: string | null): string {
+  return generateKeyBetween(before, after);
 }
