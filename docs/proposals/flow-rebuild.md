@@ -158,8 +158,8 @@ And nine scenarios:
 
 | | Scenario | 1. None | 2. One | 3. Narrow | 4. Full |
 | --- | --- | --- | --- | --- | --- |
-| S1 | Atomic capture, one task, context useful: "call the dentist, 0244..." | Transcribe into the next action. Works | Attached by default | Same as 2 | Same as 2 |
-| S2 | Atomic capture, one task, context redundant: "fix the sink" | Perfect, nothing kept | Detach, or it sits collapsed | Same as 2 | Same as 2 |
+| S1 | Atomic capture, one task, context useful: "call the dentist, 0244..." | Transcribe into the step. Works | Transcribe into the step; attach only if it will not fit | Same as 2 | Same as 2 |
+| S2 | Atomic capture, one task, context redundant: "fix the sink" | Perfect, nothing kept | Nothing kept, dismiss | Same as 2 | Same as 2 |
 | S3 | Non-atomic, one containing outcome: the vendor X decision | **Fails.** A paragraph of rationale has nowhere to live | One task, one attachment, every step sees it | Same as 2 | Same as 2 |
 | S4 | Non-atomic, unrelated outcomes, no shared context: Sam's message | Fine | Attaches to the first; the other needs nothing | Same as 2 | Same as 2 |
 | S5 | Non-atomic, unrelated outcomes, **shared** context | **Fails** like S3 | **Costs retyping** on the second task | Solved | Solved |
@@ -362,20 +362,25 @@ create and whether they attach, which is where the difference always actually li
 
 | Action | Creates | Attaches the capture? |
 | --- | --- | --- |
-| Make a task | One or more open tasks, each with a required next action | Yes, to the **first** task created. One rule, no branch, no prompt |
-| Already done | One task, created with `status = done` and `completed_at` set | Yes by default |
-| Add to a task | Nothing | Yes, to the task you pick. This is T2 |
+| Make a task | One or more open tasks, each with steps | **No.** Write the steps; the capture becomes a receipt |
+| Already done | One task, created with `status = done` and `completed_at` set | No |
+| Add to a task | Nothing | Yes, to the task you pick. This is T2 and the deliberate case |
 | Dismiss | Nothing | No |
 
-**On attach-by-default:** processing should be fast, so asking "keep the note?" on every
-capture is a decision per capture, and the sweep is where people quit. So it attaches without
-asking, to the first task created.
+**On not attaching by default:** this reverses two earlier rules and section 9 has the argument.
+The short form is that with steps available, most captures can be transcribed into the task, and
+**writing the steps is the planning that closes the loop**, whereas attaching a raw note defers
+the thinking. Attach-by-default made deferring the thinking the path of least resistance.
 
-An earlier draft made this conditional: attach automatically when processing made one task, and
-prompt for which one when it made several. That was wrong by this document's own standard,
-because it put a decision back into the sweep in exactly the case where you are already doing
-the most work. The first task is a fine default precisely because the note is usually needed by
-at most one task anyway, and when the default is wrong, moving it is one action (T4).
+Note what the reversal is not. The earlier rule was defended because asking "keep the note?" on
+every capture is a decision per capture, and the sweep is where people quit. That still holds,
+so the fix is not to start asking: it is to **neither attach nor ask.** The default is
+unattached and attaching is a deliberate action, so the common path still carries no decision.
+
+For the record, the two superseded rules were: attach automatically for one task and prompt for
+which one when there were several (wrong, because it put a decision into the sweep in the case
+with the most work already), then attach to the first task created (wrong, because the default
+itself was wrong).
 
 ## 8. Your questions, answered
 
@@ -553,6 +558,28 @@ That was the diagram's fault, not the model's. **Material applies to a task in a
 open, done or dropped.** Nothing detaches when a task is completed, and you can attach to a
 done task. The third diagram says "in any status" explicitly for this reason.
 
+### "Should the sweep also plan the tasks, so no relation is needed at all?"
+
+The proposal: if processing produced a fully planned task, every piece of context would be
+carried across at that moment, the capture would be a pure receipt, and the relation could go.
+
+**Two separable changes are bundled here, and only one of them is safe.** Processing writing the
+task's *detail* is the good half, and section 9 adopts it: with steps, most captures can be
+transcribed, so material becomes the exception. Processing assigning the task's *day* is the
+risky half, and I would not do it.
+
+**Why planning has to stay separate.** Processing is per-capture; planning requires seeing the
+whole set. Plan each capture as you process it and you commit your day before you know how much
+there is: the first goes to today, the second goes to today, and by the seventh you have
+overcommitted, because the candidates were never in front of you together. An unfinishable
+today list is the failure design rule 5 exists to prevent, and for this audience it is the one
+that ends in "I failed again". Design rule 3 already says planning is a separate, deliberate
+step, and this is why.
+
+The important part is that **the benefit does not depend on the risky half.** Self-contained
+tasks come from processing writing steps, not from processing assigning days. Keeping Plan
+separate costs nothing that the proposal was trying to buy.
+
 ### "What is a plan? Does it require subtasks?"
 
 **No, and the confusion is my fault for compressing it into a node label.**
@@ -577,11 +604,19 @@ task's next action, so the session screen shows that task's material inline. Not
 recorded about reading it, material is not owned by a session, and there is no per-session
 material.
 
-The reason it matters is the one thing in the research that frames the whole product: Barkley's
-point of performance. Help has to **arrive as an external cue at the moment of performance**
-rather than sit somewhere you would have to remember to go and look. A tax reference filed in a
-list you must navigate to has failed that test. The same reference on screen while the timer
-runs has passed it. That sentence is the entire justification for material existing.
+**On what justifies material, corrected.** Earlier drafts of this document claimed Barkley's
+point of performance as the evidence for it. That was an overclaim and it should not stand.
+The line reads that help has to arrive at the point of performance "as external cues, rather
+than as information stored somewhere", and it is about cues for self-regulation, the prompt to
+act now. A reference number is an input to the work, not help regulating yourself, and the
+second half of that clause arguably cuts against material rather than for it.
+
+So, plainly: **the research mandates the next action, supports the cue, and says nothing about
+reference material.** Material is a practical convenience for things that cannot reasonably be
+transcribed into a step, such as a URL, a long reference string or quoted prose. That is a
+narrower and more honest case than the one made before, and section 9 draws the consequence:
+with steps available, most captures can be transcribed, so material stops being the default
+path and becomes the exception.
 
 ### "Does many-to-many reopen the knowledge-base problem?"
 
@@ -676,6 +711,44 @@ only.** Three reasons:
 This also keeps two existing rules consistent: **a task is never material**, and steps belong
 to a task rather than attaching to it.
 
+### What steps do to material, and to attach-by-default
+
+Steps change the case for material more than anything else in this document, and the argument
+is worth following because it reverses a rule defended two revisions ago.
+
+**Before steps, a task could not hold much.** One `next_action` meant a capture holding three
+facts could not be transcribed into the task, so a pointer back to the original was doing real
+work. **With steps, most captures can be fully transcribed**, because each fact becomes a
+concrete action. The thing that was carrying the context was the relation; now the task carries
+it.
+
+And transcription is the better path on the evidence, which is the sharper form of this
+argument: **writing the steps is the planning that relieves the Zeigarnik intrusion.** Attaching
+a raw note and moving on defers the thinking, so the plan does not exist yet and the loop is not
+closed. "I will work it out from the note" is the failure this document flagged at the outset,
+when it argued source notes had to stay secondary, and **attach-by-default made that failure the
+path of least resistance.**
+
+So the recommendation changes:
+
+> **Processing does not attach the capture by default.** The normal path is to write the steps
+> and dismiss the capture. Attaching is an explicit action for the narrow case where something
+> genuinely cannot be transcribed: a URL, a long reference string, quoted prose, and files when
+> they arrive in v0.2.
+
+Note what this is not. The earlier rule was defended on the grounds that asking "keep the note?"
+costs a decision in the sweep, and that still holds. The fix is not to start asking. It is to
+**neither attach nor ask**: the default is unattached, and attaching is something you reach for
+deliberately. There is still no decision in the common path.
+
+**Why not remove the relation entirely**, which is where this logic points: a paragraph of
+rationale is not a step, so with no relation at all a task needs a **description** field to hold
+non-actionable context. Then the same text exists in both the capture and the description, and
+that becomes the normal path rather than a rare escape hatch, which is a worse deletion story
+than a pointer that keeps one copy. Narrow material gets almost all of the benefit (tasks are
+self-contained, captures are receipts, the relation stops being load-bearing) without trading
+away D61's promise.
+
 ## 10. What gets added
 
 **1. The Processed view.** Newest first, showing when each capture was processed and what it is
@@ -751,11 +824,13 @@ already empty shows as not processed, which I think is correct: there was nothin
 ## 12. Walkthroughs
 
 **A. The morning sweep.** Seven captures. "Dentist said 6 months, night guard ready, 0244..."
-makes two tasks, and the note attaches to the first, "Book the follow-up", without asking. A
-newsletter link is dismissed and sits in Processed, unattached. "Tax reference GB4471" is added
-to the existing "File the tax return" task. "Reply to Ama" is replied to on the spot and becomes
-a task created complete, attached by default, counting in `tasks_completed`. Three remain and
-are planned for today.
+makes two tasks, "Book the follow-up" with the step "call the dentist on 0244 123456" and "Pick
+up the night guard". The number is now in the step, so nothing is attached and the capture
+becomes a receipt in Processed. A newsletter link is dismissed and sits there too. "Tax
+reference GB4471" is added to the existing "File the tax return" task, which is the deliberate
+attach. "Reply to Ama" is replied to on the spot and becomes a task created complete, counting
+in `tasks_completed`. Nothing has been planned yet: that is the next stage, where the three
+remaining tasks are chosen for today as a set rather than one at a time.
 
 **B. A resource arrives for a task in flight.** Mid-session on "File the tax return" you find
 the portal URL and write it on the task. It becomes a capture, born attached, on screen for the
@@ -874,9 +949,10 @@ Four calls, in the order they block work:
 
 1. **"Capture" as the replacement for "item".** It touches every table, route and screen, so it
    is the one rename that is expensive to change your mind about later.
-2. **Attaching the capture to the first task created, without asking.** The most visible
-   behaviour in the sweep. The alternative is a cleaner task list and occasionally losing a
-   detail you needed.
+2. **Processing writes steps and does not attach the capture.** The most visible behaviour in
+   the sweep, and a reversal of two earlier rules in this document. The cost is that the sweep
+   asks more of you per capture; the benefit is that writing the steps is the planning that
+   closes the loop, rather than deferring it behind a note. Section 9 has the argument.
    Related, and worth deciding in the same breath: **whether processing keeps the ability to
    make several tasks at once.** Section 8 argues it should, on the grounds that external
    sources choose their own granularity and Oriel cannot. Since it is now an affordance rather
