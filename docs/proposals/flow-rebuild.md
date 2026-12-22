@@ -302,16 +302,20 @@ create and whether they attach, which is where the difference always actually li
 
 | Action | Creates | Attaches the capture? |
 | --- | --- | --- |
-| Make a task | One or more open tasks, each with a required next action | Yes by default when it makes **one** task; you pick which one, or none, when it makes several |
+| Make a task | One or more open tasks, each with a required next action | Yes, to the **first** task created. One rule, no branch, no prompt |
 | Already done | One task, created with `status = done` and `completed_at` set | Yes by default |
 | Add to a task | Nothing | Yes, to the task you pick. This is T2 |
 | Dismiss | Nothing | No |
 
 **On attach-by-default:** processing should be fast, so asking "keep the note?" on every
-capture is a decision per capture, and the sweep is where people quit. So it attaches by
-default when there is one task to attach to. When processing makes several tasks there is no
-non-arbitrary default, so you pick, and that prompt is useful: being unsure which task needs
-the note is the signal that the next actions are not concrete enough yet.
+capture is a decision per capture, and the sweep is where people quit. So it attaches without
+asking, to the first task created.
+
+An earlier draft made this conditional: attach automatically when processing made one task, and
+prompt for which one when it made several. That was wrong by this document's own standard,
+because it put a decision back into the sweep in exactly the case where you are already doing
+the most work. The first task is a fine default precisely because the note is usually needed by
+at most one task anyway, and when the default is wrong, moving it is one action (T4).
 
 ## 8. Your questions, answered
 
@@ -378,12 +382,39 @@ The only surviving record is in history, where it belongs: `activity_events` wri
 `item_processed` with `count`, so "that capture produced three tasks" is answerable from the
 log even though nothing in the live data says so.
 
-**Why keep it anyway.** Because the alternative fails the research. If a capture holds two
-things to do and the screen only lets you make one task, the second thing has to be remembered
-and created separately, and forgetting it is precisely the open loop the Zeigarnik row is
-about. The requirement is not "one capture may own many tasks", it is **processing must never
-force you to drop part of a capture**. The multi-task affordance exists to satisfy that, and it
-needs no relation to do its job.
+**Why keep it anyway.** One use case justifies it, and it is narrower than "sometimes a capture
+holds two things".
+
+**Captures you author tend to hold one thing, because you wrote them. Captures you did not
+author hold whatever the sender decided.** "Can you review the deck, and also send me last
+month's numbers?" is one message and two tasks, and you cannot make the sender split it. The
+same goes for a forwarded email, a share-sheet capture and anything a collector pushes. D23
+already anticipates those sources, so once collectors exist this stops being rare and becomes
+the normal shape of external input. **Oriel accepts input whose granularity it does not
+control**, and multi-task processing is what lets it.
+
+The requirement is not "one capture may own many tasks", it is **processing must never force
+you to drop part of a capture**, because the dropped part is an open loop and that is the
+Zeigarnik row. The affordance satisfies that and needs no relation to do it.
+
+**On only one task getting the capture.** That asymmetry reads like a defect and is not one. If
+processing did its job the next actions are concrete, so at most one of the resulting tasks
+needs the raw note: "pick up the night guard" does not need the dentist's phone number. A task
+needing the note is the exception, which makes one attachment the right capacity rather than a
+compromise.
+
+**The residual cost, stated plainly.** It bites when an externally authored capture holds two
+things *and* shared context that both tasks need. Then the second task gets that context by
+retyping, through the escape hatch in section 4. That cost is paid to keep the knowledge-base
+door shut, which is what one-to-one is for.
+
+**What removing it would cost.** Processing into one task marks the capture processed and it
+leaves the inbox, so the second thing is only recoverable by capturing it again as a fresh
+inbox row to process later. That works, since capture is always one keystroke away, and it is
+worse in two ways: you re-enter something already captured, and you context-switch from
+deciding back to capturing at the moment the visual cue disappears. Since multi-task processing
+is now an affordance rather than a model feature, removing it costs nothing structural, so this
+is a product call rather than an architectural one.
 
 ### "Is the capture used for a task different from one that serves as material?"
 
@@ -569,7 +600,7 @@ already empty shows as not processed, which I think is correct: there was nothin
 ## 12. Walkthroughs
 
 **A. The morning sweep.** Seven captures. "Dentist said 6 months, night guard ready, 0244..."
-makes two tasks, so you are asked which keeps the note and you pick "Book the follow-up". A
+makes two tasks, and the note attaches to the first, "Book the follow-up", without asking. A
 newsletter link is dismissed and sits in Processed, unattached. "Tax reference GB4471" is added
 to the existing "File the tax return" task. "Reply to Ama" is replied to on the spot and becomes
 a task created complete, attached by default, counting in `tasks_completed`. Three remain and
@@ -685,8 +716,14 @@ Three calls, in the order they block work:
 
 1. **"Capture" as the replacement for "item".** It touches every table, route and screen, so it
    is the one rename that is expensive to change your mind about later.
-2. **Attach-by-default when processing makes one task.** The most visible behaviour in the
-   sweep. The alternative is a cleaner task list and occasionally losing a detail you needed.
+2. **Attaching the capture to the first task created, without asking.** The most visible
+   behaviour in the sweep. The alternative is a cleaner task list and occasionally losing a
+   detail you needed.
+   Related, and worth deciding in the same breath: **whether processing keeps the ability to
+   make several tasks at once.** Section 8 argues it should, on the grounds that external
+   sources choose their own granularity and Oriel cannot. Since it is now an affordance rather
+   than a model feature, dropping it costs nothing structural and the workaround is recapturing
+   the second thing.
 3. **The two removals you did not ask for:** the `next_action` default (D28), and the sweep and
    review endpoints. Each is defensible to keep. I think each is dead weight.
 
