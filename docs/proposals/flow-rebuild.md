@@ -382,20 +382,52 @@ The only surviving record is in history, where it belongs: `activity_events` wri
 `item_processed` with `count`, so "that capture produced three tasks" is answerable from the
 log even though nothing in the live data says so.
 
-**Why keep it anyway.** One use case justifies it, and it is narrower than "sometimes a capture
-holds two things".
+**Why keep it anyway.** One use case justifies it, and it is narrower than two earlier drafts
+of this section claimed. Both of those drafts are worth recording, because each was wrong in a
+way that teaches something.
 
-**Captures you author tend to hold one thing, because you wrote them. Captures you did not
-author hold whatever the sender decided.** "Can you review the deck, and also send me last
-month's numbers?" is one message and two tasks, and you cannot make the sender split it. The
-same goes for a forwarded email, a share-sheet capture and anything a collector pushes. D23
-already anticipates those sources, so once collectors exist this stops being rare and becomes
-the normal shape of external input. **Oriel accepts input whose granularity it does not
-control**, and multi-task processing is what lets it.
+The first said "sometimes a capture holds two things", which is too general to decide anything.
+The second said external sources choose their own granularity and cited D23's collectors, which
+is **wrong about collectors specifically**: a GitHub issue is one thing, an RSS entry is one
+thing, a bot command is one command. Structured sources are atomic by construction.
+
+That correction produces a rule worth having in its own right:
+
+> **A collector emits one capture per thing.** A digest saying "3 PRs need review" is three
+> captures, not one. Where an automated source bundles, that is the collector's bug to fix and
+> not a shape the flow has to absorb.
+
+What actually justifies multi-task processing is narrower: **a human message that bundles
+unrelated asks.** "Can you review the Q4 deck before Thursday, and also send me last month's
+numbers?" is one message and two outcomes, and you cannot make the sender split it. In v0.1
+these arrive through the share sheet, not through collectors.
 
 The requirement is not "one capture may own many tasks", it is **processing must never force
 you to drop part of a capture**, because the dropped part is an open loop and that is the
 Zeigarnik row. The affordance satisfies that and needs no relation to do it.
+
+**Why subtasks cannot do this job.** The obvious objection is that two things in one capture
+are one task with two steps. For a capture with a containing outcome that is exactly right, and
+section 9 gives the test: "book the venue, email the caterer, confirm headcount" is one outcome
+with three steps, and splitting it into three tasks would scatter one piece of work.
+
+Sam's message has no containing outcome. "Sam is satisfied" is not something you do. Forcing it
+into one task means inventing a parent, and the parent is wrong in three ways:
+
+1. **Its next action is not its own.** It borrows a child's, so the required field is answered
+   by something that is not the task.
+2. **Its completion is a conjunction, not an outcome.** "Done" means "both children done",
+   which is bookkeeping rather than a result you can picture.
+3. **Partial progress measures nothing.** Subtasks record progress toward one thing. Reviewing
+   the deck is not progress toward sending the numbers, so one-of-two is a meaningless reading.
+
+So the two features answer different capture shapes and neither substitutes for the other:
+
+| Capture shape | Answer |
+| --- | --- |
+| One outcome, several steps | One task with subtasks, when they arrive (section 9) |
+| Several unrelated outcomes | Several tasks. No subtask structure holds them without a fake parent |
+| An automated source bundling several things | The collector's bug, by the rule above |
 
 **On only one task getting the capture.** That asymmetry reads like a defect and is not one. If
 processing did its job the next actions are concrete, so at most one of the resulting tasks
@@ -512,6 +544,28 @@ right, for three reasons:
 The guardrails that keep it on the right side of the hazard: steps are added as you go rather
 than demanded upfront, the form never asks you to enumerate, and nothing in the UI rewards a
 longer list.
+
+### Subtasks and multi-task processing are not alternatives
+
+They answer different capture shapes, so deciding one does not decide the other.
+
+**Subtasks divide one outcome into steps. Multi-task processing separates a capture holding
+several unrelated outcomes.** Meeting notes reading "for Ama's party: book the venue, email the
+caterer, confirm headcount" are the first, because a containing outcome exists. A message
+reading "review the deck, and send me last month's numbers" is the second, because none does,
+and section 8 sets out why a parent task cannot stand in for it.
+
+The test, and note it turns on whether a real containing outcome exists rather than on the
+capture's shape:
+
+> If the things can be done independently and each needs its own next action, they are separate
+> tasks. If they are steps toward one outcome you could picture finishing, they are steps of one
+> task.
+
+Captures from structured sources almost always have a containing outcome, so they are one task:
+a GitHub issue is one task, which you may then divide into steps as you work it. That is why
+the collector rule in section 8 and the subtask model here reinforce each other rather than
+conflict. Multi-task processing is for the share sheet, not for collectors.
 
 ### My recommendation: not this cycle, and nothing here blocks it
 
