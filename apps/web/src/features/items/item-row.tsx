@@ -8,11 +8,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { inboxHref } from "./item-href";
 import type { QuickOutcome } from "./use-item-actions";
-import type { Item, ItemView } from "./use-items";
+import { canReopen, type Item, type ItemView } from "./use-items";
 
 export const outcomeLabels: Record<NonNullable<Item["outcome"]>, string> = {
   task: "Task",
@@ -75,24 +76,30 @@ export function ItemRow({
           <Button variant="outline" size="xs" onClick={() => onProcess(item)}>
             Process
           </Button>
-        ) : (
+        ) : null}
+        {canReopen(item) ? (
           <Button variant="ghost" size="xs" onClick={() => onReopen(item)}>
             <Undo2 />
             Reopen
           </Button>
-        )}
+        ) : null}
 
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Item actions"
-              className="transition-opacity md:opacity-0 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100 md:aria-expanded:opacity-100"
-            >
-              <Ellipsis className="text-muted-foreground" />
-            </Button>
-          </DropdownMenuTrigger>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Item actions"
+                  className="transition-opacity md:opacity-0 md:group-focus-within/row:opacity-100 md:group-hover/row:opacity-100 md:aria-expanded:opacity-100"
+                >
+                  <Ellipsis className="text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent>Item actions</TooltipContent>
+          </Tooltip>
           <DropdownMenuContent align="end">
             {unprocessed ? (
               <>

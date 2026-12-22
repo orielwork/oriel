@@ -221,7 +221,7 @@ describe("deleting", () => {
 });
 
 describe("archive", () => {
-  it("lists references and sends one back to the inbox", async () => {
+  it("lists references and reopens one", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
@@ -249,7 +249,7 @@ describe("archive", () => {
     await user.click(within(list).getByRole("button", { name: "Reopen" }));
 
     await waitFor(() => expect(reopened).toEqual(["a"]));
-    expect(await screen.findByText("Back in the inbox.")).toBeInTheDocument();
+    expect(await screen.findByText("Reopened, and waiting to be processed.")).toBeInTheDocument();
   });
 });
 
@@ -335,5 +335,86 @@ describe("processing from the drawer", () => {
     );
     await waitFor(() => expect(router.state.location.search).toBe(""));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});
+
+describe("what the API will not do", () => {
+  it("keeps a delete whose tombstone read fails, without offering an undo", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    let items = [itemFixture({ id: "a", text: "Buy milk" })];
+    server.use(
+      http.get("*/v1/items", () => HttpResponse.json({ items, next_cursor: null })),
+      http.delete("*/v1/items/:id", () => {
+        items = [];
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.get("*/v1/items/:id", () => HttpResponse.error()),
+    );
+    renderApp(["/inbox"]);
+
+    await user.click(await screen.findByRole("button", { name: "Item actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+
+    expect(await screen.findByText("Item deleted. Undo is not available.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Buy milk")).not.toBeInTheDocument());
+  });
+
+  it("does not offer to reopen an item that became a task", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      http.get("*/v1/items/:id", ({ params }) =>
+        HttpResponse.json(
+          itemDetail({
+            id: String(params.id),
+            outcome: "task",
+            processed_at: 1,
+            tasks: [
+              {
+                id: "task-1",
+                item_id: "a",
+                title: "Buy milk",
+                next_action: "Walk to the corner shop",
+                trigger: null,
+                deadline: null,
+                planned_for: null,
+                rank: null,
+                status: "open",
+                times_carried: 0,
+                completed_at: null,
+                deleted_at: null,
+                deletion_token: null,
+                created_at: 0,
+                updated_at: 0,
+              },
+            ],
+          }),
+        ),
+      ),
+    );
+    renderApp(["/inbox?item=a"]);
+
+    const drawer = await screen.findByRole("dialog");
+    expect(await within(drawer).findByText("Walk to the corner shop")).toBeInTheDocument();
+    expect(within(drawer).queryByRole("button", { name: "Reopen" })).not.toBeInTheDocument();
+    expect(within(drawer).queryByRole("button", { name: "Process" })).not.toBeInTheDocument();
+  });
+
+  it("gives focus back to the row when the drawer closes", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    server.use(listOf([{ id: "a", text: "Buy milk" }]));
+    renderApp(["/inbox"]);
+
+    const row = within(await inboxList()).getByRole("link", { name: /Buy milk/ });
+    await user.click(row);
+    await screen.findByRole("dialog");
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(row).toHaveFocus());
   });
 });

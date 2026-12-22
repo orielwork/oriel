@@ -151,19 +151,21 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
 - **Inbox:** the oldest-first list over the item cursors, with empty, loading and error states
   and a retry. Processing takes one item into a task with its next action, or into a reference,
   a discard or done now, optimistically and with a rollback toast. The Archive view lists
-  references and items that aged out, and reopens them. Deleting reads the tombstone back for
+  references and items that aged out: a reference is reopened back into the unprocessed
+  state, and an aged-out item is processed like any other. Deleting reads the tombstone back for
   its token and offers an undo. An item opens as a drawer on desktop and a page on a phone,
   carried in the URL as `?item=`. Capture works from the sidebar, the screen header on phones
   and the `C` shortcut. Tasks, Stats, Focus and Triage are still placeholders.
-  `pnpm check` is green (375 tests).
+  `pnpm check` is green (379 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`)
   and fails when `packages/api/openapi.json` is stale. Deferred work and open questions
   live on the public Oriel project board; there is no to-do file in the repo. GitHub
   deletes branches merged in this repo, and `pnpm branches:tidy` clears local copies
   (a fork branch that still exists is kept).
-- **In progress:** #66 lands this Inbox slice. The inbox count stays one capped page by the
-  decision on #61, so it reads `50+` past a page, and search and the quick-actions menu still
-  only explain themselves in a toast until the palette and the list filters exist (#60, #64).
+- **In progress:** #66 lands this Inbox slice. By the decision on #61 the inbox count is the
+  total over the pages the list has loaded, so it reads `50+` until the list has been paged
+  through, and search and the quick-actions menu still only explain themselves in a toast
+  until the palette and the list filters exist (#60, #64).
 - **Next:** the remaining web slices on #54, Tasks first, then the release (#33), with #52
   settled first if it should land in v0.1.
 - **Open questions:** each is a `question` issue on the project board: the stats range

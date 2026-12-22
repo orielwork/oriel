@@ -67,7 +67,9 @@ export function useProcessItem(view: ItemView) {
   });
 }
 
-export function useReopenItem(view: ItemView) {
+// A reopened item lands back in the inbox only if it is younger than the archive cutoff, so
+// which list it belongs to is the server's answer to give: no optimistic move here.
+export function useReopenItem() {
   const client = useQueryClient();
 
   return useMutation({
@@ -77,23 +79,24 @@ export function useReopenItem(view: ItemView) {
         throw new Error(error.detail ?? "The item was not reopened.");
       }
     },
-    onMutate: (id) => dropItem(client, view, id),
-    onSuccess: () => toast("Back in the inbox."),
-    onError: (reason: Error, _id, previous) => {
-      rollback(client, view, previous);
-      toast.error(reason.message);
-    },
+    onSuccess: () => toast("Reopened, and waiting to be processed."),
+    onError: (reason: Error) => toast.error(reason.message),
     onSettled: () => client.invalidateQueries({ queryKey: ["items"] }),
   });
 }
 
 async function restoreItem(client: QueryClient, id: string, token: string): Promise<void> {
-  const { error } = await api.POST("/v1/items/{id}/restore", {
-    params: { path: { id } },
-    body: { deletion_token: token },
-  });
-  if (error) {
-    toast.error(error.detail ?? "The item was not restored.");
+  try {
+    const { error } = await api.POST("/v1/items/{id}/restore", {
+      params: { path: { id } },
+      body: { deletion_token: token },
+    });
+    if (error) {
+      toast.error(error.detail ?? "The item was not restored.");
+      return;
+    }
+  } catch {
+    toast.error("The item was not restored.");
     return;
   }
   await client.invalidateQueries({ queryKey: ["items"] });
@@ -109,10 +112,14 @@ export function useDeleteItem(view: ItemView) {
       if (error) {
         throw new Error(error.detail ?? "The item was not deleted.");
       }
-      const tombstone = await api.GET("/v1/items/{id}", {
-        params: { path: { id }, query: { deleted: "true" } },
-      });
-      return tombstone.data?.deletion_token ?? null;
+      try {
+        const tombstone = await api.GET("/v1/items/{id}", {
+          params: { path: { id }, query: { deleted: "true" } },
+        });
+        return tombstone.data?.deletion_token ?? null;
+      } catch {
+        return null;
+      }
     },
     onMutate: (id) => dropItem(client, view, id),
     onSuccess: (token, id) =>

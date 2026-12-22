@@ -3,6 +3,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useWorkspace } from "@/features/workspace/use-workspace";
 import { formatMoment, timeAgo } from "@/lib/time";
 import { inboxHref } from "./item-href";
@@ -10,7 +11,7 @@ import { outcomeLabels } from "./item-row";
 import { ProcessDialog } from "./process-dialog";
 import { useItem } from "./use-item";
 import { useDeleteItem, useProcessItem, useReopenItem } from "./use-item-actions";
-import type { Item, ItemView } from "./use-items";
+import { canReopen, type Item, type ItemView } from "./use-items";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -25,7 +26,7 @@ function ItemBody({ id, view, onGone }: { id: string; view: ItemView; onGone: ()
   const query = useItem(id);
   const timeZone = useWorkspace().data?.time_zone;
   const process = useProcessItem(view);
-  const reopen = useReopenItem(view);
+  const reopen = useReopenItem();
   const remove = useDeleteItem(view);
   const [processing, setProcessing] = useState<Item | null>(null);
 
@@ -61,7 +62,8 @@ function ItemBody({ id, view, onGone }: { id: string; view: ItemView; onGone: ()
           <Button variant="outline" size="sm" onClick={() => setProcessing(item)}>
             Process
           </Button>
-        ) : (
+        ) : null}
+        {canReopen(item) ? (
           <Button
             variant="outline"
             size="sm"
@@ -73,7 +75,7 @@ function ItemBody({ id, view, onGone }: { id: string; view: ItemView; onGone: ()
             <Undo2 />
             Reopen
           </Button>
-        )}
+        ) : null}
         <Button
           variant="ghost"
           size="sm"
@@ -150,6 +152,15 @@ function ItemBody({ id, view, onGone }: { id: string; view: ItemView; onGone: ()
 export function ItemSheet({ id, view }: { id: string | null; view: ItemView }) {
   const navigate = useNavigate();
   const shown = useRef<string | null>(null);
+  const openedFrom = useRef<HTMLElement | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
+  // Radix hands focus back to a DialogTrigger, and a row link opens this sheet instead.
+  if (id !== null && !wasOpen.current) {
+    openedFrom.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
+  wasOpen.current = id !== null;
   if (id !== null) {
     shown.current = id;
   }
@@ -166,14 +177,34 @@ export function ItemSheet({ id, view }: { id: string | null; view: ItemView }) {
       }}
     >
       {subject === null ? null : (
-        <DialogContent key={subject} variant="sheet" aria-describedby={undefined}>
+        <DialogContent
+          key={subject}
+          ref={panel}
+          tabIndex={-1}
+          variant="sheet"
+          aria-describedby={undefined}
+          // A tooltip on the first control would open with it and swallow the first Escape.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            panel.current?.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            openedFrom.current?.focus();
+          }}
+        >
           <div className="flex items-center justify-between gap-2">
             <DialogTitle>Item</DialogTitle>
-            <DialogClose asChild>
-              <Button variant="ghost" size="icon-sm" aria-label="Close">
-                <X className="text-muted-foreground" />
-              </Button>
-            </DialogClose>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DialogClose asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label="Close">
+                    <X className="text-muted-foreground" />
+                  </Button>
+                </DialogClose>
+              </TooltipTrigger>
+              <TooltipContent>Close</TooltipContent>
+            </Tooltip>
           </div>
           <ItemBody id={subject} view={view} onGone={close} />
         </DialogContent>

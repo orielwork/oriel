@@ -62,7 +62,7 @@ function ListError({ message, onRetry }: { message: string; onRetry: () => void 
 export function ItemList({ view, selected }: { view: ItemView; selected: string | null }) {
   const query = useItems(view);
   const process = useProcessItem(view);
-  const reopen = useReopenItem(view);
+  const reopen = useReopenItem();
   const remove = useDeleteItem(view);
   const [processing, setProcessing] = useState<Item | null>(null);
 

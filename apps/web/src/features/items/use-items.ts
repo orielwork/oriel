@@ -10,6 +10,13 @@ export type ItemPages = InfiniteData<ItemPage, string | null>;
 
 export const PAGE_SIZE = 50;
 
+// The API has no reopen for an item that was processed into a task.
+const REOPENABLE = ["reference", "discarded", "done_now"];
+
+export function canReopen(item: Pick<Item, "outcome">): boolean {
+  return item.outcome !== null && REOPENABLE.includes(item.outcome);
+}
+
 export function itemsKey(view: ItemView) {
   return ["items", { view }] as const;
 }
