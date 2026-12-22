@@ -34,6 +34,7 @@ async function main() {
     auth: staticTokenAuthenticator(config.token, workspace.id),
   });
 
+  const webRoot = join(import.meta.dir, "web");
   const app = createApp(adapters, {
     getConnInfo,
     trustedProxyHops: config.http.trustedProxyHops,
@@ -42,15 +43,14 @@ async function main() {
     rateLimit: config.http.rateLimit,
     allowedIps: config.http.allowedIps,
     deniedIps: config.http.deniedIps,
+    serveStatic: (request) => serveWeb(request, webRoot),
   });
 
-  const webRoot = join(import.meta.dir, "web");
   const server = Bun.serve({
     hostname: config.server.host,
     port: config.server.port,
     idleTimeout: config.server.idleTimeoutSeconds,
-    fetch: async (request, bunServer) =>
-      (await serveWeb(request, webRoot)) ?? app.fetch(request, bunServer),
+    fetch: (request, bunServer) => app.fetch(request, bunServer),
   });
 
   logger.info(

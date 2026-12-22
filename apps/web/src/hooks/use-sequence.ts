@@ -3,7 +3,11 @@ import { useEffect, useRef } from "react";
 const typingTags = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 const ARM_TIMEOUT_MS = 1500;
 
-export function useSequence(prefix: string, handlers: Record<string, () => void>): void {
+export function useSequence(
+  prefix: string,
+  handlers: Record<string, () => void>,
+  enabled = true,
+): void {
   const latest = useRef(handlers);
 
   useEffect(() => {
@@ -11,6 +15,9 @@ export function useSequence(prefix: string, handlers: Record<string, () => void>
   });
 
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
     let armed = false;
     let timer: number | null = null;
 
@@ -54,5 +61,5 @@ export function useSequence(prefix: string, handlers: Record<string, () => void>
       window.removeEventListener("keydown", onKeyDown);
       disarm();
     };
-  }, [prefix]);
+  }, [prefix, enabled]);
 }

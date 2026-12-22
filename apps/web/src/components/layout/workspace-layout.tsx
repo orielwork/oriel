@@ -193,10 +193,22 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
   };
 
   const drawerMounted = useExitDelay(!isDesktop && drawerOpen, DRAWER_EXIT_MS);
-  useFocusTrap(sidebarRef, !isDesktop && drawerOpen, closeSidebar);
-
   const [capturing, setCapturing] = useState(false);
-  const capture = () => setCapturing(true);
+  useFocusTrap(sidebarRef, !isDesktop && drawerOpen && !capturing, closeSidebar);
+  const capturedFrom = useRef<HTMLElement | null>(null);
+  const capture = () => {
+    capturedFrom.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setCapturing(true);
+  };
+  // Radix runs its own close focus first, so the restore waits a turn to win.
+  const closeCapture = (open: boolean) => {
+    setCapturing(open);
+    if (!open) {
+      const target = capturedFrom.current;
+      window.setTimeout(() => target?.focus(), 0);
+    }
+  };
   const search = () => toast("Search arrives with the command palette.");
   const newTask = () => toast("Creating tasks arrives with the Tasks screen.");
   const quickActions = () => toast("Selecting and deleting arrive with the lists.");
@@ -204,7 +216,16 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
   useShortcut(SEARCH_SHORTCUT, search);
   useSequence(
     SEQUENCE_PREFIX,
-    Object.fromEntries(sequenceTargets.map(({ key, to }) => [key, () => navigate(to)])),
+    Object.fromEntries(
+      sequenceTargets.map(({ key, to }) => [
+        key,
+        () => {
+          setDrawerOpen(false);
+          navigate(to);
+        },
+      ]),
+    ),
+    !capturing,
   );
 
   return (
@@ -285,7 +306,7 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
         />
       ) : null}
 
-      <CaptureDialog open={capturing} onOpenChange={setCapturing} />
+      <CaptureDialog open={capturing} onOpenChange={closeCapture} />
 
       <div
         style={{ marginLeft: docked ? width : 0 }}

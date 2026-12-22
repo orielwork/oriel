@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
@@ -70,9 +70,15 @@ describe("session", () => {
     renderApp(["/"]);
 
     await user.click(screen.getByRole("button", { name: "Open sidebar" }));
-    await user.click(screen.getByRole("button", { name: "Close sidebar" }));
+    await user.click(await screen.findByRole("button", { name: "Close sidebar" }));
 
-    expect(screen.getByRole("button", { name: "Open sidebar" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Close sidebar" })).not.toBeInTheDocument(),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Open sidebar" }));
+
+    expect(await screen.findByRole("button", { name: "Close sidebar" })).toBeInTheDocument();
   });
 });
 
@@ -98,5 +104,29 @@ describe("stored session", () => {
 
     expect(await screen.findByLabelText("Server API token")).toBeInTheDocument();
     expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull();
+  });
+});
+
+describe("superseded sessions", () => {
+  it("keeps a replacement key when an older request is refused", async () => {
+    rememberToken("test-token");
+    renderApp(["/tasks"]);
+    expect(await screen.findByRole("heading", { name: "Tasks" })).toBeInTheDocument();
+
+    server.use(
+      http.get("*/v1/workspace", () =>
+        HttpResponse.json(
+          { title: "Unauthorized", status: 401, detail: "The token is not valid" },
+          { status: 401 },
+        ),
+      ),
+    );
+
+    await act(async () => {
+      await api.GET("/v1/workspace", { headers: { Authorization: "Bearer stale-token" } });
+    });
+
+    expect(readToken()).toBe("test-token");
+    expect(screen.queryByLabelText("Server API token")).not.toBeInTheDocument();
   });
 });

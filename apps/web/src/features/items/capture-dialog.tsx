@@ -34,7 +34,7 @@ export function CaptureDialog({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = text.trim();
-    if (value !== "") {
+    if (value !== "" && !capture.isPending) {
       capture.mutate(value);
     }
   }
@@ -58,6 +58,7 @@ export function CaptureDialog({
             autoFocus
             rows={3}
             placeholder="What is on your mind?"
+            disabled={capture.isPending}
             value={text}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {

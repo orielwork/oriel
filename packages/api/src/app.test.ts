@@ -118,3 +118,44 @@ describe("createApp", () => {
     expect(res.status).toBe(413);
   });
 });
+
+describe("createApp with a static handler", () => {
+  const shell = () => Promise.resolve(new Response("<!doctype html>", { status: 200 }));
+
+  it("serves a static response without a token", async () => {
+    const app = createApp(adapters, { serveStatic: shell });
+
+    const res = await app.request("/");
+
+    expect(res.status).toBe(200);
+    await expect(res.text()).resolves.toContain("<!doctype html>");
+  });
+
+  it("refuses a static response from an address outside the allow list", async () => {
+    const app = createApp(adapters, {
+      serveStatic: shell,
+      getConnInfo: connInfo("10.0.0.9"),
+      allowedIps: ["192.168.0.0/16"],
+    });
+
+    const res = await app.request("/");
+
+    expect(res.status).toBe(403);
+  });
+
+  it("leaves the API to the routes when the handler declines", async () => {
+    const app = createApp(adapters, { serveStatic: () => Promise.resolve(null) });
+
+    const res = await app.request("/v1/health");
+
+    expect(res.status).toBe(200);
+  });
+
+  it("keeps the API behind the token even with a static handler", async () => {
+    const app = createApp(adapters, { serveStatic: () => Promise.resolve(null) });
+
+    const res = await app.request("/v1/workspace");
+
+    expect(res.status).toBe(401);
+  });
+});

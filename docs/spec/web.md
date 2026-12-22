@@ -101,8 +101,10 @@ Item and task details open as a page on phone and as a drawer on desktop.
   control that opened it.
 - Task actions update optimistically and roll back with a toast on failure [F08].
 - Lists show empty, loading and error states. A retry is always available after an error.
-- Deleting shows an undo in the toast, carrying the tombstone token the API returned. There
-  is no screen that lists deleted records, because no endpoint serves them [F11].
+- Deleting shows an undo in the toast. The delete answers `204` with no body, so the client
+  reads the record back with `?deleted=true` to get its `deletion_token`, and restores with
+  that. No screen lists deleted records: a view can be asked for deleted items and tasks,
+  but a session deleted on its own is not listed anywhere [F11].
 - The Focus screen hides everything that is not the session [F08].
 - No streak counters, guilt copy or overdue styling [D31, F08].
 - Text that comes from the user is rendered as text, never as HTML.

@@ -187,7 +187,9 @@ export function viewPath(screen: Screen, view: ScreenView): string {
 }
 
 export function activeScreen(pathname: string): Screen | undefined {
-  return screens.find((screen) => pathname.startsWith(screen.path));
+  return screens.find(
+    (screen) => pathname === screen.path || pathname.startsWith(`${screen.path}/`),
+  );
 }
 
 export function parentScreen(screen: Screen | undefined): Screen | undefined {

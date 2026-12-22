@@ -4,17 +4,20 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { serveWeb } from "./web";
 
+let parent: string;
 let root: string;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "oriel-web-"));
-  await mkdir(join(root, "assets"));
+  parent = await mkdtemp(join(tmpdir(), "oriel-web-"));
+  root = join(parent, "web");
+  await mkdir(join(root, "assets"), { recursive: true });
+  await writeFile(join(parent, "secret.txt"), "not for the client");
   await writeFile(join(root, "index.html"), "<!doctype html><title>Oriel</title>");
   await writeFile(join(root, "assets", "app.js"), "console.log('oriel')");
 });
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  await rm(parent, { recursive: true, force: true });
 });
 
 const get = (path: string, method = "GET") =>
@@ -48,9 +51,11 @@ describe("serveWeb", () => {
     ).toBeNull();
   });
 
-  it("does not serve outside the web root", async () => {
+  it("does not serve a file that exists outside the web root", async () => {
     const response = await get("/..%2Fsecret.txt");
+
     expect(response?.status).toBe(404);
+    expect(await response?.text()).not.toContain("not for the client");
   });
 
   it("skips the static handler when there is no web build", async () => {

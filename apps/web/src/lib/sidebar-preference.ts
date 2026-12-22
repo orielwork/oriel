@@ -1,3 +1,5 @@
+import { readStored, removeStored, writeStored } from "@/lib/storage";
+
 export const SIDEBAR_STORAGE_KEY = "oriel.sidebar";
 export const MIN_SIDEBAR_WIDTH = 208;
 export const MAX_SIDEBAR_WIDTH = 384;
@@ -22,7 +24,7 @@ export function readSidebarPreference(): SidebarPreference {
     viewsOpen: true,
   };
 
-  const raw = localStorage.getItem(SIDEBAR_STORAGE_KEY);
+  const raw = readStored(SIDEBAR_STORAGE_KEY);
   if (!raw) {
     return fallback;
   }
@@ -35,11 +37,11 @@ export function readSidebarPreference(): SidebarPreference {
       viewsOpen: typeof stored.viewsOpen === "boolean" ? stored.viewsOpen : fallback.viewsOpen,
     };
   } catch {
-    localStorage.removeItem(SIDEBAR_STORAGE_KEY);
+    removeStored(SIDEBAR_STORAGE_KEY);
     return fallback;
   }
 }
 
 export function writeSidebarPreference(preference: SidebarPreference): void {
-  localStorage.setItem(SIDEBAR_STORAGE_KEY, JSON.stringify(preference));
+  writeStored(SIDEBAR_STORAGE_KEY, JSON.stringify(preference));
 }

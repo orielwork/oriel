@@ -159,7 +159,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   hand, alongside 404 and error views and a workspace retry toast.
   `apps/server` serves the
   web build at `/` with an SPA fallback, and `pnpm build` copies it beside the server bundle.
-  `pnpm check` is green (356 tests).
+  `pnpm check` is green (363 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`)
   and fails when `packages/api/openapi.json` is stale. Deferred work and open questions
   live on the public Oriel project board; there is no to-do file in the repo. GitHub

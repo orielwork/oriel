@@ -56,3 +56,35 @@ describe("capture", () => {
     expect(await screen.findByText("The text is too long.")).toBeInTheDocument();
   });
 });
+
+describe("capture layering", () => {
+  it("leaves navigation sequences to the workspace while the composer is open", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const { router } = renderApp(["/tasks"]);
+
+    await user.click(await screen.findByRole("button", { name: "Capture" }));
+    await screen.findByLabelText("What is on your mind?");
+
+    await user.keyboard("gi");
+
+    expect(router.state.location.pathname).toBe("/tasks");
+    expect(screen.getByLabelText("What is on your mind?")).toBeInTheDocument();
+  });
+
+  it("gives focus back to the control that opened the composer", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    renderApp(["/tasks"]);
+
+    const trigger = await screen.findByRole("button", { name: "Capture" });
+    await user.click(trigger);
+    await screen.findByLabelText("What is on your mind?");
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+});

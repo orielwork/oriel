@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { readStored, writeStored } from "@/lib/storage";
 
 export type Motion = "system" | "full" | "reduced";
 
@@ -17,7 +18,7 @@ function isMotion(value: string | null): value is Motion {
 
 export function MotionProvider({ children }: { children: ReactNode }) {
   const [motion, setMotionState] = useState<Motion>(() => {
-    const stored = localStorage.getItem(MOTION_STORAGE_KEY);
+    const stored = readStored(MOTION_STORAGE_KEY);
     return isMotion(stored) ? stored : "system";
   });
 
@@ -34,7 +35,7 @@ export function MotionProvider({ children }: { children: ReactNode }) {
     () => ({
       motion,
       setMotion: (next: Motion) => {
-        localStorage.setItem(MOTION_STORAGE_KEY, next);
+        writeStored(MOTION_STORAGE_KEY, next);
         setMotionState(next);
       },
     }),
