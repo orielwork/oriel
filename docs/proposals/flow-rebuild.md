@@ -4,6 +4,75 @@ A proposal, not a decision. Nothing here is settled until it has a row in
 `decisions.md` or `frontend-decisions.md`. Written 2026-12-22, revised three times the same
 day after review, for the cycle after the current web slices.
 
+## The recommendation, in short
+
+Everything below this section is the argument. This is the answer.
+
+**Things arrive. You turn each one into work or decide it does not matter. Separately, you
+choose what you are doing today. Then you work on one thing at a time. At the end of the day you
+tidy up what did not get done.**
+
+### The two things that exist
+
+**A capture** is a piece of text that arrived, from you, an interruption or an automation. Two
+facts are stored about it: whether you have dealt with it, and whether it is pinned to a task.
+That is all. No categories, no types, no outcome labels.
+
+**A task** is a title, an optional description, an ordered list of steps, an optional cue, and
+once planned, a day and a position in that day. **The next action is the first unfinished step**
+rather than a field of its own.
+
+### The sweep: four choices per capture
+
+| You choose | What happens |
+| --- | --- |
+| **Make a task** | You write the title, the first step and any context worth keeping. The capture becomes a receipt |
+| **Already did it** | Makes a task that is already finished, so it counts in the day |
+| **Add to a task** | Pins the capture to an existing task. For what cannot sensibly be retyped: a link, a long reference, quoted prose |
+| **Dismiss** | You looked and it does not matter. It stays in Processed in case you were wrong |
+
+The central change: **processing does not pin the capture by default.** Context is carried into
+the task by writing it, and writing it is the planning that stops the thought nagging. Pinning a
+note and moving on only postpones the thinking.
+
+### Four lists
+
+| List | Holds | Order |
+| --- | --- | --- |
+| **Inbox** | Not dealt with, inside the window. The only place you work | Oldest first |
+| **Older** | Not dealt with, past the window. Same actions, uncounted, so a gap is not a wall | Oldest first |
+| **Processed** | Dealt with | Newest first, it is an undo stack |
+| **Deleted** | Removed | |
+
+### When each kind of planning happens
+
+| | When | Why |
+| --- | --- | --- |
+| Title, description, first step | In the sweep | An unfinished thought nags until a plan exists |
+| The cue | In advance, sweep or planning | It only works if set before the moment arrives |
+| Which day, what order | At planning | You need everything in view or you overcommit |
+| The remaining steps | While you work | Listing every step upfront is procrastination in costume |
+
+A session opens straight on the next step. It never opens by asking you to plan.
+
+### New, gone, and kept
+
+**New:** `tasks.description` and steps; the Processed list; material, as the exception rather
+than the default; a quiet day-progress readout in the shell; a planning form that writes the
+if-then sentence; and a rule that a collector emits one capture per thing.
+
+**Gone:** references; "done now" as a special case, since it is now just a finished task; the
+Archive, split into Older and Processed; every outcome label on a capture, including in the
+activity log; the link from a task back to the capture that made it; `POST /v1/sweep` and
+`POST /v1/review`; and `next_action` defaulting to the title.
+
+**Kept despite pressure to cut:** making several tasks from one capture, because a forwarded
+message bundling unrelated asks is real; dismiss, because an irrelevant capture holds the only
+copy of its text; planning as its own stage, because planning one capture at a time overcommits
+the day; one capture to one task, because a note serving many tasks is how this becomes a
+library; and the capture keeping its text, because duplication is an annoyance while losing the
+original is unrecoverable.
+
 **Revision history, because the model moved three times and each move removed something:**
 
 - **First draft** had two relations: a task's *source* capture (`tasks.item_id`) and a capture
@@ -31,7 +100,8 @@ is names, 7 is the flow, 8 answers questions directly, 9 is subtasks, 10 and 11 
 and removals. Section 12 walks scenarios, 13 is the rules and edge cases, 14 is the cost and
 order, 15 is what I still need from you.
 
-If you read only two sections, read 5 and 11.
+If you read only the summary above, you have the whole recommendation. If you want the
+reasoning behind one part of it, sections 5 and 11 carry the most.
 
 ## 2. The test
 
