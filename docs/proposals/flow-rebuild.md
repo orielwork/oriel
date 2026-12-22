@@ -128,8 +128,15 @@ The case that seemed to force many-to-many mostly dissolves. "Email from the lan
 £400 by Friday and send the meter reading 44821" makes two tasks, and the note looks like it is
 needed on both. But if processing did its job, the next actions are "pay £400 to the landlord"
 and "send meter reading 44821", and neither task needs the raw note at all. **Pressure to
-attach one capture to two tasks is usually a symptom of not splitting the capture**, which is
-what processing is for. The constraint turns into a useful prompt rather than a limitation.
+attach one capture to two tasks is usually a sign the next actions are not concrete enough**,
+which is the thing processing exists to fix. The constraint turns into a useful prompt rather
+than a limitation.
+
+There is deliberately **no "split a capture" operation**, and an earlier draft of this section
+implied one by saying the capture should have been split. It should not: the capture is a
+record of what arrived and splitting it would rewrite that. The two resolutions are writing
+concrete next actions, as above, and when a fact genuinely has to appear on a second task,
+writing it there, which is the escape hatch below.
 
 When a fact genuinely does serve two tasks, there is an escape hatch that costs a deliberate
 act: **write it on the second task**, which creates a second capture, born attached. One copy
@@ -179,7 +186,7 @@ reopen it, delete it), and state that changes nothing you would do has not earne
 
 | | From | Action | To | Rule |
 | --- | --- | --- | --- | --- |
-| T1 | unprocessed | process | processed | Sets `processed_at`. May create one or more tasks, may attach, may do neither. The four UI actions in section 7 are all this transition with different arguments. |
+| T1 | unprocessed | process | processed | Sets `processed_at`. May create one or more tasks, may attach to at most one, may do neither. The four UI actions in section 7 are all this transition with different arguments. Creating several tasks leaves **no relational trace** that they share an origin: see section 8. |
 | T2 | unprocessed | attach to a task | processed, attached | Attaching implies processing, so this is one action rather than two. |
 | T3 | processed, attached | detach | processed, unattached | |
 | T4 | processed, attached | move to another task | processed, attached elsewhere | One action, so a mis-filed note is one step to fix rather than a detach-then-attach dance. |
@@ -304,7 +311,7 @@ create and whether they attach, which is where the difference always actually li
 capture is a decision per capture, and the sweep is where people quit. So it attaches by
 default when there is one task to attach to. When processing makes several tasks there is no
 non-arbitrary default, so you pick, and that prompt is useful: being unsure which task needs
-the note is the signal that the capture should have been split.
+the note is the signal that the next actions are not concrete enough yet.
 
 ## 8. Your questions, answered
 
@@ -351,6 +358,32 @@ activity marker so two-minute jobs stayed countable. It does not. Those are now 
 created complete, so they appear in the Done view and count in `tasks_completed` like any other
 finished task, which was the whole point of the change. The original bug was that `done_now`
 was invisible, and being an ordinary completed task fixes it without a special case.
+
+### "Does processing really create one or more tasks?"
+
+Yes, but it means much less than it did before source was dropped, and the honest statement is
+worth having in writing.
+
+**What it used to mean.** D25 said one item could produce several tasks and *each task keeps
+`item_id`*. That was a structural claim: the tasks were linked to their origin and to each
+other through it.
+
+**What it means now.** `tasks.item_id` is gone and a capture attaches to at most one task, so
+processing a capture into three tasks produces three tasks, at most one of which is attached to
+the capture. The other two are **indistinguishable from directly created tasks**. Multi-task
+processing is now a convenience of the processing screen, not a property of the data model, and
+D25 is retired rather than restated.
+
+The only surviving record is in history, where it belongs: `activity_events` writes
+`item_processed` with `count`, so "that capture produced three tasks" is answerable from the
+log even though nothing in the live data says so.
+
+**Why keep it anyway.** Because the alternative fails the research. If a capture holds two
+things to do and the screen only lets you make one task, the second thing has to be remembered
+and created separately, and forgetting it is precisely the open loop the Zeigarnik row is
+about. The requirement is not "one capture may own many tasks", it is **processing must never
+force you to drop part of a capture**. The multi-task affordance exists to satisfy that, and it
+needs no relation to do its job.
 
 ### "Is the capture used for a task different from one that serves as material?"
 
@@ -609,8 +642,9 @@ the migration is now one column added and three dropped.
 
 **Docs.** New rows in the Changes sections, never edits to existing rows:
 
-- `decisions.md`: replacing D24 (outcomes, which stop existing), D25 and D27 (one capture,
-  several tasks, and direct tasks, both restated against the one relation), D26 and D65
+- `decisions.md`: replacing D24 (outcomes, which stop existing), D25 (retired, not restated:
+  processing may still make several tasks but nothing links them, see section 8), D27 (direct
+  tasks, restated as a task with no material), D26 and D65
   (archive), D28 (the next-action default), D62 and D80 (sweep derived, review removed,
   `items_dismissed` added), D63 (the purge rule), D68 (undo versus reopen), D76 (the two list
   orders), D82 (dropping `activity_events.outcome`), plus new rows for material and for capture
