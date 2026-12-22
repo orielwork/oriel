@@ -346,13 +346,19 @@ stateDiagram-v2
 flowchart TB
   subgraph TASK[A task, in any status: open, done or dropped]
     TITLE[title]
-    NA[next action, required]
+    DESC[description: context carried<br/>over from the capture, optional]
+    STEPS[steps, ordered. The next action<br/>is the first incomplete one]
     CUE[cue: when and where, optional]
     PLAN[planned_for + rank, set by Plan]
-    MAT[material: zero or more captures]
+    MAT[material: zero or more captures,<br/>the exception not the default]
   end
-  SESS[A session runs on the next action<br/>and shows the material] --- TASK
+  SESS[A session opens on the next action,<br/>shows the material, and lets you<br/>add steps as you go] --- TASK
 ```
+
+**The description is new**, and it is what makes transcription work: a paragraph of rationale is
+not a step, so without it there is nowhere for non-actionable context to go and the capture has
+to stay attached to carry it. With it, processing can move the context across and material drops
+back to being the exception.
 
 **Capture.** Unchanged, and it must stay unchanged: seconds, no decisions, design rule 1. The
 only addition is that a note written on a task is also a capture, born attached.
@@ -362,7 +368,7 @@ create and whether they attach, which is where the difference always actually li
 
 | Action | Creates | Attaches the capture? |
 | --- | --- | --- |
-| Make a task | One or more open tasks, each with steps | **No.** Write the steps; the capture becomes a receipt |
+| Make a task | One or more open tasks, each with a title, a first concrete step, and optionally a description and a cue | **No.** The context is carried across; the capture becomes a receipt |
 | Already done | One task, created with `status = done` and `completed_at` set | No |
 | Add to a task | Nothing | Yes, to the task you pick. This is T2 and the deliberate case |
 | Dismiss | Nothing | No |
@@ -580,6 +586,104 @@ The important part is that **the benefit does not depend on the risky half.** Se
 tasks come from processing writing steps, not from processing assigning days. Keeping Plan
 separate costs nothing that the proposal was trying to buy.
 
+### "Does the research back planning in the sweep, or planning before a session?"
+
+The most useful question asked of this document, and the research answers it, but not with
+either option. Three findings pull in different directions and they divide by **what kind** of
+planning, not by when planning happens in general.
+
+**The cue must be formed in advance, and this part is decisive.** An implementation intention
+works by linking a situational cue to a response *before* the opportunity arrives, so that the
+cue fires the action. Forming it at the moment you begin is not an implementation intention at
+all, it is just starting. Since this carries the largest effect the research quotes, it is the
+mechanism to protect: the cue cannot wait for session time.
+
+**Intrusion relief wants planning early.** Masicampo and Baumeister found an unfinished goal
+keeps surfacing until a plan exists, so relief arrives when the plan does and the earliest
+reasonable point wins. That is the sweep.
+
+**Decomposition wants to happen late.** The procrastivity source already in `research.md` is
+about avoidance that looks like productivity, and enumerating eight steps during a sweep is the
+textbook case. The "smallest first step" row supports having *a* concrete first step, not all
+of them.
+
+So the answer is a split:
+
+| What | When | Why |
+| --- | --- | --- |
+| Title, description, the **first** concrete step | In the sweep | Intrusion persists until a plan exists |
+| The cue | In the sweep, or at Plan, but **always in advance** | Implementation intentions only work before the opportunity |
+| The day and the order | At Plan | Needs the whole candidate set in view, see the question above |
+| Remaining steps | **As the work happens** | Upfront enumeration is the procrastivity hazard |
+
+**So a session must not open with a planning step.** The proposal that creating a task only
+describes it, with "plan it" as the first action of every session, is the one part to reject
+outright. It defeats the cue mechanism, which needs the if-then to pre-date the moment of
+action, and it puts a planning ritual at the hardest moment: the smallest-first-step finding is
+about getting an avoided task *started*, and opening a session with "now decompose this" invites
+procrastination exactly where friction is most expensive.
+
+The salvageable half is real and is adopted: **a session opens on the existing next action and
+lets you add steps as you discover them.** The difference is between permitting decomposition
+during the work and requiring it before the work can start.
+
+### "Should a capture be processable more than once, with a process count?"
+
+No, and avoiding the situation is cheaper than modelling it.
+
+**Processing is one operation, in one transaction.** It may create several tasks within that
+operation but it cannot half-finish: abandon it and nothing is created, so no partial state
+exists and `processed_at` is set exactly once. If a capture genuinely needs a later second pass,
+that is reopen (T6) and process again, which overwrites the one timestamp.
+
+That dissolves the ambiguity raised in review, where two passes separated by a long gap could
+not both be represented by one `processed_at`. And the analysis the count was for is already
+free: **`activity_events` records every processing event with its own timestamp**, so "how many
+times, and when" is answerable from the log. The same pattern removed the outcome enum and the
+sweep endpoint.
+
+Worth naming the sharper hazard in partial processing, which is not the timestamp: you return a
+week later having forgotten that two tasks were already made, and make them again. Provenance is
+the only thing that would prevent it, and provenance was deliberately dropped, so keeping
+processing atomic is what keeps that door shut.
+
+### "Where does the text actually live, once context moves to the task?"
+
+This is the tension review did not resolve, and it has to be settled before building.
+
+Moving context into the task's description while keeping the capture so it can carry
+`processed_at` means **the same text exists twice**. That is the duplication that ruled out a
+task `notes` field earlier, except now it is the normal path rather than a rare escape hatch.
+
+Three coherent end-states:
+
+| | Text lives | Processed view | Undo |
+| --- | --- | --- | --- |
+| **Keep the capture and its text** | Twice | Useful, the original is readable | Full |
+| **Move the text, keep a receipt** | Once | A log with no content | Operation window only |
+| **Delete the capture on processing** | Once | Nothing, only the activity log | Tombstone window only |
+
+**Recommended: keep the capture and its text.** For a single-user local tool, data loss is the
+worst outcome, and duplication costs only a privacy caveat the user can collapse whenever they
+like by deleting the capture. The second option should be rejected outright: moving the text
+destroys the original phrasing, discards collector payloads, and makes a mis-processed capture
+unrecoverable, which is the wrong trade for an audience that mis-taps.
+
+### "Should an irrelevant capture just be deleted instead of dismissed?"
+
+No, and the instinct is inverted, because of **where the only copy lives**.
+
+- **Irrelevant capture:** nothing was transcribed, so the capture holds the *only* copy of the
+  text. Deleting it starts a `purge_after_days` clock after which it is gone for good. This is
+  the case that most deserves indefinite recoverability.
+- **Processed into a task:** the content is now in the task, so deleting the capture loses
+  nothing. This is where deleting is actually safe.
+
+So dismiss stays, and it stays for precisely the case the review wanted to delete. A judgement
+that something is noise is the judgement most worth being able to revisit, and Processed exists
+for exactly that. Deleting remains available everywhere, and after transcription it is the
+natural tidy-up.
+
 ### "What is a plan? Does it require subtasks?"
 
 **No, and the confusion is my fault for compressing it into a node label.**
@@ -758,13 +862,17 @@ disappearing.
 **2. Material.** One nullable `captures.task_id`, an "add to a task" processing action, attach,
 detach and move from both sides, and a material list on the task and in the session.
 
-**3. Notes on a task.** Which is just material created in place: a capture with source `task`,
+**3. `tasks.description`.** Nullable text, holding context carried across from the capture at
+processing time. This is what makes a task self-contained, and therefore what lets material stop
+being the default (section 9).
+
+**4. Notes on a task.** Which is just material created in place: a capture with source `task`,
 born processed and attached. No new storage.
 
-**4. `items_dismissed` in `daily_stats`.** A derived count, from activity rows where no task
+**5. `items_dismissed` in `daily_stats`.** A derived count, from activity rows where no task
 was created and nothing was attached. One column, no new event type.
 
-**5. A quiet day progress readout, always visible.** The monitoring row is marked Strong and is
+**6. A quiet day progress readout, always visible.** The monitoring row is marked Strong and is
 unusually specific: *how often* you monitor drives the effect. Stats being a screen you
 navigate to means you monitor rarely, so the day's progress belongs in the shell: "3 of 7
 done", and perhaps focus time.
@@ -774,7 +882,7 @@ The resolution is worth writing down: **"3 of 7 today" is monitoring; "5 day str
 score.** The research backs the first strongly and the second weakly, and design rule 7 says
 weak evidence is never structural. So: a readout, no streaks, no celebration, quiet type.
 
-**6. The plan form writes the if-then sentence.** Today `trigger` is an optional free-text
+**7. The plan form writes the if-then sentence.** Today `trigger` is an optional free-text
 field. The finding behind it carries the largest effect the research quotes (roughly double
 follow-through, d ≈ 0.99), and the form can do the work:
 
@@ -926,6 +1034,10 @@ without replacement; each task's `next_action` becomes its first step. One user'
 first incomplete step rather than a column, and touch the task detail screen and the session
 screen. They share the task-table migration with everything above, which is why bundling them
 into this cycle is cheaper than following it.
+
+**`tasks.description`**, nullable text, is the other new column. It is what lets processing
+carry non-actionable context across instead of leaving the capture attached to hold it, and it
+is the reason material can stop being the default.
 
 **Order.** Before #69 (Deleted) and #70 (capture offering an item or a task), since both touch
 processing and the capture views, and before the release (#33). The current Inbox slice (#66) is
