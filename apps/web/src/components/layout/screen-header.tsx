@@ -1,8 +1,9 @@
-import { ChevronRight, Ellipsis, Plus } from "lucide-react";
+import { ChevronRight, Ellipsis, Plus, SquarePen } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { CAPTURE_SHORTCUT, shortcutLabel } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { type Screen, type ScreenView, viewPath } from "@/routes/screens";
 
@@ -42,6 +43,7 @@ interface ScreenHeaderProps {
   toggle?: ReactNode;
   onAction: () => void;
   onQuickActions: () => void;
+  onCapture?: (() => void) | undefined;
 }
 
 export function ScreenHeader({
@@ -53,6 +55,7 @@ export function ScreenHeader({
   toggle,
   onAction,
   onQuickActions,
+  onCapture,
 }: ScreenHeaderProps) {
   const tabs = screen?.views !== undefined && screen.viewsInSidebar !== true;
 
@@ -83,27 +86,45 @@ export function ScreenHeader({
         ) : null}
 
         {screen?.action ? (
-          <>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="shrink-0"
+                aria-label="Quick actions"
+                onClick={onQuickActions}
+              >
+                <Ellipsis className="size-4 text-muted-foreground" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Quick actions</TooltipContent>
+          </Tooltip>
+        ) : null}
+
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          {onCapture ? (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="shrink-0"
-                  aria-label="Quick actions"
-                  onClick={onQuickActions}
-                >
-                  <Ellipsis className="size-4 text-muted-foreground" />
+                <Button variant="ghost" size="icon-sm" aria-label="Capture" onClick={onCapture}>
+                  <SquarePen className="size-4 text-muted-foreground" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Quick actions</TooltipContent>
+              <TooltipContent className="flex items-center gap-1.5">
+                Capture
+                <kbd className="rounded-sm border border-primary-foreground/25 px-1 font-sans text-[10px] text-primary-foreground/80">
+                  {shortcutLabel(CAPTURE_SHORTCUT)}
+                </kbd>
+              </TooltipContent>
             </Tooltip>
-            <Button variant="outline" size="sm" className="ml-auto shrink-0" onClick={onAction}>
+          ) : null}
+          {screen?.action ? (
+            <Button variant="outline" size="sm" onClick={onAction}>
               <Plus className="size-4" />
               {screen.action}
             </Button>
-          </>
-        ) : null}
+          ) : null}
+        </div>
       </div>
 
       {tabs && screen ? (

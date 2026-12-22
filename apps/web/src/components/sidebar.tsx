@@ -198,7 +198,7 @@ export function SidebarContent({
   const [searchParams] = useSearchParams();
   const activeView = searchParams.get("view");
   const settings = activeScreen(pathname)?.viewsInSidebar === true;
-  const inboxCount = useInboxCount().data?.label;
+  const inboxCount = useInboxCount();
   const session = useActiveSession().data;
   const initial = workspaceName.trim().charAt(0).toUpperCase() || "O";
 

@@ -60,9 +60,10 @@ back to the app above them. Switching between the app's rows and the settings se
 animates.
 
 The sidebar's header carries the collapse toggle, search and the capture action, which is
-available from every screen. The foot carries the session bar and the workspace menu. While
-a session is active the bar shows its elapsed time and state and opens the Focus screen
-[F05, F11].
+available from every screen. On a phone the sidebar is behind the drawer, so the screen
+header carries the capture action as well. The foot carries the session bar and the
+workspace menu. While a session is active the bar shows its elapsed time and state and
+opens the Focus screen [F05, F11].
 
 Each screen opens with a header of two rows: the screen's name with its count and its
 actions, including the primary action (`New item` on Inbox, `New task` on Tasks) and a
@@ -90,7 +91,8 @@ queries refresh when it saves [F11].
 | Settings, Workspace | Settings | Workspace name, day settings, retention settings and `last_purged_at` |
 | Settings, Activity | Settings | Explains the activity log behind the stats and erases it, the only client surface for `DELETE /v1/activity` |
 
-Item and task details open as a page on phone and as a drawer on desktop.
+Item and task details open as a page on phone and as a drawer on desktop. The open record
+is carried in the URL beside the view, as `?item=`, so a detail can be reloaded or shared.
 
 ## 5. Interaction rules
 

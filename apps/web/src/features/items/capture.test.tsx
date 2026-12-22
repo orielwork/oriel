@@ -55,6 +55,17 @@ describe("capture", () => {
 
     expect(await screen.findByText("The text is too long.")).toBeInTheDocument();
   });
+
+  it("captures from the screen header on a phone", async () => {
+    matchViewport(false);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    renderApp(["/stats"]);
+
+    await user.click(await screen.findByRole("button", { name: "Capture" }));
+
+    expect(await screen.findByLabelText("What is on your mind?")).toBeInTheDocument();
+  });
 });
 
 describe("capture layering", () => {

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   createBrowserRouter,
   Navigate,
@@ -9,13 +10,19 @@ import { WorkspaceLayout } from "@/components/layout/workspace-layout";
 import { LoadingScreen } from "@/components/loading-screen";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useDelayed } from "@/hooks/use-delayed";
+import { InboxRoute } from "./routes/inbox";
 import { LoginRoute } from "./routes/login";
 import { NotFoundRoute } from "./routes/not-found";
 import { PlaceholderRoute } from "./routes/placeholder";
-import { screens, settingsScreen, tasksScreen } from "./routes/screens";
+import { inboxScreen, screens, settingsScreen, tasksScreen } from "./routes/screens";
 import { SettingsRoute } from "./routes/settings";
 
 const LOADER_DELAY_MS = 150;
+
+const screenElements: Record<string, ReactNode> = {
+  [inboxScreen.path]: <InboxRoute />,
+  [settingsScreen.path]: <SettingsRoute />,
+};
 
 function RootLayout() {
   const navigation = useNavigation();
@@ -69,12 +76,7 @@ export const routes: RouteObject[] = [
           { path: "today", element: <Navigate to={tasksScreen.path} replace /> },
           ...screens.map((screen) => ({
             path: screen.path.slice(1),
-            element:
-              screen.path === settingsScreen.path ? (
-                <SettingsRoute />
-              ) : (
-                <PlaceholderRoute screen={screen} />
-              ),
+            element: screenElements[screen.path] ?? <PlaceholderRoute screen={screen} />,
           })),
         ],
       },

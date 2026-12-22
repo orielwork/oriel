@@ -1,13 +1,16 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
+import { toast } from "sonner";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
 import { forgetToken } from "@/lib/token";
 import { server } from "./server";
 
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 
+// Sonner keeps its toasts in module state, so they outlive the component unless cleared.
 afterEach(() => {
   cleanup();
+  toast.dismiss();
   server.resetHandlers();
   forgetToken();
   localStorage.clear();

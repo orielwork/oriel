@@ -69,7 +69,7 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
   const visible = docked || (isDesktop ? revealed : drawerOpen);
 
   const workspace = useWorkspace();
-  const inboxCount = useInboxCount().data?.label;
+  const inboxCount = useInboxCount();
   const workspaceName = workspace.data?.name ?? "Workspace";
   const location = useLocation();
   const current = activeScreen(location.pathname);
@@ -209,9 +209,10 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
       window.setTimeout(() => target?.focus(), 0);
     }
   };
+  const onInbox = current?.path === inboxScreen.path;
   const search = () => toast("Search arrives with the command palette.");
   const newTask = () => toast("Creating tasks arrives with the Tasks screen.");
-  const quickActions = () => toast("Selecting and deleting arrive with the lists.");
+  const quickActions = () => toast("Filters and bulk actions arrive with a later slice.");
   useShortcut(CAPTURE_SHORTCUT, capture);
   useShortcut(SEARCH_SHORTCUT, search);
   useSequence(
@@ -321,8 +322,9 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
             crumb={crumb}
             title={section?.label ?? current?.label}
             view={activeView}
-            count={current?.path === inboxScreen.path ? inboxCount : undefined}
-            onAction={current?.path === inboxScreen.path ? capture : newTask}
+            count={onInbox && activeView?.value === "inbox" ? inboxCount : undefined}
+            onAction={onInbox ? capture : newTask}
+            onCapture={!isDesktop && !onInbox ? capture : undefined}
             onQuickActions={quickActions}
             toggle={
               docked ? null : (
