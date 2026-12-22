@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { createApp } from "@oriel/api";
 import { DEFAULT_WORKSPACE_NAME } from "@oriel/core";
 import { createDatabase, createRepository, ensureWorkspace, migrateDatabase } from "@oriel/db";
@@ -6,6 +7,7 @@ import { ConfigError, readConfig } from "@server/config";
 import { getConnInfo } from "@server/conninfo";
 import { createDatabaseClient, ensureDatabaseDirectory, migrationsFolder } from "@server/database";
 import { createLogger } from "@server/logger";
+import { serveWeb } from "@server/web";
 
 async function main() {
   const config = readConfig(process.env);
@@ -32,6 +34,7 @@ async function main() {
     auth: staticTokenAuthenticator(config.token, workspace.id),
   });
 
+  const webRoot = join(import.meta.dir, "web");
   const app = createApp(adapters, {
     getConnInfo,
     trustedProxyHops: config.http.trustedProxyHops,
@@ -40,13 +43,14 @@ async function main() {
     rateLimit: config.http.rateLimit,
     allowedIps: config.http.allowedIps,
     deniedIps: config.http.deniedIps,
+    serveStatic: (request) => serveWeb(request, webRoot),
   });
 
   const server = Bun.serve({
     hostname: config.server.host,
     port: config.server.port,
     idleTimeout: config.server.idleTimeoutSeconds,
-    fetch: (request, server) => app.fetch(request, server),
+    fetch: (request, bunServer) => app.fetch(request, bunServer),
   });
 
   logger.info(

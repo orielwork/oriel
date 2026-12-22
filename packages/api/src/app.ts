@@ -29,6 +29,7 @@ export interface HttpOptions {
   rateLimit?: { requests: number; windowSeconds: number };
   allowedIps?: string[];
   deniedIps?: string[];
+  serveStatic?: (request: Request) => Promise<Response | null>;
 }
 
 export function createApp(adapters: Adapters, options: HttpOptions = {}) {
@@ -71,6 +72,17 @@ export function createApp(adapters: Adapters, options: HttpOptions = {}) {
 
   if (options.rateLimit && options.rateLimit.requests > 0) {
     app.use("*", rateLimit({ ...options.rateLimit, clientIp }));
+  }
+
+  if (options.serveStatic) {
+    const { serveStatic } = options;
+    app.use("*", async (c, next) => {
+      const response = await serveStatic(c.req.raw);
+      if (response) {
+        return response;
+      }
+      await next();
+    });
   }
 
   app.use("*", authentication());

@@ -1,0 +1,86 @@
+import {
+  createBrowserRouter,
+  Navigate,
+  Outlet,
+  type RouteObject,
+  useNavigation,
+} from "react-router";
+import { WorkspaceLayout } from "@/components/layout/workspace-layout";
+import { LoadingScreen } from "@/components/loading-screen";
+import { useAuth } from "@/features/auth/auth-provider";
+import { useDelayed } from "@/hooks/use-delayed";
+import { LoginRoute } from "./routes/login";
+import { NotFoundRoute } from "./routes/not-found";
+import { PlaceholderRoute } from "./routes/placeholder";
+import { screens, settingsScreen, tasksScreen } from "./routes/screens";
+import { SettingsRoute } from "./routes/settings";
+
+const LOADER_DELAY_MS = 150;
+
+function RootLayout() {
+  const navigation = useNavigation();
+  const navigating = useDelayed(navigation.state !== "idle", LOADER_DELAY_MS);
+
+  return (
+    <>
+      <Outlet />
+      {navigating ? <LoadingScreen /> : null}
+    </>
+  );
+}
+
+function ProtectedLayout() {
+  const { token } = useAuth();
+
+  if (!token) {
+    return <Navigate to="/login" replace />;
+  }
+  return <WorkspaceLayout />;
+}
+
+function NotFoundGate() {
+  const { token } = useAuth();
+
+  if (!token) {
+    return (
+      <div className="flex min-h-svh flex-col bg-background">
+        <NotFoundRoute />
+      </div>
+    );
+  }
+
+  return (
+    <WorkspaceLayout>
+      <NotFoundRoute />
+    </WorkspaceLayout>
+  );
+}
+
+export const routes: RouteObject[] = [
+  {
+    element: <RootLayout />,
+    children: [
+      { path: "/login", element: <LoginRoute /> },
+      {
+        path: "/",
+        element: <ProtectedLayout />,
+        children: [
+          { index: true, element: <Navigate to={tasksScreen.path} replace /> },
+          { path: "today", element: <Navigate to={tasksScreen.path} replace /> },
+          ...screens.map((screen) => ({
+            path: screen.path.slice(1),
+            element:
+              screen.path === settingsScreen.path ? (
+                <SettingsRoute />
+              ) : (
+                <PlaceholderRoute screen={screen} />
+              ),
+          })),
+        ],
+      },
+      { path: "*", element: <NotFoundGate /> },
+    ],
+  },
+];
+
+export const router = createBrowserRouter(routes);
