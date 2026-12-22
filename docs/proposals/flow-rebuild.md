@@ -301,7 +301,7 @@ you mis-tapped after the toast has gone. No badge, no promotion in the sidebar, 
 | archive | **Older** and **Processed** | One misnamed view splits into two correctly named ones. "Older" is deliberately boring: it should not attract you. "Stale" would be a judgement, which design rule 5 forbids | High |
 | reference | *removed* | Section 11 | High |
 | material | *removed* | Revision 4. There is no word for it because there is no such thing | High |
-| discarded | **dismiss** | An action name, not a state. "Discard" sounds like deletion and real deletion exists; dismiss is "I looked and chose nothing" | Medium |
+| discarded | **dismiss** | An action name, not a state. "Discard" sounds like deletion and real deletion exists; dismiss is "I looked and chose nothing". Explicitly **not** "ignore", for the reason below | Medium |
 | done now | **already done** | Also an action name. Section 11 | Medium |
 | sweep | **process** | "Sweep" is a colloquialism that looks familiar. The verb is process, so the ritual is processing | Medium |
 | trigger | **when** in the UI, **cue** in the docs | "Cue" is the research's own word. "Trigger" carries other connotations for this audience | Medium |
@@ -513,7 +513,12 @@ are writing concrete steps, and where context genuinely belongs on a second task
 
 Yes, as an action name.
 
-**What it does:** sets `processed_at` and nothing else. The state it leaves is the same one
+**What it does, precisely:** sets `processed_at`, which moves the capture from the Inbox to
+Processed, and writes an `item_processed` activity event with no task created and no task
+touched, which is what makes a dismissal countable. It does not delete the capture, does not
+alter its text, and does not touch any task. One state change and one log line.
+
+It can be reopened back to the Inbox at any time. The state it leaves is the same one
 reached by making a task, which is why it is not stored separately.
 
 **What it is not:** a delete.
@@ -528,6 +533,26 @@ reached by making a task, which is why it is not stored separately.
 **Why it has to exist:** without it, clearing a non-actionable capture out of the inbox means
 deleting it, which makes a data-removal operation the routine sweep action and tombstones every
 piece of noise you ever received.
+
+**Why it is not called "ignore".** Two reasons, and the first is functional.
+
+**Oriel already has ignoring, and it is a different behaviour.** Ignoring a capture means not
+processing it: it stays in the Inbox and ages into Older. That is real, it is the re-entry
+mechanism behind design rule 6, and it is already built. A control labelled Ignore that actually
+marked things processed would collide with it directly.
+
+**And dismissing is a decision, where ignoring is the absence of one.** The loop closes because
+you judged the thing, not because it left the screen, which is the Zeigarnik argument this whole
+redesign rests on. Naming the one action whose entire value is the judgement after a non-action
+would undercut the mechanism, since skipping something leaves the loop open.
+
+Read as a set, the three sweep actions answer one question, *what does this mean for my work?*
+It means work; it meant work and is done; it means nothing. "Ignore" answers a different
+question, *will I deal with this?*, and leaving the capture in the Inbox already answers that one.
+
+If "dismiss" reads as too formal, **"Not relevant"** or **"Nothing to do"** keep the judgement.
+Avoid "skip" (implies deferral), "drop" (taken by task status) and "discard" (sounds like
+deletion).
 
 ### "Should an irrelevant capture just be deleted instead?"
 
