@@ -30,7 +30,7 @@ record connecting them lives in the activity log, for analysis.
 
 | You choose | What happens |
 | --- | --- |
-| **Make a task** | You write the title, the first step and any context worth keeping. The capture becomes a receipt |
+| **Make a task** | You write the title, the first step and any context worth keeping. The capture keeps its text and is marked as dealt with |
 | **Already did it** | Makes a task that is already finished, so it counts in the day |
 | **Dismiss** | You looked and it does not matter. It stays in Processed in case you were wrong |
 
@@ -214,7 +214,7 @@ the capture and the task's description. Three end-states were considered:
 | | Text lives | Processed view | Undo |
 | --- | --- | --- | --- |
 | **Keep the capture and its text** | Twice | Useful, the original is readable | Full |
-| **Move the text out, keep a receipt** | Once | A log with no content | Operation window only |
+| **Move the text out, keep a contentless stub** | Once | A log with no content | Operation window only |
 | **Delete the capture on processing** | Once | Nothing, only the activity log | Tombstone window only |
 
 **The first is recommended.** For a single-user local tool, data loss is the worst outcome, and
@@ -247,6 +247,25 @@ One field. `processed_at` is null or a time.
 
 Two states. `deleted_at` and `deletion_token` are orthogonal and behave as they already do
 (D58, D83), which is why Deleted is a view rather than a state here.
+
+### What a processed capture actually is
+
+Worth stating plainly, because earlier drafts called it a "receipt" and that word was both vague
+and used elsewhere in this document for the opposite thing (the rejected option where the text is
+moved out and a contentless stub remains).
+
+**A processed capture is the original, unchanged.** It keeps its full text, `processed_at` is set,
+and it appears in Processed. Nothing is taken out of it and nothing links it to any task.
+
+It is kept for two reasons and no others:
+
+1. **Undo.** You mis-processed, so reopening puts the original back in the Inbox.
+2. **Verification.** You suspect you transcribed badly or dropped a detail, so you read the
+   original and check.
+
+**The program never reads it.** It is listed, and it can be reopened, and that is the whole of its
+remaining function. A processed capture is inert: it exists for you, not for the system, which is
+why nothing is lost by deleting it once you are confident the task says what it needs to.
 
 ### Transitions
 
@@ -671,7 +690,8 @@ description throughout.
 
 **A. The morning sweep.** Seven captures. "Dentist said 6 months, night guard ready, 0244..."
 becomes two tasks: "Book the follow-up" with the step "call the dentist on 0244 123456", and "Pick
-up the night guard". The number is in the step, so the capture is now just a receipt in Processed.
+up the night guard". The number is in the step, so the capture moves to Processed with its text
+intact and nothing else to do.
 A newsletter link is dismissed and sits there too. "Tax reference GB4471" is added to the existing
 "File the tax return" task, appending to its description. "Reply to Ama" is replied to on the spot
 and becomes a task created complete, counting in `tasks_completed`. Nothing has been planned yet.
