@@ -143,6 +143,66 @@ act: **write it on the second task**, which creates a second capture, born attac
 per piece of work, made on purpose. No linking, no library. Two captures the user chose to
 create is a different thing from one text the system stored twice, which is what D61 was about.
 
+### The four options, scenario by scenario
+
+The cardinality question came back twice, so here is the full comparison rather than a verdict.
+Four options:
+
+1. **No relation.** Processing creates tasks; a capture never attaches. Context must be
+   transcribed into the task's own fields.
+2. **One to one.** A capture attaches to at most one task. The proposal.
+3. **Narrow many to many.** A capture may attach to several tasks, but only ones it created.
+4. **Full many to many.** Any capture, any number of tasks, any time.
+
+And nine scenarios:
+
+| | Scenario | 1. None | 2. One | 3. Narrow | 4. Full |
+| --- | --- | --- | --- | --- | --- |
+| S1 | Atomic capture, one task, context useful: "call the dentist, 0244..." | Transcribe into the next action. Works | Attached by default | Same as 2 | Same as 2 |
+| S2 | Atomic capture, one task, context redundant: "fix the sink" | Perfect, nothing kept | Detach, or it sits collapsed | Same as 2 | Same as 2 |
+| S3 | Non-atomic, one containing outcome: the vendor X decision | **Fails.** A paragraph of rationale has nowhere to live | One task, one attachment, every step sees it | Same as 2 | Same as 2 |
+| S4 | Non-atomic, unrelated outcomes, no shared context: Sam's message | Fine | Attaches to the first; the other needs nothing | Same as 2 | Same as 2 |
+| S5 | Non-atomic, unrelated outcomes, **shared** context | **Fails** like S3 | **Costs retyping** on the second task | Solved | Solved |
+| S6 | A capture arrives later for an existing task: the tax reference | **Fails completely.** Nowhere to put it | Attach (T2 or T5) | Same as 2 | Same as 2 |
+| S7 | Noise: a newsletter link | Fine | Dismiss | Same as 2 | Same as 2 |
+| S8 | A note written on a task mid-session: the portal URL | **Fails.** No note surface at all | Born attached | Same as 2 | Same as 2 |
+| S9 | One fact needed by two separate pieces of work over time | Fails | **Refused by design** | Refused | **Permitted** |
+
+What the table shows:
+
+**Option 1 is dead.** S6 and S8 are not edge cases, they are the whole reason material exists,
+and it fails both.
+
+**Options 2, 3 and 4 differ in exactly two rows, S5 and S9.** Everything else is identical, so
+the entire decision is those two scenarios.
+
+**Option 3 is the worst of the four, and I was wrong to offer it as a middle ground.** To
+enforce "only tasks it created", the system has to store which tasks it created, which is
+provenance, the thing dropped in the first revision. So option 3 costs a join table *and* a
+restored provenance record. The only way to avoid that is to permit attachment solely during
+the processing request and forbid it afterwards, which breaks S6 and T5, the ability to change
+your mind. It is more expensive than option 4 and less capable.
+
+**So the real choice is 2 versus 4, and it reduces to one question: should S9 be possible?** S9
+is the reusable-fact store. Permit it and Oriel can hold facts that outlive any single piece of
+work; refuse it and the schema cannot express a library.
+
+**Subtasks landing in v0.1 shrinks option 4's remaining advantage to almost nothing.** S3 used
+to be the strongest case for many-to-many and is now handled by one task with steps. That
+leaves S5, and S5 is unstable: shared context between two outcomes nearly always admits a
+containing outcome, because **the shared context is usually what the outcome is about**. "I'm
+on leave next week, so cover the standup and review Priya's PR" has a natural parent. So does
+"the office is shut Friday, so reschedule the call and stand the contractor down". Each time I
+try to build S5, it collapses into S3.
+
+Which leaves option 4's genuine advantage as S9 alone: the case being deliberately refused.
+
+**The honest cost of option 2**, stated once more so it is not buried: when S5 does not
+collapse, the same text ends up in two captures, so deleting one leaves the other. Option 4
+would be one capture and one delete, which is better for D58 and closer to D61's spirit. That
+cost is real, and it is paid to keep a library structurally impossible rather than culturally
+discouraged, because what the schema permits is what behaviour drifts toward.
+
 ### Why material points and never copies
 
 The obvious alternative is to give tasks a `notes` text field and have "add to task" append
@@ -229,7 +289,7 @@ when it was processed and what it is attached to, which is all there is to show.
 | done now | **already done** | Also an action name, not a state. See section 11. | Medium |
 | sweep | **process** | "Sweep" is a colloquialism that looks familiar. The verb is process, so the ritual is processing. | Medium |
 | trigger | **when** in the UI, **cue** in the docs | "Cue" is the research's own word. "Trigger" carries other connotations for this audience. | Medium |
-| next action | **next action** | Concrete, and it matches design rule 2 exactly. Keep, and see section 9 on what happens to it if subtasks arrive. | High |
+| next action | **next action** | Concrete, and it matches design rule 2 exactly. Keep the term, but section 9 turns it into a read of the task's first incomplete step rather than a column of its own. | High |
 | triage | *define or cut* | A placeholder in `web.md` with no stated behaviour. I think it meant bulk-planning the backlog, which belongs inside Backlog as a mode, not as a word nobody can define. | High |
 | backlog | **backlog** | Standard, and the task equivalent of Older. Keep. | High |
 | attachments (v0.2, #36) | **files** | Plain, and it stops overlapping "material". | Medium |
@@ -425,7 +485,7 @@ So the two features answer different capture shapes and neither substitutes for 
 
 | Capture shape | Answer |
 | --- | --- |
-| One outcome, several steps | One task with subtasks, when they arrive (section 9) |
+| One outcome, several steps | One task with steps (section 9) |
 | Several unrelated outcomes | Several tasks. No subtask structure holds them without a fake parent |
 | An automated source bundling several things | The collector's bug, by the rule above |
 
@@ -548,7 +608,7 @@ So: justified, with a real and cited hazard. The hazard is not subtasks, it is *
 as an upfront ritual**. A checklist you build before starting is procrastivity. A next step you
 discover as you go is the evidence working for you.
 
-### The shape I would build, when we build it
+### The shape to build
 
 **A task has an ordered list of steps, and the next action is the first incomplete step.**
 
@@ -588,17 +648,33 @@ a GitHub issue is one task, which you may then divide into steps as you work it.
 the collector rule in section 8 and the subtask model here reinforce each other rather than
 conflict. Multi-task processing is for the share sheet, not for collectors.
 
-### My recommendation: not this cycle, and nothing here blocks it
+### Settled: subtasks are in v0.1
 
-This cycle is already a rename, a state machine and four views. Adding subtasks on top is how a
-cycle stops shipping. Defer it, with one guarantee in hand: because `next_action` is a required
-non-blank text field today, turning it into "the first step" later is a data migration and
-nothing more. No decision in this proposal needs revisiting.
+An earlier draft recommended deferring them to keep this cycle shippable. That was overruled,
+and the counter-argument it conceded is the deciding one: this cycle already rewrites the task
+table and the spec, so bundling subtasks pays one migration instead of two.
 
-The honest counter-argument, which you may prefer: we are already touching the task table and
-rewriting the spec, so bundling subtasks pays one migration instead of two. That is defensible.
-I would still split them, so the state machine does not share a pull request with a second new
-concept.
+Two consequences follow, and the second is the one to decide before building.
+
+**It strengthens the case for one capture attaching to one task.** The scenario that most
+pressed for many-to-many was a non-atomic capture whose context both resulting tasks needed.
+With subtasks, that is one task with two steps, and material hangs off the task, so every step
+sees it through one attachment. Section 4 works this through scenario by scenario.
+
+**Can a capture attach to a subtask?** My recommendation is **no: material attaches to tasks
+only.** Three reasons:
+
+1. A session runs on a task and works its current step, so task-level material is already on
+   screen during every step. Step-level scoping buys nothing at the point of performance,
+   which is the only reason material exists.
+2. It keeps one attachment point instead of two, and the whole arc of this document has been
+   removing second mechanisms that do a job something else already does.
+3. The case for it, a long task whose eight steps each need their own reference, is better read
+   as a warning: eight steps each with distinct reference material is the procrastivity hazard
+   showing up as structure.
+
+This also keeps two existing rules consistent: **a task is never material**, and steps belong
+to a task rather than attaching to it.
 
 ## 10. What gets added
 
@@ -763,12 +839,18 @@ the migration is now one column added and three dropped.
 - `spec/web.md` and the Status section.
 
 **Code.** The item state machine in `packages/core`, which gets considerably smaller; in
-`packages/db` the rename, `captures.task_id`, and dropping `tasks.item_id`, `items.outcome` and
-`activity_events.outcome`, in one migration; routes, schemas and a regenerated `openapi.json` in
-`packages/api`; the Inbox screen and its Archive view in `apps/web`.
+`packages/db` the rename, `captures.task_id`, dropping `tasks.item_id`, `items.outcome` and
+`activity_events.outcome`, and the steps table, in one migration; routes, schemas and a
+regenerated `openapi.json` in `packages/api`; the Inbox screen and its Archive view in
+`apps/web`.
 
 **Data.** `tasks.item_id` migrates into `captures.task_id`; the two outcome columns are dropped
-without replacement. One user's local file.
+without replacement; each task's `next_action` becomes its first step. One user's local file.
+
+**Subtasks** add a steps table (task, text, order, done), make `next_action` a read of the
+first incomplete step rather than a column, and touch the task detail screen and the session
+screen. They share the task-table migration with everything above, which is why bundling them
+into this cycle is cheaper than following it.
 
 **Order.** Before #69 (Deleted) and #70 (capture offering an item or a task), since both touch
 processing and the capture views, and before the release (#33). The current Inbox slice (#66) is
@@ -776,18 +858,19 @@ the only work partly redone, and it is recent and small.
 
 1. The decision rows and the spec, in one PR. Nothing builds until the names and section 5 are
    settled.
-2. Core and db: the rename, the relation, the dropped columns, the migration.
-3. API: the four processing actions, the Processed view, attach, detach and move, the sweep and
-   review removals.
-4. Web: the four views, material on a task and in a session, the if-then form, the progress
-   readout.
+2. Core and db: the rename, the relation, the dropped columns, the steps table, one migration.
+3. API: the four processing actions, the Processed view, attach, detach and move, steps, the
+   sweep and review removals.
+4. Web: the four views, material on a task and in a session, steps on the task and in the
+   session, the if-then form, the progress readout.
 5. Then #70 and #69 on the new foundation.
 
-Subtasks are a later cycle, on the shape in section 9.
+Steps ride along with the task-table work in stages 2 to 4 rather than forming a stage of their
+own, because `next_action` becoming the first step is the same migration as the rest.
 
 ## 15. What I need from you
 
-Three calls, in the order they block work:
+Four calls, in the order they block work:
 
 1. **"Capture" as the replacement for "item".** It touches every table, route and screen, so it
    is the one rename that is expensive to change your mind about later.
@@ -802,10 +885,19 @@ Three calls, in the order they block work:
 3. **The two removals you did not ask for:** the `next_action` default (D28), and the sweep and
    review endpoints. Each is defensible to keep. I think each is dead weight.
 
+And the one the comparison in section 4 exists to settle:
+
+4. **One capture to one task, or to many.** Everything turns on two scenarios, S5 and S9.
+   Options 2, 3 and 4 are identical in the other seven, option 3 is incoherent without
+   restoring provenance, and subtasks landing in v0.1 collapses S5 into "one task with steps"
+   most of the time. That leaves S9, the reusable fact, as many-to-many's only real advantage,
+   and S9 is the thing being refused on purpose. **I recommend one to one**, with the retyping
+   cost and the deletion-promise cost both stated in section 4 rather than hidden.
+
 Two that do not block anything:
 
-- **Subtasks this cycle or the next.** Section 9 recommends the next, with the shape named so
-  nothing here has to be revisited.
+- **Material on a subtask.** Section 9 recommends tasks only, since a session already shows
+  task-level material while working any step. Worth confirming while steps are being built.
 - **Deletions in the activity log.** You listed "what was deleted" among the things worth
   knowing, and it is worth saying that `activity_events` has no delete event type today, so
   deletions are only visible from tombstones until they purge. Adding `item_deleted` and
