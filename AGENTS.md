@@ -156,7 +156,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   its token and offers an undo. An item opens as a drawer on desktop and a page on a phone,
   carried in the URL as `?item=`. Capture works from the sidebar, the screen header on phones
   and the `C` shortcut. Tasks, Stats, Focus and Triage are still placeholders.
-  `pnpm check` is green (379 tests).
+  `pnpm check` is green (381 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`)
   and fails when `packages/api/openapi.json` is stale. Deferred work and open questions
   live on the public Oriel project board; there is no to-do file in the repo. GitHub

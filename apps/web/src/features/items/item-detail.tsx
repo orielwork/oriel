@@ -67,6 +67,8 @@ function ItemBody({ id, view, onGone }: { id: string; view: ItemView; onGone: ()
           <Button
             variant="outline"
             size="sm"
+            aria-busy={reopen.isPending}
+            disabled={reopen.isPending}
             onClick={() => {
               reopen.mutate(item.id);
               onGone();

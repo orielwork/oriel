@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, http } from "msw";
+import { delay, HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { rememberToken } from "@/lib/token";
 import { matchViewport, renderApp } from "@/test/render";
@@ -134,7 +134,7 @@ describe("processing", () => {
       ]),
     );
     await waitFor(() => expect(screen.queryByText("Buy milk")).not.toBeInTheDocument());
-    expect(await screen.findByText("Task created.")).toBeInTheDocument();
+    expect(await screen.findByText("Task created, in the backlog.")).toBeInTheDocument();
   });
 
   it("keeps an item as a reference from the row menu", async () => {
@@ -358,6 +358,7 @@ describe("what the API will not do", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
 
     expect(await screen.findByText("Item deleted. Undo is not available.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("Buy milk")).not.toBeInTheDocument());
   });
 
@@ -416,5 +417,86 @@ describe("what the API will not do", () => {
     await user.keyboard("{Escape}");
 
     await waitFor(() => expect(row).toHaveFocus());
+  });
+});
+
+describe("optimistic rollback", () => {
+  it("puts back only the item whose delete failed", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    let items = [
+      itemFixture({ id: "a", text: "Keep me" }),
+      itemFixture({ id: "b", text: "File me away" }),
+    ];
+    let listed = 0;
+    server.use(
+      http.get("*/v1/items", async () => {
+        listed += 1;
+        if (listed > 1) {
+          await delay(400);
+        }
+        return HttpResponse.json({ items, next_cursor: null });
+      }),
+      http.post("*/v1/items/:id/process", () => {
+        items = items.filter((item) => item.id !== "b");
+        return HttpResponse.json(itemDetail({ id: "b", outcome: "reference" }));
+      }),
+      http.delete("*/v1/items/:id", async () => {
+        await delay(150);
+        return HttpResponse.json(
+          { title: "Conflict", status: 409, detail: "The item is in a session." },
+          { status: 409 },
+        );
+      }),
+    );
+    renderApp(["/inbox"]);
+
+    const list = await inboxList();
+    const rowOf = (text: string) =>
+      within(within(list).getByText(text).closest("li") as HTMLElement);
+
+    await user.click(rowOf("Keep me").getByRole("button", { name: "Item actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+
+    await user.click(rowOf("File me away").getByRole("button", { name: "Item actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Keep as a reference" }));
+
+    expect(await screen.findByText("The item is in a session.")).toBeInTheDocument();
+    const after = within(await inboxList());
+    expect(after.getByText("Keep me")).toBeInTheDocument();
+    expect(after.queryByText("File me away")).not.toBeInTheDocument();
+  });
+
+  it("does not let a second reopen answer for the first", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    let reopens = 0;
+    server.use(
+      http.get("*/v1/items", ({ request }) => {
+        const view = new URL(request.url).searchParams.get("view") ?? "inbox";
+        return HttpResponse.json(
+          view === "archive"
+            ? itemList([{ id: "a", text: "A good article", outcome: "reference" }])
+            : itemList([]),
+        );
+      }),
+      http.post("*/v1/items/:id/reopen", async () => {
+        reopens += 1;
+        await delay(200);
+        return HttpResponse.json(itemDetail({ id: "a" }));
+      }),
+    );
+    renderApp(["/inbox?view=archive"]);
+
+    const reopen = await screen.findByRole("button", { name: "Reopen" });
+    await user.click(reopen);
+
+    await waitFor(() => expect(reopen).toBeDisabled());
+    await user.click(reopen);
+
+    expect(await screen.findByText("Reopened, and waiting to be processed.")).toBeInTheDocument();
+    expect(reopens).toBe(1);
   });
 });

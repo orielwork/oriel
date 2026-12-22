@@ -2,65 +2,110 @@ import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-q
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
-import { type ItemPages, type ItemView, itemsKey } from "./use-items";
+import { type Item, type ItemPages, type ItemView, itemsKey } from "./use-items";
 
 export type Processing = components["schemas"]["ItemProcessing"];
 export type QuickOutcome = Exclude<Processing["outcome"], "task">;
 
+const UNREACHABLE = "Could not reach the server. The list will refresh in a moment.";
+
 const outcomeMessage: Record<Processing["outcome"], string> = {
-  task: "Task created.",
+  task: "Task created, in the backlog.",
   reference: "Kept as a reference, in the Archive.",
   discarded: "Discarded.",
   done_now: "Marked as done.",
 };
 
+// A rejected request answers nothing, so it cannot claim the server refused the change.
+async function send(
+  call: Promise<{ error?: { detail?: string } | undefined }>,
+  refused: string,
+): Promise<void> {
+  let answer: { error?: { detail?: string } | undefined };
+  try {
+    answer = await call;
+  } catch {
+    throw new Error(UNREACHABLE);
+  }
+  if (answer.error) {
+    throw new Error(answer.error.detail ?? refused);
+  }
+}
+
+interface DroppedItem {
+  item: Item;
+  page: number;
+  index: number;
+}
+
 async function dropItem(
   client: QueryClient,
   view: ItemView,
   id: string,
-): Promise<ItemPages | undefined> {
+): Promise<DroppedItem | undefined> {
   const key = itemsKey(view);
   await client.cancelQueries({ queryKey: key });
-  const previous = client.getQueryData<ItemPages>(key);
 
-  client.setQueryData<ItemPages>(key, (current) =>
-    current === undefined
-      ? current
-      : {
-          ...current,
-          pages: current.pages.map((page) => ({
-            ...page,
-            items: page.items.filter((item) => item.id !== id),
-          })),
-        },
-  );
+  let dropped: DroppedItem | undefined;
+  client.setQueryData<ItemPages>(key, (current) => {
+    if (current === undefined) {
+      return current;
+    }
+    return {
+      ...current,
+      pages: current.pages.map((page, pageIndex) => {
+        const index = page.items.findIndex((candidate) => candidate.id === id);
+        const item = page.items[index];
+        if (item !== undefined) {
+          dropped = { item, page: pageIndex, index };
+        }
+        return { ...page, items: page.items.filter((candidate) => candidate.id !== id) };
+      }),
+    };
+  });
 
-  return previous;
+  return dropped;
 }
 
-function rollback(client: QueryClient, view: ItemView, previous: ItemPages | undefined): void {
-  if (previous !== undefined) {
-    client.setQueryData(itemsKey(view), previous);
+// Only the one item goes back, so a change that landed while the request was in flight stays.
+function putBack(client: QueryClient, view: ItemView, dropped: DroppedItem | undefined): void {
+  if (dropped === undefined) {
+    return;
   }
+
+  client.setQueryData<ItemPages>(itemsKey(view), (current) => {
+    const page = current?.pages[dropped.page];
+    if (current === undefined || page === undefined) {
+      return current;
+    }
+    if (page.items.some((candidate) => candidate.id === dropped.item.id)) {
+      return current;
+    }
+
+    const items = [...page.items];
+    items.splice(Math.min(dropped.index, items.length), 0, dropped.item);
+    return {
+      ...current,
+      pages: current.pages.map((candidate, index) =>
+        index === dropped.page ? { ...candidate, items } : candidate,
+      ),
+    };
+  });
 }
 
 export function useProcessItem(view: ItemView) {
   const client = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ id, processing }: { id: string; processing: Processing }) => {
-      const { error } = await api.POST("/v1/items/{id}/process", {
-        params: { path: { id } },
-        body: processing,
-      });
-      if (error) {
-        throw new Error(error.detail ?? "The item was not processed.");
-      }
-    },
+    mutationFn: ({ id, processing }: { id: string; processing: Processing }) =>
+      send(
+        api.POST("/v1/items/{id}/process", { params: { path: { id } }, body: processing }),
+        "The item was not processed.",
+      ),
     onMutate: ({ id }) => dropItem(client, view, id),
     onSuccess: (_result, { processing }) => toast(outcomeMessage[processing.outcome]),
-    onError: (reason: Error, _variables, previous) => {
-      rollback(client, view, previous);
+    onError: (reason: Error, _variables, dropped) => {
+      putBack(client, view, dropped);
       toast.error(reason.message);
     },
     onSettled: () => client.invalidateQueries({ queryKey: ["items"] }),
@@ -73,12 +118,11 @@ export function useReopenItem() {
   const client = useQueryClient();
 
   return useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await api.POST("/v1/items/{id}/reopen", { params: { path: { id } } });
-      if (error) {
-        throw new Error(error.detail ?? "The item was not reopened.");
-      }
-    },
+    mutationFn: (id: string) =>
+      send(
+        api.POST("/v1/items/{id}/reopen", { params: { path: { id } } }),
+        "The item was not reopened.",
+      ),
     onSuccess: () => toast("Reopened, and waiting to be processed."),
     onError: (reason: Error) => toast.error(reason.message),
     onSettled: () => client.invalidateQueries({ queryKey: ["items"] }),
@@ -87,19 +131,20 @@ export function useReopenItem() {
 
 async function restoreItem(client: QueryClient, id: string, token: string): Promise<void> {
   try {
-    const { error } = await api.POST("/v1/items/{id}/restore", {
-      params: { path: { id } },
-      body: { deletion_token: token },
+    await send(
+      api.POST("/v1/items/{id}/restore", {
+        params: { path: { id } },
+        body: { deletion_token: token },
+      }),
+      "The item was not restored.",
+    );
+  } catch (reason) {
+    toast.error((reason as Error).message, {
+      action: { label: "Try again", onClick: () => void restoreItem(client, id, token) },
     });
-    if (error) {
-      toast.error(error.detail ?? "The item was not restored.");
-      return;
-    }
-  } catch {
-    toast.error("The item was not restored.");
-    return;
+  } finally {
+    await client.invalidateQueries({ queryKey: ["items"] });
   }
-  await client.invalidateQueries({ queryKey: ["items"] });
 }
 
 export function useDeleteItem(view: ItemView) {
@@ -108,10 +153,10 @@ export function useDeleteItem(view: ItemView) {
   return useMutation({
     // A delete answers 204, so undo has to read the tombstone back for the token it needs.
     mutationFn: async (id: string) => {
-      const { error } = await api.DELETE("/v1/items/{id}", { params: { path: { id } } });
-      if (error) {
-        throw new Error(error.detail ?? "The item was not deleted.");
-      }
+      await send(
+        api.DELETE("/v1/items/{id}", { params: { path: { id } } }),
+        "The item was not deleted.",
+      );
       try {
         const tombstone = await api.GET("/v1/items/{id}", {
           params: { path: { id }, query: { deleted: "true" } },
@@ -128,8 +173,8 @@ export function useDeleteItem(view: ItemView) {
         : toast("Item deleted.", {
             action: { label: "Undo", onClick: () => void restoreItem(client, id, token) },
           }),
-    onError: (reason: Error, _id, previous) => {
-      rollback(client, view, previous);
+    onError: (reason: Error, _id, dropped) => {
+      putBack(client, view, dropped);
       toast.error(reason.message);
     },
     onSettled: () => client.invalidateQueries({ queryKey: ["items"] }),

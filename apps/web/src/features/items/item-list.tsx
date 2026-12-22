@@ -100,6 +100,7 @@ export function ItemList({ view, selected }: { view: ItemView; selected: string 
             item={item}
             view={view}
             selected={item.id === selected}
+            reopening={reopen.isPending && reopen.variables === item.id}
             onProcess={setProcessing}
             onDecide={(subject, outcome) =>
               process.mutate({ id: subject.id, processing: { outcome } })

@@ -26,6 +26,7 @@ interface ItemRowProps {
   item: Item;
   view: ItemView;
   selected: boolean;
+  reopening: boolean;
   onProcess: (item: Item) => void;
   onDecide: (item: Item, outcome: QuickOutcome) => void;
   onReopen: (item: Item) => void;
@@ -36,6 +37,7 @@ export function ItemRow({
   item,
   view,
   selected,
+  reopening,
   onProcess,
   onDecide,
   onReopen,
@@ -78,7 +80,13 @@ export function ItemRow({
           </Button>
         ) : null}
         {canReopen(item) ? (
-          <Button variant="ghost" size="xs" onClick={() => onReopen(item)}>
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-busy={reopening}
+            disabled={reopening}
+            onClick={() => onReopen(item)}
+          >
             <Undo2 />
             Reopen
           </Button>
