@@ -129,35 +129,49 @@ and `main` stay in step. Shared toolchain setup lives in `.github/actions/setup`
 
 _Rewrite this section (don't append) at the end of each task. Keep it under one screen._
 
-- **Done:** v0.1 spec settled through the ordering, close, stats and delete decisions:
-  item lists are oldest first; task ranks are server-generated fractional indexing with
-  position intent; a close snapshots the day on its activity event, a second close never
-  undoes an earlier one, and the latest close is ordered by `at` then append order;
-  `daily_stats` is a read-through projection rebuilt by `GET /v1/stats`; erasing activity
-  is permanent; deletes carry a token, a task delete cascades to its sessions, tombstones
-  read with `?deleted=true`, purge moves `last_purged_at`, and payload expiry never
-  extends. The web client is now part of v0.1: `docs/frontend-decisions.md` holds F01 to
-  F08, `docs/spec/web.md` holds the screens and stack, and PWA offline work is #56.
-  `packages/core` holds ports, domain types, item/task/session state machines,
-  workspace-day and archive logic, session durations, the shared client-time rule,
-  fractional rank generation, activity types and `DEFAULT_WORKSPACE_NAME`. `packages/db`
-  has seven tables with check constraints and foreign-key delete rules, three generated
-  migrations, `createDatabase`, `migrateDatabase`, `ensureWorkspace` and
-  `createRepository` (workspace, items, tasks, sessions, close, stats, deletes, restores,
-  purge and payload clean-up), writing activity events in the same transaction as the
-  change. `packages/api` builds the app with middleware, bearer auth (except health and
-  OpenAPI), workspace read/rename, items, tasks, sessions, `/v1/close`, `/v1/sweep`,
-  `/v1/review`, `/v1/stats`, `DELETE /v1/activity`, and delete/restore for items, tasks and
-  sessions. `apps/server` applies migrations, creates `My Workspace` on first start, runs
-  clean-up, serves and drains on shutdown. `pnpm check` is green (318 tests).
+- **Done:** v0.1 spec and decisions are settled through ordering, close, stats, delete and
+  the web client, navigation included. `packages/core` holds ports, domain types, item/task/session
+  state machines, workspace-day and archive logic, session durations, the shared
+  client-time rule, fractional rank generation and activity types. `packages/db` has seven
+  tables with check constraints and foreign-key delete rules, three migrations and the
+  repository for workspace, items, tasks, sessions, close, stats, deletes, restores, purge
+  and payload clean-up. `packages/api` serves the v0.1 contract: workspace, items, tasks,
+  sessions, close, sweep, review, stats, activity erase and delete/restore, with bearer auth
+  except health and OpenAPI. `apps/server` migrates, seeds `My Workspace`, cleans up, serves
+  and drains on shutdown. `apps/web` is the app shell: Vite, React, Tailwind and
+  shadcn/ui from the `bbVJxYW` preset (Radix base), with token login validated against
+  `GET /v1/workspace`, the bearer key kept in browser storage with a 30-day expiry,
+  logout and 401 handling, and MSW-backed tests. The shell is a resizable sidebar whose
+  width and collapsed state persist, with a hover reveal when collapsed and a drawer on
+  phones with focus trapped and Escape closing it, a collapse toggle top left, search and a
+  working capture composer with keyboard shortcuts,
+  three primary rows (Inbox, Tasks, Stats) with an unprocessed count on Inbox, a collapsible
+  Views group for Archive, Backlog, Done, Focus and Triage that takes a quieter mark than the
+  primary rows, every row carrying a two-key `G` sequence in its tooltip, a session bar that shows a running
+  session with a colour per state and opens Focus, the workspace switcher at the foot
+  carrying settings and logout, and tooltips naming every icon-only control and its
+  shortcut. Each screen opens with a two-row header: its name, count and actions, including
+  the primary action and a quick-actions menu, then the
+  screen's views as URL-backed tabs. Settings takes over
+  the sidebar with its four sections, of which appearance and the workspace values are live;
+  other screens are placeholders waiting for their slices. Theme and motion are preferences,
+  both applied before first paint, with reduced motion honoured from the device or set by
+  hand, alongside 404 and error views and a workspace retry toast.
+  `apps/server` serves the
+  web build at `/` with an SPA fallback, and `pnpm build` copies it beside the server bundle.
+  `pnpm check` is green (356 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`)
   and fails when `packages/api/openapi.json` is stale. Deferred work and open questions
   live on the public Oriel project board; there is no to-do file in the repo. GitHub
   deletes branches merged in this repo, and `pnpm branches:tidy` clears local copies
   (a fork branch that still exists is kept).
-- **In progress:** nothing.
-- **Next:** scaffold the web app (#55), then the remaining web slices and the release
-  (#33), with #52 settled first if it should land in v0.1.
+- **In progress:** the app shell slice on #55. Capture works end to end; search, the
+  quick-actions menu and the new-task action still only explain themselves in a toast until
+  the palette and the lists exist (#60, #64), the Inbox count is capped at one page because
+  the item list returns no total (#61), and phones have no capture control outside the
+  drawer (#59).
+- **Next:** finish #55, then the remaining web slices on #54 and the release (#33), with
+  #52 settled first if it should land in v0.1.
 - **Open questions:** each is a `question` issue on the project board: the stats range
   limit (#52), tombstone enumeration for the Deleted screen (#58), stale decision wording
   (#24), and the docs root (#7). Later ordering/research questions are tracked as #43 to

@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { createApp } from "@oriel/api";
 import { DEFAULT_WORKSPACE_NAME } from "@oriel/core";
 import { createDatabase, createRepository, ensureWorkspace, migrateDatabase } from "@oriel/db";
@@ -6,6 +7,7 @@ import { ConfigError, readConfig } from "@server/config";
 import { getConnInfo } from "@server/conninfo";
 import { createDatabaseClient, ensureDatabaseDirectory, migrationsFolder } from "@server/database";
 import { createLogger } from "@server/logger";
+import { serveWeb } from "@server/web";
 
 async function main() {
   const config = readConfig(process.env);
@@ -42,11 +44,13 @@ async function main() {
     deniedIps: config.http.deniedIps,
   });
 
+  const webRoot = join(import.meta.dir, "web");
   const server = Bun.serve({
     hostname: config.server.host,
     port: config.server.port,
     idleTimeout: config.server.idleTimeoutSeconds,
-    fetch: (request, server) => app.fetch(request, server),
+    fetch: async (request, bunServer) =>
+      (await serveWeb(request, webRoot)) ?? app.fetch(request, bunServer),
   });
 
   logger.info(
