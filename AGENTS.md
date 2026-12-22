@@ -166,10 +166,14 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   total over the pages the list has loaded, so it reads `50+` until the list has been paged
   through, and search and the quick-actions menu still only explain themselves in a toast
   until the palette and the list filters exist (#60, #64).
-- **Next:** the remaining web slices on #54, Tasks first, then the release (#33), with #52
-  settled first if it should land in v0.1.
-- **Open questions:** each is a `question` issue on the project board: the stats range
-  limit (#52), the inbox count (#61), stale decision wording (#24), and the docs root (#7).
+- **Next:** the remaining web slices on #54: Tasks, then capture offering an item or a task
+  (#70) and the Deleted view (#69, which waits on #58 and on a decision row replacing the
+  no-Deleted-screen clause), then the release (#33), with #52 settled first if it should land
+  in v0.1.
+- **Open questions:** each is an issue on the project board: how tombstones are enumerated,
+  now that a Deleted view is wanted (#58), how an undo is tied to the delete it acknowledges
+  (#68), the stats range limit (#52), the inbox count (#61), stale decision wording (#24), and
+  the docs root (#7).
   Later ordering/research questions are tracked as #43 to #46.
   Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` can't
   push or open its pull request (#11).
