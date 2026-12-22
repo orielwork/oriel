@@ -26,15 +26,19 @@ rather than a field of its own.
 out of a capture and into a task, and the capture never learns what it was used for. The only
 record connecting them lives in the activity log, for analysis.
 
-### The sweep: three choices per capture
+### The sweep: two choices per capture
 
 | You choose | What happens |
 | --- | --- |
 | **Make a task** | You write the title, the first step and any context worth keeping. The capture keeps its text and is marked as dealt with |
-| **Already did it** | Makes a task that is already finished, so it counts in the day |
 | **Dismiss** | You looked and it does not matter. It stays in Processed in case you were wrong |
 
-Plus one convenience that is not a fourth kind of thing: **add to a task** copies the capture's
+Making a task carries an **already done** option: tick it and the task is created finished, so a
+two-minute job counts in the day instead of vanishing. It is a variant of making a task rather
+than an action beside it, because it *is* making a task, and because it should work when creating
+a task directly too, with no capture involved.
+
+Plus one convenience that is not a third kind of thing: **add to a task** copies the capture's
 text into an existing task's description and marks the capture processed. It moves text, it does
 not create a link.
 
@@ -271,7 +275,7 @@ why nothing is lost by deleting it once you are confident the task says what it 
 
 | From | Action | To | Rule |
 | --- | --- | --- | --- |
-| unprocessed | process | processed | Sets `processed_at`. May create one or more tasks, may copy text into an existing task, may do neither. The three sweep actions are all this with different arguments |
+| unprocessed | process | processed | Sets `processed_at`. May create one or more tasks, may copy text into an existing task, may do neither. The sweep actions are all this with different arguments |
 | processed | reopen | unprocessed | Back to the Inbox. The way to change your mind |
 | processed | process again | **rejected, 409** | Reopen first. The only rejection, and it falls out of the spec's existing rule that an unlisted transition is a 409 |
 
@@ -302,7 +306,7 @@ you mis-tapped after the toast has gone. No badge, no promotion in the sidebar, 
 | reference | *removed* | Section 11 | High |
 | material | *removed* | Revision 4. There is no word for it because there is no such thing | High |
 | discarded | **dismiss** | An action name, not a state. "Discard" sounds like deletion and real deletion exists; dismiss is "I looked and chose nothing". Explicitly **not** "ignore", for the reason below | Medium |
-| done now | **already done** | Also an action name. Section 11 | Medium |
+| done now | **already done** | An option on the task form, not an action of its own. Section 7 | Medium |
 | sweep | **process** | "Sweep" is a colloquialism that looks familiar. The verb is process, so the ritual is processing | Medium |
 | trigger | **when** in the UI, **cue** in the docs | "Cue" is the research's own word. "Trigger" carries other connotations for this audience | Medium |
 | next action | **next action** | Concrete and matched to design rule 2. Keep the term, but section 9 makes it a read of the first unfinished step rather than a column | High |
@@ -364,18 +368,30 @@ Nothing in that diagram points at a capture, which is the whole change in revisi
 
 **Capture.** Unchanged, and it must stay unchanged: seconds, no decisions, design rule 1.
 
-**Process.** Three actions and one convenience.
+**Process.** Two actions and one convenience.
 
 | Action | Creates | Touches a task? |
 | --- | --- | --- |
-| Make a task | One or more open tasks, each with a title, a first step, and optionally a description and cue | Creates them |
-| Already done | One task with `status = done` and `completed_at` set | Creates it |
+| Make a task | One or more tasks, each with a title, a first step, and optionally a description and cue. An **already done** option creates it with `status = done` and `completed_at` set | Creates them |
 | Dismiss | Nothing | No |
 | *Add to a task* | Nothing | Appends the capture's text to that task's description |
 
-"Already done" is not a state a capture can be in; it is a task created complete. "Add to a task"
-is a text operation, not a link: it exists so that a reference arriving for existing work does not
-need a trip through the task editor.
+**Why "already done" is an option on the form and not an action beside it.** An earlier draft
+listed it as a third sweep action, which was wrong three ways. It *is* making a task, differing
+only in `status` and `completed_at`, so presenting it as a peer reintroduces at the UI layer the
+distinction this document deleted from the model. As a one-tap action nothing forces you to
+describe the work, so Done fills with raw capture text and `tasks_completed` becomes a pile of
+unreadable strings. And it is a property of **task creation**, not of processing, so it has to
+work when creating a task directly, with no capture involved, which an action in the sweep cannot
+do.
+
+It costs almost no friction, which was the worry. A task created already done needs **a title and
+nothing else**: there is no next action because there is nothing next, so steps and cue are moot.
+That falls out of the steps model for free, since the next action is the first unfinished step and
+a task with none correctly has no next action.
+
+"Add to a task" is a text operation, not a link: it exists so a reference arriving for existing
+work does not need a trip through the task editor.
 
 **Plan.** Sets `planned_for`, `rank` and the cue. Nothing else. Deliberately separate from
 processing, see section 8.
@@ -546,8 +562,8 @@ you judged the thing, not because it left the screen, which is the Zeigarnik arg
 redesign rests on. Naming the one action whose entire value is the judgement after a non-action
 would undercut the mechanism, since skipping something leaves the loop open.
 
-Read as a set, the three sweep actions answer one question, *what does this mean for my work?*
-It means work; it meant work and is done; it means nothing. "Ignore" answers a different
+Read as a set, the sweep actions answer one question, *what does this mean for my work?* It means
+work, whether still to do or already done; or it means nothing. "Ignore" answers a different
 question, *will I deal with this?*, and leaving the capture in the Inbox already answers that one.
 
 If "dismiss" reads as too formal, **"Not relevant"** or **"Nothing to do"** keep the judgement.
@@ -692,13 +708,14 @@ description throughout.
    `captures.task_id` both go; neither table references the other.
 3. **`items.outcome`.** A capture's state is `processed_at`.
 4. **`activity_events.outcome`.** `count` and `task_id` already describe every processing action.
-5. **Done now as a stored outcome.** It becomes a task created and immediately completed.
+5. **Done now, as both a stored outcome and an action of its own.** It becomes an option on the
+   task form: a task created already complete (section 7).
 
    One word on the original proposal for this, which was "a shortcut to make a task and delete
    it": **complete it, do not delete it.** A delete tombstones the row and takes it out of the
    day's record, reproducing the disappearing act being complained about. Removing it outright is
-   also weaker: a thing already done would need a title and a first step before it could be
-   closed, which is two decisions to record an act that needed none.
+   also weaker: it is the cheapest possible record of work actually done, and the only cost is a
+   title.
 6. **The Archive view as currently defined.** It splits into Older and Processed.
 7. **`next_action` defaulting to the title on direct create (D28).** It lets a task exist with no
    real first step, hollowing out the best-evidenced feature in the product. Design rule 1's
@@ -718,8 +735,9 @@ becomes two tasks: "Book the follow-up" with the step "call the dentist on 0244 
 up the night guard". The number is in the step, so the capture moves to Processed with its text
 intact and nothing else to do.
 A newsletter link is dismissed and sits there too. "Tax reference GB4471" is added to the existing
-"File the tax return" task, appending to its description. "Reply to Ama" is replied to on the spot
-and becomes a task created complete, counting in `tasks_completed`. Nothing has been planned yet.
+"File the tax return" task, appending to its description. "Reply to Ama about the invoice" you
+reply to on the spot, so you make a task with that title, tick **already done**, and skip the step
+field since there is nothing next; it counts in `tasks_completed`. Nothing has been planned yet.
 
 **B. Planning.** You open Tasks and see every candidate at once, including three from this sweep
 and whatever returned to the backlog yesterday. You pick four for today, order them, and give one
