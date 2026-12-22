@@ -454,11 +454,32 @@ No, and that was the question that dismantled the enum. Both are a capture attac
 The word **material** describes the relation, and there is no stored value distinguishing how
 the attachment came about.
 
-### "What was dismiss for?"
+### "Does dismiss still exist, and what does it do?"
 
-It is the **null action**: acknowledging you saw a capture and chose to do nothing with it. It
-survives as the name of that action and as a derivable fact in the activity log. It does not
-survive as a state, because the state it produced was one another action already produced.
+Yes, as an action name rather than a stored state.
+
+**What it does:** sets `processed_at` and nothing else. No task is created and nothing is
+attached. The state it leaves behind, processed and unattached, is the same one you reach by
+making a task without keeping the note, or by having a capture's task purged, which is exactly
+why it is not stored separately.
+
+**What it is not:** a delete.
+
+| | Dismiss | Delete |
+| --- | --- | --- |
+| Intent | Not relevant, or not now | Remove this data |
+| Where it goes | Processed, visible | Tombstoned, hidden |
+| Getting it back | Attach or reopen it, no ceremony | Needs the deletion token (D83) |
+| Permanence | Stays until you delete it | Purged after `purge_after_days` |
+
+**Why it has to exist:** without it, the only way to clear a non-actionable capture out of the
+inbox is to delete it, which would make a data-removal operation the routine sweep action and
+generate a tombstone for every piece of noise you ever received. Dismiss is the **null
+action**: you saw it, you chose nothing, and the loop closes honestly. That closing is the
+point, because an unclosed loop is what the Zeigarnik row is about.
+
+A dismissed capture is also not stranded. If it later turns out to matter, attaching it is one
+action (T5). An earlier draft answered 409 there, protecting an enum that no longer exists.
 
 ### "The diagram shows open tasks having their capture used as material. Is that the capture or the task?"
 
