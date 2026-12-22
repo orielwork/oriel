@@ -130,51 +130,44 @@ and `main` stay in step. Shared toolchain setup lives in `.github/actions/setup`
 _Rewrite this section (don't append) at the end of each task. Keep it under one screen._
 
 - **Done:** v0.1 spec and decisions are settled through ordering, close, stats, delete and
-  the web client, navigation included. `packages/core` holds ports, domain types, item/task/session
-  state machines, workspace-day and archive logic, session durations, the shared
-  client-time rule, fractional rank generation and activity types. `packages/db` has seven
-  tables with check constraints and foreign-key delete rules, three migrations and the
+  the web client, navigation included. `packages/core` holds ports, domain types,
+  item/task/session state machines, workspace-day and archive logic, session durations, the
+  shared client-time rule, fractional rank generation and activity types. `packages/db` has
+  seven tables with check constraints and foreign-key delete rules, three migrations and the
   repository for workspace, items, tasks, sessions, close, stats, deletes, restores, purge
   and payload clean-up. `packages/api` serves the v0.1 contract: workspace, items, tasks,
   sessions, close, sweep, review, stats, activity erase and delete/restore, with bearer auth
   except health and OpenAPI. `apps/server` migrates, seeds `My Workspace`, cleans up, serves
-  and drains on shutdown. `apps/web` is the app shell: Vite, React, Tailwind and
-  shadcn/ui from the `bbVJxYW` preset (Radix base), with token login validated against
-  `GET /v1/workspace`, the bearer key kept in browser storage with a 30-day expiry,
-  logout and 401 handling, and MSW-backed tests. The shell is a resizable sidebar whose
-  width and collapsed state persist, with a hover reveal when collapsed and a drawer on
-  phones with focus trapped and Escape closing it, a collapse toggle top left, search and a
-  working capture composer with keyboard shortcuts,
-  three primary rows (Inbox, Tasks, Stats) with an unprocessed count on Inbox, a collapsible
-  Views group for Archive, Backlog, Done, Focus and Triage that takes a quieter mark than the
-  primary rows, every row carrying a two-key `G` sequence in its tooltip, a session bar that shows a running
-  session with a colour per state and opens Focus, the workspace switcher at the foot
-  carrying settings and logout, and tooltips naming every icon-only control and its
-  shortcut. Each screen opens with a two-row header: its name, count and actions, including
-  the primary action and a quick-actions menu, then the
-  screen's views as URL-backed tabs. Settings takes over
-  the sidebar with its four sections, of which appearance and the workspace values are live;
-  other screens are placeholders waiting for their slices. Theme and motion are preferences,
-  both applied before first paint, with reduced motion honoured from the device or set by
-  hand, alongside 404 and error views and a workspace retry toast.
-  `apps/server` serves the
-  web build at `/` with an SPA fallback, and `pnpm build` copies it beside the server bundle.
-  `pnpm check` is green (363 tests).
+  the web build at `/` with an SPA fallback, and drains on shutdown.
+- **Web shell:** token login validated against the workspace, the key kept in browser storage
+  with a 30-day expiry, logout and 401 handling. A resizable sidebar whose width and collapsed
+  state persist, with a hover reveal when collapsed and a focus-trapped drawer on phones,
+  three primary rows (Inbox, Tasks, Stats) with the unprocessed count on Inbox, a collapsible
+  Views group, a two-key `G` sequence per row, the session bar and the workspace switcher.
+  Each screen opens with a two-row header: name, count and actions, then its views as
+  URL-backed tabs; on phones that header also carries capture. Settings takes over the sidebar
+  with its four sections, of which appearance and the workspace values are live. Theme and
+  motion are preferences applied before first paint, alongside 404 and error views.
+- **Inbox:** the oldest-first list over the item cursors, with empty, loading and error states
+  and a retry. Processing takes one item into a task with its next action, or into a reference,
+  a discard or done now, optimistically and with a rollback toast. The Archive view lists
+  references and items that aged out, and reopens them. Deleting reads the tombstone back for
+  its token and offers an undo. An item opens as a drawer on desktop and a page on a phone,
+  carried in the URL as `?item=`. Capture works from the sidebar, the screen header on phones
+  and the `C` shortcut. Tasks, Stats, Focus and Triage are still placeholders.
+  `pnpm check` is green (375 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`)
   and fails when `packages/api/openapi.json` is stale. Deferred work and open questions
   live on the public Oriel project board; there is no to-do file in the repo. GitHub
   deletes branches merged in this repo, and `pnpm branches:tidy` clears local copies
   (a fork branch that still exists is kept).
-- **In progress:** the app shell slice on #55. Capture works end to end; search, the
-  quick-actions menu and the new-task action still only explain themselves in a toast until
-  the palette and the lists exist (#60, #64), the Inbox count is capped at one page because
-  the item list returns no total (#61), and phones have no capture control outside the
-  drawer (#59).
-- **Next:** finish #55, then the remaining web slices on #54 and the release (#33), with
-  #52 settled first if it should land in v0.1.
+- **In progress:** #66 lands this Inbox slice. The inbox count stays one capped page by the
+  decision on #61, so it reads `50+` past a page, and search and the quick-actions menu still
+  only explain themselves in a toast until the palette and the list filters exist (#60, #64).
+- **Next:** the remaining web slices on #54, Tasks first, then the release (#33), with #52
+  settled first if it should land in v0.1.
 - **Open questions:** each is a `question` issue on the project board: the stats range
-  limit (#52), tombstone enumeration for the Deleted screen (#58), stale decision wording
-  (#24), and the docs root (#7). Later ordering/research questions are tracked as #43 to
-  #46.
+  limit (#52), the inbox count (#61), stale decision wording (#24), and the docs root (#7).
+  Later ordering/research questions are tracked as #43 to #46.
   Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` can't
   push or open its pull request (#11).
