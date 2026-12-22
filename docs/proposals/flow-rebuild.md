@@ -59,7 +59,7 @@ planning that stops the thought nagging. There is no way to pin a note and defer
 | | When | Why |
 | --- | --- | --- |
 | Title, description, first step | In the sweep | An unfinished thought nags until a plan exists |
-| The cue | In advance, sweep or planning | It only works if set before the moment arrives |
+| The cue | At planning, which is still in advance | It only works if set before the moment arrives, and the close clears it along with the day |
 | Which day, what order | At planning | You need everything in view or you overcommit |
 | The remaining steps | While you work | Listing every step upfront is procrastination in costume |
 
@@ -183,9 +183,11 @@ By being written into it. Processing reads the capture and fills in the task:
 | What needs doing | The title and the first step |
 | Why, or any constraint | The description |
 | A link, a reference number, a quoted paragraph | The description, by copy-paste |
-| When or where you will do it | The cue |
 | A date someone else set | `deadline` |
 | Nothing worth keeping | Nowhere. Dismiss it |
+
+The cue is not on that list on purpose: it is written at **planning**, not here, because it is
+part of committing to a day and the close clears it alongside one. Section 8 has the reasoning.
 
 **`tasks.description` is what makes this work.** A paragraph of rationale is not a step, so
 without a description there is nowhere for non-actionable context to live, and that absence is
@@ -372,7 +374,7 @@ Nothing in that diagram points at a capture, which is the whole change in revisi
 
 | Action | Creates | Touches a task? |
 | --- | --- | --- |
-| Make a task | One or more tasks, each with a title, a first step, and optionally a description and cue. An **already done** option creates it with `status = done` and `completed_at` set | Creates them |
+| Make a task | One or more tasks, each with a title, a first step and optionally a description. The cue belongs to Plan, not here. An **already done** option creates the task with `status = done` and `completed_at` set | Creates them |
 | Dismiss | Nothing | No |
 | *Add to a task* | Nothing | Appends the capture's text to that task's description |
 
@@ -455,7 +457,7 @@ them.
 | What | When | Why |
 | --- | --- | --- |
 | Title, description, the **first** step | In the sweep | Intrusion persists until a plan exists |
-| The cue | In the sweep or at Plan, but **always in advance** | Implementation intentions only work before the opportunity |
+| The cue | At Plan, which is still **in advance** of the opportunity | Implementation intentions only work before the opportunity, and D78 already clears the cue with the day at close, so it shares planning's lifecycle |
 | The day and the order | At Plan | Needs the whole candidate set in view |
 | Remaining steps | **As the work happens** | Upfront enumeration is the procrastivity hazard |
 
@@ -594,6 +596,36 @@ The sharper hazard in partial processing is not the timestamp: it is returning a
 forgotten two tasks were already made, and making them again. Provenance is the only thing that
 would catch that, and provenance is deliberately not live, so keeping processing atomic is what
 keeps that door shut.
+
+### "What is the difference between the sweep and planning?"
+
+**The sweep empties the inbox. Planning fills the day.** Two containers, two questions.
+
+| | Sweep (process) | Planning |
+| --- | --- | --- |
+| Reads | Captures, one at a time | All open tasks, together |
+| Asks | "Is there work here, and what is it?" | "What am I doing today, in what order?" |
+| Writes | Tasks: title, description, first step | `planned_for`, `rank`, the cue |
+| Produces | Tasks in the backlog, undated | Today's list |
+| Scope | One item at a time | The whole set at once |
+
+**That last row is why they cannot merge.** You can judge one capture in isolation; you cannot
+commit a day in isolation. "Is this work?" needs only the capture in front of you, while "am I
+doing this today?" needs every candidate in view, including the backlog and whatever the last
+close returned. Planning per-capture commits the day before you know how much there is, which is
+the unfinishable today list design rule 5 exists to prevent.
+
+They are not coupled either. A task created directly, with no capture, lands in the backlog and is
+planned identically, so planning works on tasks regardless of origin and does not require a sweep.
+
+**The cue belongs to planning, not the sweep.** The research only requires the if-then to be formed
+before the opportunity, and planning in the morning for "after lunch" satisfies that, so there is
+nothing to gain by writing it earlier. And D78 already clears `planned_for`, `rank` and `trigger`
+together at close, so the cue shares planning's lifecycle: one written during the sweep would be
+wiped at the next close if the task went unfinished, which would read as arbitrary. The rule that
+follows is easy to hold:
+
+> **The sweep decides what a thing is. Planning decides when you will do it, and under what cue.**
 
 ### "What is a plan?"
 
