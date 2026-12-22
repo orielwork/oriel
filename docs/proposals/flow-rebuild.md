@@ -1,26 +1,35 @@
 # Rebuilding the capture-to-done flow
 
 A proposal, not a decision. Nothing here is settled until it has a row in
-`decisions.md` or `frontend-decisions.md`. Written 2026-12-22, revised twice the same day
-after review, for the cycle after the current web slices.
+`decisions.md` or `frontend-decisions.md`. Written 2026-12-22, revised three times the same
+day after review, for the cycle after the current web slices.
 
-**Revision history, because the model moved twice and both moves matter:**
+**Revision history, because the model moved three times and each move removed something:**
 
 - **First draft** had two relations: a task's *source* capture (`tasks.item_id`) and a capture
   attached as *material*. Review found the states were not a closed set of permutations, and
   that source was a second mechanism doing the job attachment already does. Source was dropped.
 - **Second draft** made attachment many-to-many and claimed that was what closed the states.
-  **That claim was wrong.** Closure came from dropping source; the permutation table has the
-  identical shape with a single pointer. Review also found that many-to-many invites reuse,
-  and reuse is the seed of the knowledge base this whole document exists to avoid. **A capture
-  now attaches to at most one task.**
+  That claim was wrong: closure came from dropping source, and the table has the identical
+  shape with a single pointer. Review also found that many-to-many invites reuse, and reuse is
+  the seed of the knowledge base this document exists to avoid. **A capture now attaches to at
+  most one task.**
+- **Third draft** kept a three-value outcome enum on the capture (`task`, `material`,
+  `dismissed`). Review found `task` and `material` are functionally identical, both being an
+  attached capture, with only provenance separating them, which is the same fact source was
+  dropped for. And `dismissed` is the same stored state as "made a task and kept no note".
+  **The enum is gone from the capture, and from `activity_events` with it.** A capture's state
+  is now `processed_at` and `task_id`, and nothing else.
+
+Each revision removed a field or a relation and nothing was added to compensate, which is the
+sign the model was carrying ideas it had not earned.
 
 ## 1. How to read this
 
-Sections 2 to 5 are the argument and the model, and section 5 is the closed state machine.
-Section 6 is names, 7 is the flow with the diagrams redrawn, 8 answers questions directly, 9
-is subtasks, 10 and 11 are additions and removals. Section 12 walks scenarios, 13 is the rules
-and edge cases, 14 is the cost and order, 15 is what I still need from you.
+Sections 2 to 5 are the argument and the model, and section 5 is the state machine. Section 6
+is names, 7 is the flow, 8 answers questions directly, 9 is subtasks, 10 and 11 are additions
+and removals. Section 12 walks scenarios, 13 is the rules and edge cases, 14 is the cost and
+order, 15 is what I still need from you.
 
 If you read only two sections, read 5 and 11.
 
@@ -35,8 +44,14 @@ Every part of the flow has to answer two questions:
 2. **Would we build it this way if we started from the finding?** This is the harder question,
    and it is the one that caught everything below.
 
-Applying that test is what produced this document. It is worth saying plainly what it found:
-**Capture, Plan, Execute and Close each trace back to a research row. Process does not.**
+A third test earned its place during review, because it is what removed the enum:
+
+3. **Does this piece of state change anything the user would do?** If two states lead to the
+   same available actions, they are one state wearing two labels.
+
+Applying these is what produced this document. It is worth saying plainly what the first two
+found: **Capture, Plan, Execute and Close each trace back to a research row. Process does
+not.**
 
 ## 3. Diagnosis: three symptoms, one cause
 
@@ -75,7 +90,8 @@ to put them, and that somewhere gets a name that has to cover both the labelled 
 ignored (archive).
 
 The fix is to make processing a **conversion**. A capture goes in, work comes out, and the
-capture becomes a receipt that you may keep attached to the work.
+capture becomes a receipt that you may keep attached to the work. The labels go with the
+classifier: by section 5 there is no outcome field left at all.
 
 ## 4. The model
 
@@ -94,12 +110,9 @@ And **one relation**:
 > attached. An attached capture is called that task's **material**.
 
 One nullable `captures.task_id`. `tasks.item_id` is dropped. There is no separate "source"
-pointer: a capture that produced a task is simply attached to it.
+pointer: a capture that produced a task is simply attached to it, if you kept it.
 
 ### Why one task and not many
-
-This is the correction from the second draft, and the reasoning is worth keeping because it is
-the clearest statement of what separates Oriel from a knowledge base.
 
 Many-to-many invites **reuse**, and reuse is how a knowledge base starts. "This note is useful
 for two things" becomes "let me keep notes that are useful for many things" becomes a library
@@ -118,11 +131,10 @@ and "send meter reading 44821", and neither task needs the raw note at all. **Pr
 attach one capture to two tasks is usually a symptom of not splitting the capture**, which is
 what processing is for. The constraint turns into a useful prompt rather than a limitation.
 
-And when a fact genuinely does serve two tasks, there is an escape hatch that costs a
-deliberate act: **write it on the second task**, which creates a second capture, born attached.
-One copy per piece of work, made on purpose. No linking, no library. Two captures the user
-chose to create is a different thing from one text the system stored twice, which is what D61
-was about.
+When a fact genuinely does serve two tasks, there is an escape hatch that costs a deliberate
+act: **write it on the second task**, which creates a second capture, born attached. One copy
+per piece of work, made on purpose. No linking, no library. Two captures the user chose to
+create is a different thing from one text the system stored twice, which is what D61 was about.
 
 ### Why material points and never copies
 
@@ -137,62 +149,55 @@ just a capture that is born attached. There is exactly one text container in the
 the thing you capture from the world, the thought that interrupted you, and the note you wrote
 on a task are all the same object in different states.
 
-## 5. Capture states, closed
+## 5. Capture state
 
-Every permutation is listed, and the ones that cannot occur say why.
+Two fields. That is the whole state.
 
-### The two pieces of state
+- **`processed_at`**: null, or when you dealt with it.
+- **`task_id`**: null, or the one task it is attached to.
 
-- **`outcome`**: `null`, `task`, `material` or `dismissed`. `null` exactly when `processed_at`
-  is `null`. This is **what you decided when you processed it**.
-- **`task_id`**: null, or the one task this capture is attached to. This is **current state**,
-  and it can change after processing.
-
-Keeping these separate is the fix. The first draft tried to carry a historical decision and a
-live relation in one field, and that is where the gaps were.
+There is **no `outcome` field**. The third draft had one with three values and review
+dismantled it: `task` and `material` were functionally identical, both being an attached
+capture, and `dismissed` was the same stored state as "made a task and kept no note". Section 8
+has the full argument. The short version is that the outcome described **the processing event,
+not the capture**, and events belong in `activity_events`.
 
 ### Every permutation
 
-| `outcome` | `task_id` | Valid | What it means |
+| `processed_at` | `task_id` | Valid | What it means |
 | --- | --- | --- | --- |
-| `null` | null | **Yes** | Unprocessed. In **Inbox** if inside the window, **Older** if not. |
-| `null` | set | **Impossible** | Attaching an unprocessed capture processes it. See transition T2. |
-| `task` | null | **Yes** | It produced work, and you did not keep the text. The task stands on its own. |
-| `task` | set | **Yes** | It produced work and is kept as material on it. The default when processing makes one task. |
-| `material` | set | **Yes** | It produced no task; it is context for that task. |
-| `material` | null | **Yes** | It was context, and its task was purged, or you detached it. Shown in Processed as unattached, with attach, reopen and delete offered. **Nothing silently disappears.** |
-| `dismissed` | null | **Yes** | Noise. Kept as a receipt, not deleted. |
-| `dismissed` | set | **Impossible** | Attaching is not offered on a dismissed capture. Reopen it first. See T6. |
+| null | null | **Yes** | Unprocessed. In **Inbox** if inside the window, **Older** if not. |
+| null | set | **Impossible** | Attaching a capture processes it. See T2. |
+| set | set | **Yes** | Attached to a task. This is that task's material. |
+| set | null | **Yes** | Dealt with, nothing kept. Covers a dismissal, a task made without keeping the note, and a capture whose task was purged. In **Processed**. |
 
-Six valid states, two structurally impossible. That is the closed set, and note that it has the
-same shape it had with a join table: **closure came from dropping source, not from the
-cardinality.**
+Four permutations, one impossible. The last row is deliberately one state rather than three:
+whichever way you arrived there, the actions available are identical (leave it, attach it,
+reopen it, delete it), and state that changes nothing you would do has not earned its place.
 
 ### Every transition
 
 | | From | Action | To | Rule |
 | --- | --- | --- | --- | --- |
-| T1 | `null` | process | `task`, `material` or `dismissed` | The only way out of unprocessed. Sets `processed_at`. |
-| T2 | `null` | attach to a task | `material`, attached | A shortcut for "process as material". One action, not two. |
-| T3 | `task` or `material`, unattached | attach | unchanged, `task_id` set | Available any time, from the capture or from the task. |
-| T4 | `task` or `material`, attached | detach | unchanged, `task_id` null | **`outcome` does not change.** The result is a valid state, see above. |
-| T5 | `task` or `material`, attached | move to another task | unchanged, `task_id` changes | Detach plus attach in one step, so a mis-filed note is one action to fix. |
-| T6 | `dismissed` | attach | **rejected, 409** | Changing your mind about a dismissal goes through reopen. One route, not two. |
-| T7 | `task` | dismiss | **rejected, 409** | It produced work. Reopen it if the work was a mistake. |
-| T8 | `material`, attached | dismiss | **rejected, 409** | Detach first. A capture in use is not noise. |
-| T9 | `material`, unattached | dismiss | `dismissed` | Legal: the work is gone and you have judged the text noise. |
-| T10 | any processed | reopen | `null`, detached | Returns it to the Inbox. The way to change your mind. |
+| T1 | unprocessed | process | processed | Sets `processed_at`. May create one or more tasks, may attach, may do neither. The four UI actions in section 7 are all this transition with different arguments. |
+| T2 | unprocessed | attach to a task | processed, attached | Attaching implies processing, so this is one action rather than two. |
+| T3 | processed, attached | detach | processed, unattached | |
+| T4 | processed, attached | move to another task | processed, attached elsewhere | One action, so a mis-filed note is one step to fix rather than a detach-then-attach dance. |
+| T5 | processed | attach | processed, attached | Changing your mind after the fact is allowed and needs no ceremony. |
+| T6 | processed | reopen | unprocessed, detached | Back to the Inbox. |
+| | processed | process again | **rejected, 409** | Reopen first. This is the only rejection, and it falls out of the spec's existing rule that any transition not listed is a 409. |
 
-The design rule under all of this: **`outcome` is only ever set by processing and cleared by
-reopen.** Attach, detach and move never rewrite it. That single rule is what keeps the
-permutation table from growing.
+Six transitions and one rejection, down from ten and three. Every rejection the previous draft
+had was protecting the enum rather than the user: forbidding the attachment of a dismissed
+capture, for instance, was stopping you from saying "actually this is useful for that task
+after all", which is a thing you should simply be able to do.
 
 ### The four views
 
-- **Inbox:** `outcome` is null, created inside `archive_after_days`. The only place you work.
-  Oldest first (D76).
-- **Older:** `outcome` is null, created before that. Same actions, out of the way.
-- **Processed:** `outcome` is not null. Newest first.
+- **Inbox:** `processed_at` is null, created inside `archive_after_days`. The only place you
+  work. Oldest first (D76).
+- **Older:** `processed_at` is null, created before that. Same actions, out of the way.
+- **Processed:** `processed_at` is set. Newest first.
 - **Deleted:** tombstones (#58, #69).
 
 **Inbox is oldest first because it is a queue you drain. Processed is newest first because it
@@ -202,8 +207,7 @@ inconsistency.
 Processed exists for **undo and trust**, not browsing. You process fast, and you need to find
 the one you mis-tapped twenty minutes ago after the toast has gone. Its value as a reading
 list is near zero: no badge, no promotion in the sidebar, no count anywhere. Each row shows
-its outcome and the task it is attached to, because "dismissed" versus "made a task" is
-exactly what you are scanning for.
+when it was processed and what it is attached to, which is all there is to show.
 
 ## 6. Names
 
@@ -213,9 +217,9 @@ exactly what you are scanning for.
 | inbox | **inbox** | Universally understood, and it is literally a queue of incoming things. | High |
 | archive | **Older** (unprocessed) and **Processed** (dealt with) | One misnamed view splits into two correctly named ones. "Older" is deliberately boring: it should not attract you. "Stale" would be a judgement and design rule 5 forbids that. | High |
 | reference | *removed* | See section 11. | High |
-| (new) | **material** | A capture attached to a task because the work needs it. Both the outcome and the user-facing noun, so there is one word. | High |
-| discarded | **dismissed** | "Discard" sounds like deletion and we have real deletion. "Dismiss" is a judgement: I looked at this and it does not matter. | Medium |
-| done now | **already done** | And it stops being a capture outcome. See section 11. | Medium |
+| (new) | **material** | A capture attached to a task because the work needs it. A word for the relation, not a stored state: there is no `material` value anywhere in the schema. | High |
+| discarded | **dismiss** | The name of a processing action, not a state. "Discard" sounds like deletion and we have real deletion; dismiss is "I looked at this and chose nothing". | Medium |
+| done now | **already done** | Also an action name, not a state. See section 11. | Medium |
 | sweep | **process** | "Sweep" is a colloquialism that looks familiar. The verb is process, so the ritual is processing. | Medium |
 | trigger | **when** in the UI, **cue** in the docs | "Cue" is the research's own word. "Trigger" carries other connotations for this audience. | Medium |
 | next action | **next action** | Concrete, and it matches design rule 2 exactly. Keep, and see section 9 on what happens to it if subtasks arrive. | High |
@@ -223,14 +227,13 @@ exactly what you are scanning for.
 | backlog | **backlog** | Standard, and the task equivalent of Older. Keep. | High |
 | attachments (v0.2, #36) | **files** | Plain, and it stops overlapping "material". | Medium |
 
-The word "reference" retires completely. The v0.2 feature is files; the thing a task needs is
-material.
+Note what moved: **dismiss, already done and material are all now action or relation names
+rather than stored values.** The vocabulary survived the enum.
 
 ## 7. The flow
 
-The previous draft had one diagram that mixed stages, object states and relations into a
-single graph, which is why it did not read. Here are three smaller ones, each showing one
-thing.
+The first draft had one diagram that mixed stages, object states and relations into a single
+graph, which is why it did not read. Here are three, each showing one thing.
 
 ### The daily loop
 
@@ -248,23 +251,25 @@ flowchart LR
 
 ### A capture's life
 
-The states from section 5, and nothing else. Note that **no arrow turns a task into
+The two fields from section 5, and nothing else. Note that **no arrow turns a task into
 material**: a task is never material, only a capture is.
 
 ```mermaid
 stateDiagram-v2
   [*] --> Unprocessed: captured
-  Unprocessed --> Task: process into a task
-  Unprocessed --> Material: attach to a task
-  Unprocessed --> Dismissed: dismiss
-  Task --> Unprocessed: reopen
-  Material --> Unprocessed: reopen
-  Dismissed --> Unprocessed: reopen
-  Material --> Dismissed: dismiss, once unattached
-  note right of Task
-    Attached or not.
-    Attaching never changes
-    the outcome.
+  Unprocessed --> Attached: attach to a task
+  Unprocessed --> Unattached: process, keeping nothing
+  Unattached --> Attached: attach
+  Attached --> Unattached: detach
+  Attached --> Attached: move to another task
+  Attached --> Unprocessed: reopen
+  Unattached --> Unprocessed: reopen
+  note right of Unattached
+    One state, however
+    you got here: dismissed,
+    a task made without
+    keeping the note, or a
+    task since purged.
   end note
 ```
 
@@ -285,17 +290,15 @@ flowchart TB
 **Capture.** Unchanged, and it must stay unchanged: seconds, no decisions, design rule 1. The
 only addition is that a note written on a task is also a capture, born attached.
 
-**Process.** Four actions, three stored outcomes.
+**Process.** Four actions, one transition, no stored outcome. What separates them is what they
+create and whether they attach, which is where the difference always actually lived.
 
-| Action | What it creates | Capture `outcome` | Attached? |
-| --- | --- | --- | --- |
-| Make a task | One or more open tasks, each with a required next action | `task` | Yes by default when it makes **one** task; you pick which one, or none, when it makes several |
-| Already done | One task, created with `status = done` and `completed_at` set | `task` | Yes by default |
-| Add to a task | Nothing. Attaches to a task you pick | `material` | Yes, by definition |
-| Dismiss | Nothing | `dismissed` | No |
-
-"Already done" is not a state a capture can be in. It is a task created complete. That is why
-the state table has three outcomes and the UI has four actions.
+| Action | Creates | Attaches the capture? |
+| --- | --- | --- |
+| Make a task | One or more open tasks, each with a required next action | Yes by default when it makes **one** task; you pick which one, or none, when it makes several |
+| Already done | One task, created with `status = done` and `completed_at` set | Yes by default |
+| Add to a task | Nothing | Yes, to the task you pick. This is T2 |
+| Dismiss | Nothing | No |
 
 **On attach-by-default:** processing should be fast, so asking "keep the note?" on every
 capture is a decision per capture, and the sweep is where people quit. So it attaches by
@@ -305,18 +308,73 @@ the note is the signal that the capture should have been split.
 
 ## 8. Your questions, answered
 
-### "The diagram shows open tasks having their capture used as material. Is that the capture or the task itself?"
+### "Why does a capture need an outcome at all?"
+
+It does not, and removing it was the largest simplification in this document.
+
+**`task` and `material` were functionally identical.** Take two processed captures, both
+attached to task T: one created T, one was added to T later. Both sit on T, both are read at
+the point of performance, both detach the same way, both delete the same way. The only fact
+separating them was "did this capture cause T to exist", which is **provenance**, which is the
+exact fact `tasks.item_id` was dropped for. I deleted the relation and re-encoded the same fact
+as an enum value, which is a rename and not a simplification.
+
+**`dismissed` was not a third state.** Mechanically it sets `processed_at`, attaches nothing
+and creates nothing. Compare that to "made a task and kept no note": sets `processed_at`,
+attaches nothing. The capture row is identical. Three labels, one state.
+
+The category error underneath: **the outcome described the processing event, not the capture.**
+Events are history and history has a home, so it went to `activity_events`, and then turned out
+not to be needed there either, which is the next answer.
+
+### "What about stats, now that the outcome is gone?"
+
+Nothing is lost, and `activity_events.outcome` goes too.
+
+`activity_events` already carries `count` (how many tasks the request created) and a nullable
+`task_id`. Those two columns describe every processing action without an enum:
+
+| Activity row | What happened |
+| --- | --- |
+| `count` is one or more | It made tasks |
+| `task_id` is set | It attached to a task |
+| `count` is zero and `task_id` is null | It was dismissed |
+
+So "how many did I process today", "how many did I dismiss" and "how many tasks came out of
+the inbox" are all still answerable, from columns that already exist, which is exactly what
+D80 means by `daily_stats` being a read-through projection. **One column is removed from the
+schema and no question becomes unanswerable.** `items_dismissed` is worth adding to
+`daily_stats` as a derived count.
+
+I also withdraw a suggestion I made before you answered: that "already done" needed a distinct
+activity marker so two-minute jobs stayed countable. It does not. Those are now real tasks
+created complete, so they appear in the Done view and count in `tasks_completed` like any other
+finished task, which was the whole point of the change. The original bug was that `done_now`
+was invisible, and being an ordinary completed task fixes it without a special case.
+
+### "Is the capture used for a task different from one that serves as material?"
+
+No, and that was the question that dismantled the enum. Both are a capture attached to a task.
+The word **material** describes the relation, and there is no stored value distinguishing how
+the attachment came about.
+
+### "What was dismiss for?"
+
+It is the **null action**: acknowledging you saw a capture and chose to do nothing with it. It
+survives as the name of that action and as a derivable fact in the activity log. It does not
+survive as a state, because the state it produced was one another action already produced.
+
+### "The diagram shows open tasks having their capture used as material. Is that the capture or the task?"
 
 **The capture, never the task.** A task is not material and cannot be attached to anything.
-That arrow was badly drawn and is gone; the capture state diagram above has no arrow from a
-task at all, because a task is not part of a capture's state machine.
+That arrow was badly drawn and is gone; the capture state diagram has no arrow from a task at
+all, because a task is not part of a capture's state machine.
 
 ### "Material only seems to apply to open tasks. Completed tasks don't lead to that."
 
 That was the diagram's fault, not the model's. **Material applies to a task in any status:
 open, done or dropped.** Nothing detaches when a task is completed, and you can attach to a
-done task (useful when you need the receipt for something you finished). The third diagram
-above says "in any status" explicitly for this reason.
+done task. The third diagram says "in any status" explicitly for this reason.
 
 ### "What is a plan? Does it require subtasks?"
 
@@ -331,9 +389,9 @@ and nothing else:
 | `rank` | Where it sits in that day's order. Execution order, not priority (D75, D77). |
 | `trigger`, to be renamed cue | The optional "when X, I'll do Y" if-then. This is the d ≈ 0.99 mechanism. |
 
-That is the whole stage. It is deliberately separate from processing because design rule 3
-says so: planning is a separate, deliberate step, and the deadline is never the same thing as
-the planned day. Subtasks are not involved and are not required.
+That is the whole stage. It is deliberately separate from processing because design rule 3 says
+so: planning is a separate, deliberate step, and the deadline is never the same thing as the
+planned day. Subtasks are not involved and are not required.
 
 ### "How is material connected to a session? Can the user just read it while working?"
 
@@ -344,21 +402,15 @@ material.
 
 The reason it matters is the one thing in the research that frames the whole product: Barkley's
 point of performance. Help has to **arrive as an external cue at the moment of performance**
-rather than sit somewhere you would have to remember to go and look. A tax reference filed in
-a list you must navigate to has failed that test. The same reference sitting on the screen
-while the timer runs has passed it. That single sentence is the entire justification for
-material existing.
+rather than sit somewhere you would have to remember to go and look. A tax reference filed in a
+list you must navigate to has failed that test. The same reference on screen while the timer
+runs has passed it. That sentence is the entire justification for material existing.
 
 ### "Does many-to-many reopen the knowledge-base problem?"
 
-Yes, and that is why it is gone. Section 4 is the full argument, and the short form is that
-many-to-many invites reuse, reuse is how a library starts, and the use case I offered for it
-was literally a reusable fact. One capture to one task makes it a structural guarantee rather
-than a discipline: nothing can accumulate as a shared resource, because there is nowhere to
-put it.
-
-I should also own that my third reason for many-to-many, that it was what closed the states,
-was simply wrong. The permutation table has the same shape either way.
+Yes, which is why it is gone. Section 4 has the argument. I should also own that my third reason
+for many-to-many, that it was what closed the states, was wrong: the permutation table has the
+same shape either way.
 
 ## 9. Subtasks
 
@@ -373,7 +425,7 @@ work, and the distinction decides whether they help or hurt.
 | Monitoring progress (Strong, 138 studies, larger effect when progress is *recorded*) | **For.** Steps give progress something to record between "started" and "finished". A four-hour task with one checkbox records almost nothing. |
 | The smallest first step (Moderate, clinical consensus) | **For, narrowly.** It supports having *a* small concrete first step. It says nothing about enumerating all of them. |
 | Delay aversion (Moderate) | **For.** Completing a step is feedback during the work, which is the row's whole point. |
-| Procrastivity, the Ramsay source already cited in `research.md` | **Against, and specifically.** That source is about avoidance that looks like productivity. Breaking a task into twelve subtasks is the clearest example of it: it feels like progress and is not. |
+| Procrastivity, the Ramsay source already cited in `research.md` | **Against, and specifically.** That source is about avoidance that looks like productivity. Breaking a task into twelve subtasks is the clearest example: it feels like progress and is not. |
 
 So: justified, with a real and cited hazard. The hazard is not subtasks, it is **decomposition
 as an upfront ritual**. A checklist you build before starting is procrastivity. A next step you
@@ -383,8 +435,8 @@ discover as you go is the evidence working for you.
 
 **A task has an ordered list of steps, and the next action is the first incomplete step.**
 
-This is your own instinct ("maybe the first step could just be a first subtask") and I think it
-is right, for three reasons:
+This is your own instinct ("maybe the first step could just be a first subtask") and it is
+right, for three reasons:
 
 1. It adds no concept. `next_action` stops being a separate field and becomes a read of the
    first incomplete step, so there is one thing where there would otherwise be two.
@@ -406,13 +458,14 @@ nothing more. No decision in this proposal needs revisiting.
 
 The honest counter-argument, which you may prefer: we are already touching the task table and
 rewriting the spec, so bundling subtasks pays one migration instead of two. That is defensible.
-I would still split them, because the state machine in section 5 is the part that needs careful
-review and I would rather it not share a pull request with a second new concept.
+I would still split them, so the state machine does not share a pull request with a second new
+concept.
 
 ## 10. What gets added
 
-**1. The Processed view.** Newest first, each row showing its outcome and what it is attached
-to, reopen available, not promoted. This is what stops processed captures disappearing.
+**1. The Processed view.** Newest first, showing when each capture was processed and what it is
+attached to, reopen available, not promoted. This is what stops processed captures
+disappearing.
 
 **2. Material.** One nullable `captures.task_id`, an "add to a task" processing action, attach,
 detach and move from both sides, and a material list on the task and in the session.
@@ -420,7 +473,10 @@ detach and move from both sides, and a material list on the task and in the sess
 **3. Notes on a task.** Which is just material created in place: a capture with source `task`,
 born processed and attached. No new storage.
 
-**4. A quiet day progress readout, always visible.** The monitoring row is marked Strong and is
+**4. `items_dismissed` in `daily_stats`.** A derived count, from activity rows where no task
+was created and nothing was attached. One column, no new event type.
+
+**5. A quiet day progress readout, always visible.** The monitoring row is marked Strong and is
 unusually specific: *how often* you monitor drives the effect. Stats being a screen you
 navigate to means you monitor rarely, so the day's progress belongs in the shell: "3 of 7
 done", and perhaps focus time.
@@ -430,7 +486,7 @@ The resolution is worth writing down: **"3 of 7 today" is monitoring; "5 day str
 score.** The research backs the first strongly and the second weakly, and design rule 7 says
 weak evidence is never structural. So: a readout, no streaks, no celebration, quiet type.
 
-**5. The plan form writes the if-then sentence.** Today `trigger` is an optional free-text
+**6. The plan form writes the if-then sentence.** Today `trigger` is an optional free-text
 field. The finding behind it carries the largest effect the research quotes (roughly double
 follow-through, d ≈ 0.99), and the form can do the work:
 
@@ -446,7 +502,13 @@ serves no task, the answer is now "dismiss it, and keep that sort of thing where
 keep it." That will sting the first few times. It is scope discipline rather than a gap, and a
 dismissal is recoverable.
 
-**2. Done now as a capture outcome.** It becomes a task created and immediately completed.
+**2. `items.outcome`, the whole enum.** Section 8. The capture's state is `processed_at` and
+`task_id`.
+
+**3. `activity_events.outcome`.** Also section 8. `count` and `task_id` already describe every
+processing action, so the column answers no question the other two cannot.
+
+**4. Done now as a stored outcome.** It becomes a task created and immediately completed.
 
 One word in your original proposal: you said "a shortcut to make a task and delete it."
 **Complete it, do not delete it.** A delete tombstones the row and takes it out of the day's
@@ -454,19 +516,19 @@ record, reproducing the disappearing act you objected to. Removing it outright i
 weaker option: a thing you have already done would need a title and a next action before you
 could close it, which is two decisions to record an act that needed none.
 
-**3. The Archive view as currently defined.** It splits into Older and Processed.
+**5. The Archive view as currently defined.** It splits into Older and Processed.
 
-**4. `tasks.item_id`, the source pointer.** Replaced by the one relation.
+**6. `tasks.item_id`, the source pointer.** Replaced by the one relation.
 
-**5. `next_action` defaulting to the title on direct create (D28).** It lets a task exist with
+**7. `next_action` defaulting to the title on direct create (D28).** It lets a task exist with
 no actual first step, hollowing out the best-evidenced feature in the product. Design rule 1's
 no-decisions requirement covers capture, not task creation.
 
-**6. `POST /v1/review`.** It records an activity event, `review` has no `daily_stats` column
+**8. `POST /v1/review`.** It records an activity event, `review` has no `daily_stats` column
 (D80), and v0.1 has no review flow (a stated non-goal). An endpoint with no observable effect
 should arrive with the flow it serves.
 
-**7. `POST /v1/sweep`, replaced by derivation.** The server already knows: a day with at least
+**9. `POST /v1/sweep`, replaced by derivation.** The server already knows: a day with at least
 one `item_processed` event is a day you processed your inbox. Deriving it removes an endpoint,
 removes a thing to forget, and makes the record impossible to game. A day when the inbox was
 already empty shows as not processed, which I think is correct: there was nothing to process.
@@ -475,55 +537,60 @@ already empty shows as not processed, which I think is correct: there was nothin
 
 **A. The morning sweep.** Seven captures. "Dentist said 6 months, night guard ready, 0244..."
 makes two tasks, so you are asked which keeps the note and you pick "Book the follow-up". A
-newsletter link is dismissed and sits in Processed. "Tax reference GB4471" is added to the
-existing "File the tax return" task, giving it `outcome = material`. "Reply to Ama" is replied
-to on the spot and becomes a task created complete, attached by default. Three remain and are
-planned for today.
+newsletter link is dismissed and sits in Processed, unattached. "Tax reference GB4471" is added
+to the existing "File the tax return" task. "Reply to Ama" is replied to on the spot and becomes
+a task created complete, attached by default, counting in `tasks_completed`. Three remain and
+are planned for today.
 
 **B. A resource arrives for a task in flight.** Mid-session on "File the tax return" you find
 the portal URL and write it on the task. It becomes a capture, born attached, on screen for the
 rest of the session. No inbox round trip.
 
 **C. The same resource arrives on your phone.** You capture it. Next morning it is in the Inbox
-and you attach it to the task, which is T2: one action, processed as material by doing it.
+and you attach it to the task, which is T2: one action, processed by doing it.
 
 **D. The note is on the wrong task.** You attached the portal URL to "Claim the rebate" by
-mistake. Move it (T5), one action, no detach-then-attach dance.
+mistake. Move it (T4), one action.
 
-**E. Two weeks away.** Two hundred captures. The Inbox holds the last fourteen days and the
+**E. You change your mind about a dismissal.** A link you dismissed last week turns out to be
+what you need for "File the tax return". Attach it (T5). No reopen, no ceremony: the previous
+draft would have answered 409 here, which was protecting an enum rather than you.
+
+**F. Two weeks away.** Two hundred captures. The Inbox holds the last fourteen days and the
 badge counts only those; the rest sit in Older, uncounted, because a badge reading 200 is what
 makes people abandon the system. Nothing is overdue and nothing reset.
 
-**F. A mis-tap.** You process a capture into a task and immediately realise it should have been
-material. The toast offers undo, which reverses the whole operation including the task. An hour
-later the toast is gone, so you find it in Processed, newest first, and reopen it (T10).
+**G. A mis-tap.** You process a capture into a task and immediately realise it should have gone
+on an existing one. The toast offers undo, which reverses the whole operation including the
+task. An hour later the toast is gone, so you find it in Processed, newest first, and either
+move it or reopen it (T6).
 
-**G. A task is deleted and its material survives.** You delete "Claim the rebate". Its material
-is not deleted with it: once the task is purged, the capture reads as unattached material in
-Processed, where you can attach it elsewhere, dismiss it (T9) or delete it.
+**H. A task is deleted and its material survives.** You delete "Claim the rebate". Its material
+is not deleted with it: once the task is purged, the capture reads as unattached in Processed,
+where you can attach it elsewhere or delete it.
 
-**H. A session with an interruption.** A colleague interrupts; you log it with a note, which
+**I. A session with an interruption.** A colleague interrupts; you log it with a note, which
 becomes an unprocessed capture in the Inbox, and resume. You end without completing, so the
 task stays open. The day's readout moves on focus time, not completion, which is the
 delay-aversion row: feedback during the work.
 
-**I. The close.** Three of four done. You carry one to Thursday, the rest return to the backlog
+**J. The close.** Three of four done. You carry one to Thursday, the rest return to the backlog
 with their day, order and cue cleared. The snapshot is recorded. Nothing is marked late.
 
 ## 13. Rules and edge cases
 
 | Case | Proposed rule |
 | --- | --- |
-| **Undo versus reopen** | Two operations. **Undo** is offered in the moment, requires the operation token the process response returned (the D83 pattern), and reverses everything including the tasks created. **Reopen** (T10) is available any time from Processed, clears the outcome and detaches, and leaves any created tasks alone. |
-| **Reopening a capture whose task is alive** | Allowed, and the UI names the consequence ("this made a task, it will stay"). Informed beats forbidden. |
+| **Undo versus reopen** | Two operations. **Undo** is offered in the moment, requires the operation token the process response returned (the D83 pattern), and reverses everything including the tasks created. **Reopen** (T6) is available any time from Processed, clears `processed_at` and detaches, and leaves any created tasks alone. |
+| **Reopening a capture whose task is alive** | Allowed. The previous draft promised a warning naming the tasks it made; without the enum there is nothing to drive one, and the warning was already weak, since the enum said *a* task was made but never which. The warning is dropped rather than faked. |
 | **Deleting a capture that is a task's material** | The task is unaffected and shows one less material while the capture is deleted. Restore brings it back. This is why material is a link and never a copy. |
-| **Deleting a task that has material** | The material survives as captures. **No cascade**, even now that the relation is one-to-one: deleting a task often means "I am not doing this", and the information may still matter. A delete should remove the one thing you aimed it at, never your text as a side effect. |
-| **Purging** | Purging either side clears the link. `tasks.item_id` is gone, so D63's rule about nulling it is replaced by nulling `captures.task_id` when a task is purged. |
-| **Attaching an unprocessed capture** | Processes it as material in one action (T2), rather than two steps. |
-| **Attaching a dismissed capture** | Rejected, 409 (T6). Reopen first. One route for changing your mind. |
-| **Dismissing an attached capture** | Rejected, 409 (T8). Detach first. |
-| **Attaching a capture that is already attached** | Not an error: it is a move (T5), and it replaces the old task. |
-| **Material with no task** | A valid, visible state. Shown in Processed as unattached with attach, reopen and delete offered. Never cleaned up automatically. |
+| **Deleting a task that has material** | The material survives as captures. **No cascade.** Deleting a task often means "I am not doing this", and the information may still matter. A delete should remove the one thing you aimed it at, never your text as a side effect. |
+| **Purging** | Purging a task nulls `captures.task_id`, which is D63's existing rule for `tasks.item_id` pointed the other way. Purging a capture simply removes it. |
+| **Attaching an unprocessed capture** | Processes it in one action (T2). |
+| **Attaching a processed, unattached capture** | Allowed (T5). Changing your mind is not an error. |
+| **Attaching a capture that is already attached** | Not an error: it is a move (T4), replacing the old task. |
+| **Processing an already-processed capture** | Rejected, 409. Reopen first. The only rejection in the model. |
+| **Unattached in Processed** | A valid, visible state covering a dismissal, a task made without the note, and a task since purged. Never cleaned up automatically, and never distinguished, because the actions available are the same in all three cases. |
 | **Material on a done or dropped task** | Allowed, nothing detaches on completion. Material stays with a task through its whole life, in any status. |
 | **A task is never material** | Only captures attach. Tasks do not attach to tasks, and that stays true when subtasks arrive, since steps belong to a task rather than attaching to it. |
 | **Payloads on material** | Expire on schedule (D85). The text persists, the raw collector JSON does not. The privacy promise is about other people's data, and attaching does not change that. |
@@ -532,43 +599,44 @@ with their day, order and cue cleared. The snapshot is recorded. Nothing is mark
 | **A collector capture arriving mid-session** | Lands in the Inbox silently. Nothing interrupts a session except you. |
 | **A task note appearing in Processed** | It does. I considered special-casing source `task` out of the view and decided against it: fewer rules beats a tidier list, and Processed is a search target rather than a reading list. |
 | **The Inbox badge** | Counts the Inbox only, never Older. With #61's decision it reads `50+` until paged through, which stays true. |
-| **An empty-inbox day** | Shows as not processed, because nothing was processed. Section 11, item 7. |
+| **An empty-inbox day** | Shows as not processed, because nothing was processed. Section 11, item 9. |
 
 ## 14. What it costs, and in what order
 
 Smaller than it looks, because v0.1 is unreleased, there are no deployed clients (D72 says so
-explicitly) and the database is one local SQLite file. The one-to-one relation also makes it
-cheaper than the second draft: one nullable column instead of a join table.
+explicitly) and the database is one local SQLite file. Each revision has also made it cheaper:
+the migration is now one column added and three dropped.
 
 **Docs.** New rows in the Changes sections, never edits to existing rows:
 
-- `decisions.md`: replacing D24 (outcomes), D25 and D27 (one capture, several tasks, and direct
-  tasks, both restated against the one relation), D26 and D65 (archive), D28 (the next-action
-  default), D62 and D80 (sweep derived, review removed), D63 (the purge rule), D68 (undo versus
-  reopen), D76 (the two list orders), D82 (the `outcome` column's values), plus new rows for
-  material, for the closed state machine in section 5, and for capture persistence.
+- `decisions.md`: replacing D24 (outcomes, which stop existing), D25 and D27 (one capture,
+  several tasks, and direct tasks, both restated against the one relation), D26 and D65
+  (archive), D28 (the next-action default), D62 and D80 (sweep derived, review removed,
+  `items_dismissed` added), D63 (the purge rule), D68 (undo versus reopen), D76 (the two list
+  orders), D82 (dropping `activity_events.outcome`), plus new rows for material and for capture
+  persistence.
 - `frontend-decisions.md`: replacing F11 (the view list and the progress readout) and adding one
   for the if-then form.
-- `spec/v0.1.md`: sections 1, 2, 4 (the items table, its rename, `captures.task_id`, and
-  dropping `tasks.item_id`), 5 (the state machine, which section 5 here can be lifted into), 6
-  (routes).
+- `spec/v0.1.md`: sections 1, 2, 4 (the items table, its rename, `captures.task_id`, dropping
+  `tasks.item_id` and both `outcome` columns), 5 (the state machine, which section 5 here can be
+  lifted into), 6 (routes).
 - `spec/web.md` and the Status section.
 
-**Code.** The item state machine in `packages/core`; in `packages/db` the rename, the outcome
-enum, `captures.task_id` and dropping `tasks.item_id`, in one migration; routes, schemas and a
-regenerated `openapi.json` in `packages/api`; the Inbox screen and its Archive view in
-`apps/web`.
+**Code.** The item state machine in `packages/core`, which gets considerably smaller; in
+`packages/db` the rename, `captures.task_id`, and dropping `tasks.item_id`, `items.outcome` and
+`activity_events.outcome`, in one migration; routes, schemas and a regenerated `openapi.json` in
+`packages/api`; the Inbox screen and its Archive view in `apps/web`.
 
-**Data.** Two outcome values to map and `tasks.item_id` to migrate into `captures.task_id`, on
-one user's local file.
+**Data.** `tasks.item_id` migrates into `captures.task_id`; the two outcome columns are dropped
+without replacement. One user's local file.
 
 **Order.** Before #69 (Deleted) and #70 (capture offering an item or a task), since both touch
-processing and the capture views, and before the release (#33). The current Inbox slice (#66)
-is the only work partly redone, and it is recent and small.
+processing and the capture views, and before the release (#33). The current Inbox slice (#66) is
+the only work partly redone, and it is recent and small.
 
 1. The decision rows and the spec, in one PR. Nothing builds until the names and section 5 are
    settled.
-2. Core and db: the rename, the outcome enum, the relation, the migration.
+2. Core and db: the rename, the relation, the dropped columns, the migration.
 3. API: the four processing actions, the Processed view, attach, detach and move, the sweep and
    review removals.
 4. Web: the four views, material on a task and in a session, the if-then form, the progress
@@ -579,20 +647,25 @@ Subtasks are a later cycle, on the shape in section 9.
 
 ## 15. What I need from you
 
-Four calls, in the order they block work:
+Three calls, in the order they block work:
 
 1. **"Capture" as the replacement for "item".** It touches every table, route and screen, so it
    is the one rename that is expensive to change your mind about later.
-2. **Section 5 as written.** Specifically the rule that `outcome` is only set by processing and
-   cleared by reopen, which is what keeps the permutation table small, and the three 409s (T6,
-   T7, T8) it implies. If you would rather attach and detach could re-decide an outcome, the
-   table grows and I would want to rework it rather than bolt it on.
-3. **Attach-by-default when processing makes one task.** It is the most visible behaviour in the
+2. **Attach-by-default when processing makes one task.** The most visible behaviour in the
    sweep. The alternative is a cleaner task list and occasionally losing a detail you needed.
-4. **The two removals you did not ask for:** the `next_action` default (D28), and the sweep and
+3. **The two removals you did not ask for:** the `next_action` default (D28), and the sweep and
    review endpoints. Each is defensible to keep. I think each is dead weight.
 
-And one scoping call that does not block anything: **subtasks this cycle or the next.** Section
-9 recommends the next, with the shape named so nothing here has to be revisited.
+Two that do not block anything:
+
+- **Subtasks this cycle or the next.** Section 9 recommends the next, with the shape named so
+  nothing here has to be revisited.
+- **Deletions in the activity log.** You listed "what was deleted" among the things worth
+  knowing, and it is worth saying that `activity_events` has no delete event type today, so
+  deletions are only visible from tombstones until they purge. Adding `item_deleted` and
+  `task_deleted` would close that, and it is consistent with D62's reasoning that the log
+  outlives the content. I have not put it in the proposal, because it is an addition you did
+  not ask for rather than a correction to the flow. Say if you want it and it is two event
+  types and a migration.
 
 Files and link previews stay in v0.2 (#36).
