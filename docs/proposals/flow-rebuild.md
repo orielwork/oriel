@@ -54,6 +54,23 @@ planning that stops the thought nagging. There is no way to pin a note and defer
 | **Processed** | Dealt with | Newest first, it is an undo stack |
 | **Deleted** | Removed | |
 
+### The sweep and planning are different jobs
+
+The two stages people most often collapse into one, so this is the fastest way to hold them
+apart. **The sweep empties the inbox. Planning fills the day.**
+
+| | Sweep (process) | Planning |
+| --- | --- | --- |
+| **Reads** | Captures, one at a time | All open tasks, together |
+| **Asks** | "Is there work here, and what is it?" | "What am I doing today, in what order?" |
+| **Writes** | Tasks: title, description, first step | `planned_for`, `rank`, the cue |
+| **Produces** | Tasks sitting in the backlog, undated | Today's list |
+| **Scope** | One item at a time | The whole set at once |
+
+The scope row is why they cannot merge: a capture can be judged in isolation, a day cannot be
+committed in isolation. Section 8 has the full reasoning, including why planning is a day-level
+act even though it writes task-level fields.
+
 ### When each kind of planning happens
 
 | | When | Why |
@@ -599,17 +616,10 @@ keeps that door shut.
 
 ### "What is the difference between the sweep and planning?"
 
-**The sweep empties the inbox. Planning fills the day.** Two containers, two questions.
+**The sweep empties the inbox. Planning fills the day.** The side-by-side comparison is in the
+summary at the top of this document; what follows is the reasoning behind it.
 
-| | Sweep (process) | Planning |
-| --- | --- | --- |
-| Reads | Captures, one at a time | All open tasks, together |
-| Asks | "Is there work here, and what is it?" | "What am I doing today, in what order?" |
-| Writes | Tasks: title, description, first step | `planned_for`, `rank`, the cue |
-| Produces | Tasks in the backlog, undated | Today's list |
-| Scope | One item at a time | The whole set at once |
-
-**That last row is why they cannot merge.** You can judge one capture in isolation; you cannot
+**The scope difference is why they cannot merge.** You can judge one capture in isolation; you cannot
 commit a day in isolation. "Is this work?" needs only the capture in front of you, while "am I
 doing this today?" needs every candidate in view, including the backlog and whatever the last
 close returned. Planning per-capture commits the day before you know how much there is, which is
