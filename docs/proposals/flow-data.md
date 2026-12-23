@@ -39,6 +39,7 @@ pick the right shape rather than the compatible one.
 | 1.16 | Deferring stats | Screen, endpoint and rollup **deferred**; the log and the day readout **kept** |
 | 1.17 | The document-shaped schema | **Deferred**, and it needs its own pull request |
 | 7.1 | The lost first-step invariant | **Resolved by drafts**: the rule is scoped to `open` rather than weakened |
+| #43 | Backlog ordering | **Newest first**, deadlines shown but not sorted on. See 1.15 |
 
 Two rules settled alongside these, both from the flow document: processing writes the task's detail
 rather than a link, and nothing links a capture to a task in either direction.
@@ -363,10 +364,32 @@ the absence of the context that decides it.
 has slipped), the cue if one is set, and how many steps the task has, which is the closest honest
 proxy for size without anyone estimating it.
 
-**One honest gap: backlog ordering is not settled.** Within a day, rank is the answer. The backlog
-is a different question, tracked as #43, and today it has no defined order. That is fine while the
-backlog is read as a pool to pick from, and it needs an answer before the backlog becomes a list
-people work down.
+**Backlog ordering, which rank does not cover: SETTLED as newest first.** Within a day rank is the
+answer, but the backlog has no rank by construction, since the close clears it when a task returns
+(D78). That left #43 open, and it is now answered.
+
+**Newest first, with deadlines shown but never sorted on, and filtering as the way to find things.**
+
+The reasoning turns on a distinction worth keeping in the spec, because it explains why the Inbox and
+the backlog take opposite orders: **the Inbox is a queue you drain, the backlog is a pool you pick
+from.** Every capture must eventually be processed, so oldest-first is right there and prevents
+burial. Not every backlog task will ever be done, and that is a legitimate outcome, so oldest-first
+would give a list you are never obliged to clear a permanently stale top: the same twenty avoided
+things greeting you every visit. That is a guilt list, and it cuts against the no-punishment
+reasoning behind D31.
+
+**Why not sort by deadline**, which is the obvious alternative: it is urgency inference, which D76
+rules out for lists and D75 rejects outright for rank ("no automatic reordering by deadline, age, or
+carry count"). The deadline is shown on the row, so the information is present without the list
+making a judgement with it.
+
+**And the honest framing: this is a search problem more than a sort problem.** Finding a specific
+task in a long backlog is what the filterable picker (1.8) is for; the default order only decides
+what you see before you start filtering. Newest first is the sane default rather than a claim about
+what matters.
+
+This closes #43, which should be done in the same pull request as the decision rows, so the board
+and the repository move together.
 
 #### Effort: **no, and the research mildly argues against it**
 

@@ -1298,7 +1298,7 @@ is no join table and no new foreign key.
   rule simplifies, but **extends** to the steps cascade), **D66** (the purge leg goes inert once
   auto-empty is off by default), **D68** (`done_now` reopening, which stops existing: an earlier
   draft labelled this row "undo versus reopen", which is issue #68 and D83, not D68),
-  **D73** and **D74** (both phrased in terms of items), D76 (the two list orders), D82 (dropping
+  **D73** and **D74** (both phrased in terms of items), D76 (the list orders, now three: Inbox and Older oldest first, Processed and the backlog newest first), D82 (dropping
   `activity_events.outcome` and **adding `task_id` to `item_processed`**; note `item_id` on
   `task_created` is already current behaviour and needs no row), D58, D83 and **D84** (delete splits
   in two, restore becomes indefinite, `purge_after_days` becomes an optional automatic empty, and
