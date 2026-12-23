@@ -25,8 +25,8 @@ rather than a field of its own.
 **No data flows between them after processing.** Processing copies text out of a capture and into a
 task, and nothing is shared or linked afterwards: the task holds everything it needs and the
 capture holds its original. A task does keep a one-way `capture_id` naming the single capture it was
-**created from**, used for checking that original and for undoing a mis-processing, never for
-carrying context, and never extended to captures added later (section 8).
+**created from**, used for checking that original and for correcting a processing you never meant
+to make, never for carrying context, and never extended to captures added later (section 8).
 
 ### The sweep: two choices per capture
 
@@ -204,9 +204,9 @@ And **one relation only, in one direction**: `tasks.capture_id`, nullable, recor
 a task was made from. No join table, nothing to cascade, and nothing a capture knows about a task.
 
 That pointer is **the task's origin, not its content's sources**. It exists so you can check the
-original and undo a mis-processing, it is written once when the task is created and never
-afterwards, and it is never rendered beside the task's own text. Captures added to a task later are
-deliberately *not* pointed at: section 8 works through why origin is safe to record while an
+original and correct a processing you never meant to make, it is written once when the task is
+created and never afterwards, and it is never rendered beside the task's own text. Captures added
+to a task later are deliberately *not* pointed at: section 8 works through why origin is safe to record while an
 accreting set of content sources is the library this model exists to prevent.
 
 ### How context gets from a capture to a task
@@ -688,7 +688,7 @@ revision 1.
 | Use | Does a pointer earn it? |
 | --- | --- |
 | **Verification**, reading the original to check a transcription | **Yes.** Without it, finding the capture behind a task means scrolling Processed, and there is no search (#60 is unbuilt). This gets worse the longer a task sits in the backlog, which is exactly when verification happens |
-| **Undo**, reversing a mis-processing after the toast has gone | **Yes, partly.** Reopen and delete already exist separately; the pointer is what lets them be offered together as one coherent act |
+| **Correcting a decision you never made**, when the wrong capture was processed | **Yes.** It is the only way to clear a `processed_at` that lies about your judgement, and the only route otherwise is finding the capture by hand. The question below works through why this, and not content recovery, is what undo is for |
 | **Provenance for analysis** | **No.** `activity_events` already takes `item_id` on `task_created` at no schema cost, so the log answers this without a live column |
 
 So the case rests on verification, and verification matters most at the point of performance, which
@@ -768,11 +768,13 @@ is exactly the act of choosing. Record those and the operation becomes linking a
 so a task visibly accumulates captures over time, which is collection-building whatever the
 rendering rules say.
 
-**The asymmetry that resolves it is undo.** Undoing a creation is well defined: delete the task,
-return the capture to the Inbox, and the world is as it was. There is no corresponding "undo the
-addition", because adding is an *edit*: the text was placed deliberately, probably reworded, maybe
-turned into a step. Edits are undone by editing. So of the two justifications, verification applies
-to both and undo applies only to creation, and undo is the one that needs a reliable live link.
+**The asymmetry that resolves it is undo.** Processing makes a claim: that you judged this capture.
+If that claim is false, the only correction is returning the capture to unprocessed, and the task
+that was wrongly created goes with it. Adding to a task makes no such claim about anything but
+itself, and there is no "undo the addition" to define, because adding is an *edit*: the text was
+placed deliberately, probably reworded, maybe turned into a step, and edits are undone by editing.
+So of the two justifications, verification applies to both while undo applies only to creation, and
+undo is the one that needs a reliable live link.
 
 That generalises into the rule:
 
@@ -806,6 +808,49 @@ this document exists to avoid.
 
 **A consequence worth naming:** because origin is single, the delete dialog is unambiguous. There is
 only ever one capture that undo-processing could restore, so the offer never has to ask which.
+
+### "Why would anyone ever undo a processing?"
+
+Asked in review, and it nearly took the pointer down with it, which is why the answer belongs here
+rather than in a footnote. The decisions are coupled: the pointer is justified by verification *and*
+undo, and origin-only is justified by undo being specific to creation. **If undo is not a real
+need, only verification is left, verification applies to added captures too, and the relation flips
+to the material one that revision 4 removed.** So either undo earns its place or the pointer does
+not exist.
+
+**Most candidate scenarios collapse**, and it is worth saying so plainly:
+
+| You think | What you actually want |
+| --- | --- |
+| "The task is badly written" | Edit the task. Restoring the capture is strictly more work |
+| "This should not be a task at all" | Delete the task. Returning the capture to the Inbox means deciding about it again, which is worse |
+| "This should have been two tasks" | Create the second one |
+| "I want to re-read the original" | The "view source" action. No state change needed |
+
+So **recovering content is not the justification**, and an earlier draft implied it was.
+
+**The case that survives is different in kind: you processed the wrong capture.** A mis-tap in a
+list, and you dealt with Y when you meant X. Delete the task and Y is still marked processed, which
+is a **false claim that you made a judgement you never made**. The Inbox then reports itself emptier
+than it is.
+
+That matters because of the argument this whole document rests on: **the loop closes because you
+judged the thing**, not because it left the screen. A capture marked processed that was never
+actually judged is an open loop wearing a closed one's clothes, which is exactly the failure the
+Zeigarnik finding describes. Nothing else in the model can correct it, because `processed_at` is
+only cleared by reopening, and reopening from Processed requires finding the capture, which needs
+the search that does not exist yet.
+
+So the two operations separate cleanly:
+
+| | Means |
+| --- | --- |
+| **Delete the task** | This work should not exist |
+| **Undo the processing** | I never made this decision |
+
+They are offered together at delete time because deleting a wrongly created task is the moment the
+wrong decision is noticed. It stays a narrow case, and the dialog should present plain deletion as
+the ordinary choice rather than giving both equal weight.
 
 ### "Should a capture be processable more than once, with a process count?"
 
@@ -1176,8 +1221,8 @@ Three calls, in the order they block work:
 
 1. **"Capture" as the replacement for "item".** It touches every table, route and screen, so it is
    the one rename expensive to reverse later.
-2. **Processing writes the task's detail, and the only thing linking back is provenance.** The most visible behaviour in
-   the sweep, and the end point of four revisions. The cost is that the sweep asks more of you per
+2. **Processing writes the task's detail, and the only thing linking back is the origin pointer.**
+   The most visible behaviour in the sweep, and the end point of five revisions. The cost is that the sweep asks more of you per
    capture; the benefit is that writing it is the planning that closes the loop.
    Worth deciding in the same breath: **whether processing keeps the ability to make several tasks
    at once.** Section 8 argues it should, on the share-sheet case. It is now purely an affordance,
