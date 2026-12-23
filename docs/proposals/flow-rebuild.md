@@ -40,10 +40,10 @@ two-minute job counts in the day instead of vanishing. It is a variant of making
 than an action beside it, because it *is* making a task, and because it should work when creating
 a task directly too, with no capture involved.
 
-Plus one convenience that is not a third kind of thing: **add to a task** opens the chosen task
-with the capture's text beside it, so you decide what to do with it: paste it into the
-description, turn it into a step, or edit it down first. It moves text under your direction, it
-does not create a link, and it never appends silently.
+Plus one convenience that is not a third kind of thing: **add to a task** opens the chosen task with
+the capture's **full text already placed** in the description, for you to keep, trim or turn into a
+step. It moves text under your direction and never appends silently, and the default is the whole
+thing, so losing a detail takes a deliberate deletion rather than a lapse while summarising.
 
 The central rule: **context is carried into the task by writing it**, and writing it is the
 planning that stops the thought nagging. There is no way to pin a note and defer the thinking.
@@ -411,7 +411,7 @@ Nothing in that diagram points at a capture, which is the whole change in revisi
 | --- | --- | --- |
 | Make a task | One or more tasks, each with a title, a first step and optionally a description and a deadline. The cue, the day and the order all belong to Plan, not here. An **already done** option creates the task with `status = done` and `completed_at` set | Creates them |
 | Dismiss | Nothing | No |
-| *Add to a task* | Nothing | Opens that task with the capture's text beside it, for you to place |
+| *Add to a task* | Nothing | Opens that task with the capture's full text already placed, for you to keep or trim |
 
 **Why "already done" is an option on the form and not an action beside it.** An earlier draft
 listed it as a third sweep action, which was wrong three ways. It *is* making a task, differing
@@ -428,10 +428,16 @@ That falls out of the steps model for free, since the next action is the first u
 a task with none correctly has no next action.
 
 "Add to a task" is a text operation, not a link. It is also **not a silent append**: it opens the
-task with the capture's text to hand and lets you decide how it goes in, as description, as a
-step, or edited down first. An append that happened without you would be the same mistake as
-attaching by default, deciding on your behalf what a piece of text means to the work. The point
-is to save the navigation, not the thinking.
+task with the capture's text already in the description and lets you decide what it becomes, kept
+whole, trimmed, or turned into a step. An append that happened without you would be the same
+mistake as attaching by default, deciding on your behalf what a piece of text means to the work.
+The point is to save the navigation, not the thinking.
+
+**The default is the full text**, because context goes missing when it is summarised rather than
+when it is copied. Starting from everything and trimming makes a loss deliberate; starting from an
+empty field and retyping the gist makes it a lapse. Section 8 works through why this matters more
+than it looks, since it is most of the answer to "what if I missed something from a capture I
+added".
 
 **Plan.** Sets `planned_for`, `rank` and the cue. Nothing else. Deliberately separate from
 processing, see section 8.
@@ -879,8 +885,40 @@ question never has to be reached.
 **An honest weakening, while this is open.** The undo case was defended more strongly in an earlier
 draft than it deserves. Its one real scenario is the mis-tap, and a mis-tap is usually caught by the
 toast in the moment. So `tasks.capture_id` rests mainly on **verification**, with undo as a weak
-second. If verification alone is not convincing, dropping the pointer entirely and returning to
-revision 4's position is defensible; what is not defensible is flipping its direction.
+second.
+
+### "But what if I missed some context from a capture I added, and want to check it?"
+
+The verification case for an added capture, pressed repeatedly in review, and it deserves a
+straight answer because an earlier draft of this document gave it a bad one.
+
+**Two questions were bundled and only one was answered.** The delete-restores-all objection above
+concerns what a link would be *used for*; it says nothing about whether the link should *exist* for
+checking an original. Knocking down the first was treated as settling the second. It does not.
+
+**And there is a consistency problem to own.** If verification justifies a pointer for the origin
+capture, it justifies one for an added capture, because the need is identical: text was moved by
+hand and may have been moved badly. Undo was the only thing making origin special, and undo is
+weak. So origin-only is an inconsistent middle, and the coherent positions are **both or neither**.
+
+**What "both" costs, beyond a column.** A single `captures.task_id` cannot distinguish "created
+this task" from "was added to it", so undo-processing would no longer know which capture to return
+to the Inbox. That leaves either two relations, which revision 1 rejected, or dropping
+undo-processing altogether. The second is coherent, since the toast covers mis-taps, but it means
+accepting `captures.task_id` as the material column with rendering discipline as its only guard.
+
+**Recommended: neither, for a reason not yet stated plainly.** A processed capture's text is a
+**duplicate**. Verification is checking a copy against its original, and when the copy is wrong the
+repair is to fix the task, not to keep a permanent path back to a second copy of the same words.
+Search answers "find anything I captured", which is the general problem and is tracked as #60; a
+link answers one slice of it while carrying the collection risk. Oriel is also not the only place
+things live, which was accepted when references were removed.
+
+**And a cheap fix that may dissolve the failure mode entirely.** Context goes missing when it is
+*summarised*, not when it is copied. So **"add to a task" should paste the capture's full text by
+default and let you trim it down**, rather than inviting you to retype the gist. Losing something
+then takes a deliberate deletion instead of a lapse of attention, which is the right way round. This
+costs nothing and is worth doing whichever way the pointer question lands.
 
 ### "Shouldn't there be a simpler way to deal with finished and irrelevant tasks?"
 
@@ -1302,7 +1340,7 @@ the only work partly redone, and it is recent and small.
 
 ## 15. What remains to decide
 
-Three calls, in the order they block work:
+Four calls, in the order they block work:
 
 1. **"Capture" as the replacement for "item".** It touches every table, route and screen, so it is
    the one rename expensive to reverse later.
@@ -1315,6 +1353,15 @@ Three calls, in the order they block work:
    so dropping it costs nothing structural.
 3. **The two removals not asked for:** the `next_action` default (D28), and the sweep and review
    endpoints. Each is defensible to keep. I think each is dead weight.
+4. **Whether a capture is linked to the task its text went into, and in which direction.** Three
+   coherent answers, and the middle one is the weakest: **no link** (recommended: a processed
+   capture's text is a duplicate, and finding things is search's job, #60); **origin only**
+   (`tasks.capture_id`, which keeps undo-processing but treats an added capture's verification need
+   as less real than the origin's, which it is not); or **every contributing capture**
+   (`captures.task_id`, consistent for verification, but it is the material column under rendering
+   discipline and it costs undo-processing, since one column cannot say which capture made the
+   task). Whichever is chosen, **delete must not restore contributing captures**, and "add to a
+   task" should paste the full text by default. Section 8 has the argument.
 
 One that does not block anything:
 
