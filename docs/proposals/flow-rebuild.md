@@ -169,7 +169,7 @@ Four nouns.
 | **capture** | A piece of text that arrived from somewhere. Typed, shared, pushed by a collector, or written during an interruption | Until you delete it |
 | **task** | Something to do: a title, an optional description, ordered steps, an optional cue | Until done, dropped or deleted |
 | **session** | A bounded run at one task's next action, with its events | Minutes |
-| **day** | The workspace day: what is planned, what happened, and the close | A day |
+| **day** | The workspace day: what is planned, what happened, and the close. **A date, not a row**: nothing owns tasks, they point at it through `planned_for` [D31] | A day |
 
 And **no relation between captures and tasks.** No foreign key in either direction, no join
 table, nothing to cascade, nothing to keep consistent.
@@ -617,6 +617,42 @@ the unfinishable today list design rule 5 exists to prevent.
 
 They are not coupled either. A task created directly, with no capture, lands in the backlog and is
 planned identically, so planning works on tasks regardless of origin and does not require a sweep.
+
+**And they fail differently, which is the reason that matters most in practice.** A bad sweep
+leaves vague tasks; a bad plan leaves an unfinishable day. Keeping the stages apart means a day
+can be re-planned without re-processing the inbox, and the inbox can be processed without
+disturbing the day. Merged, every inbox session becomes a re-commitment of the day, and every
+change of mind about today drags you back through captures. This is also why design rule 3 says
+planning is a separate, **deliberate** step: deliberate means a chosen act rather than a side
+effect, and planning that happens as a by-product of processing is not deliberate even when it
+happens at the right moment.
+
+### Is planning for the day, or for the task?
+
+**The act is for the day. The data lives on the task.**
+
+No day object owns tasks. A day is a date that tasks point at through `planned_for` and `rank`,
+which is deliberate: D31 chose it so there is no separate "today" status to keep in sync and no
+scheduled job. (`daily_stats` has a row per day, but that is a read-through stats projection, not
+something planning writes.)
+
+So planning is **a day-level act recorded as task-level fields**, and that decides the screen.
+Because the act is day-level, the planning surface has to show the day and the candidates
+together. **A date field on a task detail page is not planning.** Setting dates one task at a time
+is per-task commitment, carrying the identical flaw that rules out planning during the sweep: the
+load being committed to is not in view. The argument against merging the stages forces planning to
+be day-centric, or it contradicts itself.
+
+One task-at-a-time date operation is legitimate, and naming it separately keeps the rule clean:
+**deferring.** Looking at one task and deciding "not this week" pushes it out of consideration
+rather than committing to do it, and deferring one at a time is safe in a way that committing one
+at a time is not.
+
+The honest wrinkle, since D31 makes a future `planned_for` act as snooze: defer twenty tasks to
+next Monday and Monday arrives pre-loaded, so the overcommitment surfaces later rather than never.
+That is not broken, because Monday gets planned when Monday comes and whatever does not fit is
+unplanned then. It does mean a rule worth stating: **planning today is a commitment; planning a
+future day is a guess**, the difference being whether the full set was in view.
 
 **The cue belongs to planning, not the sweep.** The research only requires the if-then to be formed
 before the opportunity, and planning in the morning for "after lunch" satisfies that, so there is
