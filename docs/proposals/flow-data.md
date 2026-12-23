@@ -1,18 +1,32 @@
-# The data each object holds, and the decisions still open
+# The data each object holds, and the decisions
 
 Companion to [`flow-rebuild.md`](flow-rebuild.md), which settles the flow. This settles the
 **fields**: what a capture, a task, a step, a session and an activity event each store, what moves
 between them at each stage, and what has to change in the schema to get there. Written 2026-12-23.
 
-A proposal, not a decision. Section 1 is the set of calls still outstanding, each with a
+Section 1 is every call, settled and open, each with a
 recommendation and the alternative, so they can be taken in one pass. Sections 2 to 5 are the field
 tables. Section 6 is the stage-by-stage handoff. Section 7 lists problems found while writing this
 that the flow document does not cover.
 
-## 1. The decisions still open
+## 1. The decisions
 
-Fourteen calls. Each has a recommendation, the alternative, and what it costs to choose differently
-later. Taken together they unblock the decision rows.
+Fifteen calls. Each has a recommendation, the alternative, and what it costs to choose differently
+later. **Six are now settled** and marked SETTLED; the rest are open.
+
+Migrations are no longer a constraint on any of them: there are no releases, so every answer below
+is free to pick the right shape rather than the compatible one.
+
+### SETTLED, 2026-12-23
+
+| | Decision | Outcome |
+| --- | --- | --- |
+| 1.1 | Rename `item` to `capture` | **Yes, everywhere including the table** |
+| 1.2 | Remove the `next_action` default (D28) | **Yes**, and the field becomes steps |
+| 1.3 | Remove `POST /v1/sweep` and `POST /v1/review` | **Yes, both** |
+| 1.4 | Keep multi-task processing | **Yes** |
+| 1.5 | Delete events in the activity log | **Yes**, on permanent deletion only: see 1.5 for the reasoning, which changed on reflection |
+| (flow doc) | Processing writes the task's detail, not a link | **Yes.** And see 1.14, which refines what it writes |
 
 ### 1.1 Rename `item` to `capture`
 
@@ -75,19 +89,36 @@ moment the cue disappears.
 **Cost of deferring:** very low. With no capture-to-task link it is purely a convenience of the
 processing screen, so it can be added or removed without touching the model.
 
-### 1.5 Add delete events to the activity log
+### 1.5 Delete events in the activity log (SETTLED)
 
-**Recommend: add `capture_deleted` and `task_deleted`.** "What was deleted" was named as worth
-knowing, the log has no delete event today, and deletions are otherwise visible only from tombstones
-until they purge. It is consistent with D62's reasoning that the log outlives the content.
+Left to judgement, so here is the judgement and the reasoning, which **changed while writing it**.
 
-**The alternative:** leave it. Deletions are a tidying action and arguably not worth recording.
+**Three event types: `capture_deleted`, `task_deleted`, `session_deleted`.** No new columns, since
+`item_id`, `task_id` and `session_id` already exist. Nothing is recorded beyond the id, because the
+log is deliberately content-free.
 
-**Recommended shape:** two event types, no new columns, reusing `item_id` and `task_id`. Do **not**
-record what was deleted beyond the id, since the log is deliberately content-free.
+**Written on permanent deletion only, not on a soft delete.** This is the part that changed. The
+obvious shape is to log every delete, but with an indefinitely reversible trash a soft delete is not
+a deletion at all: the row is still there, still listed, still restorable. Logging it would mean
+either accepting a count that overstates what was actually destroyed, or adding
+`*_restored` events to correct it, doubling the event types to repair a problem created by logging
+the wrong moment.
 
-**One caveat worth naming:** these events will outlive the records they mention and cannot be
-resolved to anything afterwards, which is true of every row in that table and is the point of it.
+Recording only the irreversible act avoids all of that, and it answers the question actually asked.
+"What was deleted" means what is **gone**; anything in the trash can simply be looked at. So the log
+covers exactly the gap and nothing else, and needs no restore events because nothing reverses a
+permanent delete.
+
+**Why sessions are included**, which the earlier draft left out: if sessions stay out of the trash
+(1.10), a deleted session is reversible only while its toast is up, and after that **the activity
+event is the only evidence it ever existed**. That is the strongest case of the three, not the
+weakest.
+
+**Foresight, since that was the ask.** Two things this sets up. When sync arrives, a delete event
+stream is a more precise way for a client to learn about removals than D84's `last_purged_at`
+marker plus tombstone polling, so this is the row that later mechanism will build on. And these
+events are erased by `DELETE /v1/activity` along with everything else (D81), which is correct:
+"erase my history" should not leave a record of what was erased.
 
 ### 1.6 Steps: ordering and completion
 
@@ -197,7 +228,60 @@ make reordering or adding a step feel like it un-finished something.
 **The alternative** is to auto-complete, which is satisfying and removes a click, at the cost of the
 system deciding you are done.
 
-### 1.14 The document-shaped schema
+### 1.14 Captures and tasks share a shape, and what processing pre-fills
+
+New design input: captures and tasks should look alike, carrying similar fields such as a title and
+content, so creating a task can fill them quickly and leave the user editing rather than typing from
+nothing.
+
+**This is in scope and does not conflict with anything.** It is worth separating from 1.15, which is
+deferred: the part that collides with settled decisions is **tags, priority and effort** (D02, D33,
+D77). A title and a body collide with nothing. So the shape can land now and the fields that need
+their own pull request can wait.
+
+**Recommend: `captures.title`, nullable, alongside the existing required `captures.text`.**
+
+| | Capture | Task |
+| --- | --- | --- |
+| Title | `title`, **nullable** | `title`, **required** |
+| Body | `text`, **required** | `description`, **nullable** |
+
+**The inversion is deliberate and worth keeping.** A capture is text that arrived, so the body is the
+thing and a title is a bonus. A task is a named piece of work, so the title is the thing and the body
+is a bonus. They mirror in shape and invert in which half is load-bearing, which is exactly the
+difference between something that showed up and something you committed to.
+
+**Why title must be nullable.** Structured sources have one: a GitHub issue title, an email subject,
+an RSS headline. Quick captures do not, and **asking for one would break design rule 1**, which
+requires capture to take seconds and involve no decisions. So collectors populate it, the quick
+composer never shows it, and processing treats it as a head start when present.
+
+**What processing pre-fills, and the one field it must not.** This is the important half, because
+pre-filling is in tension with the argument that settled this whole review: writing the plan is what
+closes the loop, so anything pre-filled is thinking deferred.
+
+The tension resolves on a clean line:
+
+| Field | Pre-filled? | Why |
+| --- | --- | --- |
+| `title` | **Yes**, from `captures.title`, or left empty | A title says *what this is*. Copying it saves typing and defers no thinking |
+| `description` | **Yes**, from `captures.text` | Same: it is context, not a plan |
+| `deadline` | **Yes** if the capture names one | A fact from the outside world |
+| **The first step** | **No. Always empty.** | A step says *what you will do*. This is the plan, it is the d ≈ 0.99 mechanism, and pre-filling it would hollow out the feature the whole redesign protects |
+
+So the form opens mostly filled and with the cursor in the one field that matters. That is a better
+answer than either extreme: it removes the typing without removing the thinking, and the single
+empty field is a visible prompt rather than a blank form.
+
+**Markdown stays out for now.** `text` and `description` are plain text, as `web.md` already has it.
+A rich body is a far more inviting place to paste a capture wholesale, which is the behaviour this
+review spent six revisions designing against, so it belongs with 1.15 rather than here.
+
+**Naming alternative:** if true symmetry matters more than accuracy, both bodies could be `content`.
+Recommended against: `text` is what a capture is, `description` is what a task's prose does, and a
+shared generic name would say less than either.
+
+### 1.15 The document-shaped schema
 
 **Recommend: defer, and do not bundle it with this cycle.** Markdown bodies, attachments, tags,
 priority and effort in the shape Linear or GitHub Projects use.
@@ -220,7 +304,8 @@ Renamed from `items`. **One state field.**
 | --- | --- | --- |
 | `id` | text | UUIDv7, client may supply [D19] |
 | `workspace_id` | text | [D18] |
-| `text` | text, required | What arrived. Links stay in the text [D59, D73] |
+| `title` | text, **nullable** | **New.** Set by collectors that have one (an issue title, an email subject); null for quick captures, which must never be asked for one. Pre-fills the task title at processing (section 1.14) |
+| `text` | text, required | What arrived, the body. Links stay in the text [D59, D73] |
 | `source` | text | `http`, `share`, `interruption`; collectors add their own |
 | `payload` | JSON, nullable | Raw source data, cleared on expiry [D60, D85] |
 | `payload_expires_at` | integer, nullable | [D85] |
@@ -307,7 +392,7 @@ session spans steps and completing one inside it is the feedback.
 | **Drop `outcome`** | `count` and `task_id` already describe every processing action: tasks created means `count` is one or more, text copied into an existing task means `task_id` is set, a dismissal is neither |
 | **Rename `item_id` to `capture_id`** | Follows the rename. Still a plain id, no foreign key [D62] |
 | **Add `step_completed`** to the type enum | Granular progress between "started" and "finished", which the monitoring row supports. Carries `task_id`; no new columns |
-| **Add `capture_deleted`, `task_deleted`** | Section 1.5, if taken |
+| **Add `capture_deleted`, `task_deleted`, `session_deleted`** | Settled (1.5). Written on **permanent** deletion only, never on a soft delete, so no restore events are needed |
 | Keep `count`, `source`, `age_ms`, the session durations, `times_carried`, the close snapshot | All still earn their place [D79, D82] |
 
 `ITEM_OUTCOMES` in `packages/core` is deleted, since it is the enum behind both dropped columns.
@@ -333,13 +418,17 @@ Nothing else is set, and no decision is asked for. The only reads are validation
 
 ### Process reads a capture and writes a task
 
-| From the capture | Into the task |
-| --- | --- |
-| What needs doing, as judged by the user | `title`, and the first **step** |
-| Why, constraints, anything non-actionable | `description` |
-| A link, a reference number, quoted prose | `description`, by copy-paste |
-| A date the outside world set | `deadline` |
-| Nothing worth keeping | Nowhere. The capture is dismissed |
+| From the capture | Into the task | Pre-filled? |
+| --- | --- | --- |
+| `title`, when a collector set one | `title` | **Yes**, editable |
+| `text` | `description` | **Yes**, editable |
+| A date the outside world set | `deadline` | **Yes**, when the capture names one |
+| What you will actually do first | The first **step** | **No. Always empty**, and it is the only required field on the form |
+| Nothing worth keeping | Nowhere. The capture is dismissed | |
+
+**The form opens mostly filled with the cursor in the one field that matters** (section 1.14). The
+asymmetry is the point: everything describing *what this is* can be copied across, and the one thing
+describing *what you will do* cannot, because writing it is the planning that closes the loop.
 
 Writes `captures.processed_at`, zero or more `tasks` rows, one `steps` row per task, and one
 `item_processed` activity event carrying `source`, `age_ms`, `count` and, when text went into an
