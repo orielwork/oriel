@@ -36,24 +36,43 @@ The sidebar has two groups and the workspace menu [F11]:
 
 | Group | Rows |
 | --- | --- |
-| Primary | Inbox, Tasks, Stats: the screens you work in |
-| Views | Archive, Backlog, Done, Focus, Triage |
+| Primary | Inbox, Tasks: the screens you work in |
+| Views | Older, Processed, Deleted, Backlog, Done, Focus, Close |
+
+**Stats loses its row** along with the screen, which moves past v0.1 [F18]. The monitoring it
+carried is now the day-progress readout below.
 
 The Views group is collapsible and sits below the primary rows. Every row in it is also
-reached from the screen that owns it: Archive is a view of Inbox, Backlog and Done are views
-of Tasks, Focus is reached from the session bar, and Triage is an action on Tasks. Views live
-in the URL as `?view=`.
+reached from the screen that owns it: Older, Processed and Deleted are views of Inbox,
+Backlog and Done are views of Tasks, Focus is reached from the session bar, and Close is an
+action on Tasks. Views live in the URL as `?view=`.
+
+**Planning is a mode on Tasks, not a row** [F13]. It shows the chosen day's list and the
+candidate pool together, candidates being open tasks that are unplanned or planned for an
+earlier day. It cannot be a date field on a task page: planning is a day-level act, so the
+surface has to show the day and its candidates at once, and committing one task at a time is
+how a day gets overcommitted.
+
+**Triage is renamed Close** [F13]. Its sweep and review controls are gone with the endpoints
+they called, leaving the close itself, which is what the screen was always for.
 
 A row's group decides how it is marked, not what it points at. A primary row takes the full
 mark, a filled background, for its whole screen and everything under it: whichever view is
-open, and while Focus or Triage is open, Tasks stays marked. A row in Views takes the
+open, and while Focus or Close is open, Tasks stays marked. A row in Views takes the
 quieter mark, the text colour alone, when it is the surface you are on. So switching views
-never moves the full mark. The Inbox row may carry a count of unprocessed items; no other
-row carries a count.
+never moves the full mark.
+
+**Counts.** The Inbox row carries a count of unprocessed captures, and **Older is excluded
+from it**, because returning after a gap to a badge reading 200 is what makes people abandon a
+system. No other row carries a count. Separately, a **quiet day-progress readout sits in the
+shell**, reading "3 of 7 done" with focus time optional: no streaks, no celebration, no
+colour. It is not a row, which is why it does not break the rule above, and it reads the tasks
+table directly rather than any deferred stats machinery [F14].
 
 Every row has a two-key sequence, `G` then its letter, shown in the row's tooltip: Inbox
-`G then I`, Tasks `G then T`, Stats `G then P`, Archive `G then A`, Backlog `G then B`, Done
-`G then D`, Focus `G then F`, Triage `G then R`, Settings `G then S` [F08, F11].
+`G then I`, Tasks `G then T`, Older `G then O`, Processed `G then P`, Deleted `G then X`,
+Backlog `G then B`, Done `G then D`, Focus `G then F`, Close `G then C`, Settings
+`G then S` [F08, F13].
 
 Settings replaces the sidebar's rows with its own sections while it is open, with a way
 back to the app above them. Switching between the app's rows and the settings sections
@@ -66,25 +85,30 @@ workspace menu. While a session is active the bar shows its elapsed time and sta
 opens the Focus screen [F05, F11].
 
 Each screen opens with a header of two rows: the screen's name with its count and its
-actions, including the primary action (`New item` on Inbox, `New task` on Tasks) and a
+actions, including the primary action (`New capture` on Inbox, `New task` on Tasks) and a
 quick-actions menu, then a row carrying the screen's views and, later, its filters [F11].
 
-The capture action opens a composer over `POST /v1/items` from any screen, and the inbox
-queries refresh when it saves [F11].
+The capture action opens a composer over `POST /v1/captures` from any screen, and the inbox
+queries refresh when it saves [F11]. **The composer never asks for a title**: capture has to
+take seconds and involve no decisions, so a title is something collectors set and processing
+offers, not something the composer collects [D93].
 
 ## 4. Screens
 
 | Screen | Reached from | Does |
 | --- | --- | --- |
 | Login | No credential | Enter, test and clear the API token |
-| Inbox | Sidebar | Capture, oldest-first inbox, process to task, reference, discard or done now |
-| Inbox, Archive view | Sidebar, Inbox | References and old unprocessed items |
-| Tasks | Sidebar | The day's list, create and edit tasks, plan, reorder, complete, drop, start a session |
-| Tasks, Backlog view | Sidebar, Tasks | Every open task not planned for today, including days ahead, with a plan-to-today action |
+| Inbox | Sidebar | Capture, oldest-first inbox, and processing: **make a task** (with an *already done* tick and a *create more* switch), **Not relevant**, or **add to a task** through a filterable picker [F16, F17] |
+| Inbox, Older view | Sidebar, Inbox | Unprocessed captures past the window. The same actions, deliberately dull, and **not counted** in the Inbox badge |
+| Inbox, Processed view | Sidebar, Inbox | Everything dealt with, **newest first**, with reopen and delete. For undo and checking an original, not for browsing: no badge, no count |
+| Inbox, Deleted view | Sidebar, Inbox | The trash: deleted captures and tasks, restorable indefinitely, with delete-permanently and empty-trash |
+| Tasks | Sidebar | The day's list, create and edit tasks, reorder, complete, drop, start a session. Drafts live here too, quietly |
+| Tasks, Plan mode | Action on Tasks | The chosen day's list and the candidate pool together. Writes the day, the order and the if-then cue, laid out as a sentence [F13, F15] |
+| Tasks, Backlog view | Sidebar, Tasks | Every open task not planned for today, **newest first**, deadlines shown but not sorted on, with a plan-to-today action |
 | Tasks, Done view | Sidebar, Tasks | Tasks already finished or dropped |
-| Focus | Sidebar, session bar | Active session, elapsed time, interrupt with a note, break, resume, end, complete the task |
-| Triage | Sidebar, action on Tasks | Day summary, carry unfinished tasks to future dates, return the rest, close, sweep, review. The client calls this screen Triage; the API keeps `POST /v1/close` |
-| Stats | Sidebar | Daily stats for a selected range |
+| Task detail | Inbox, Tasks | Title, markdown description, and the ordered **steps**. The first incomplete step is the next action. Steps are added as the work reveals them; the form never asks you to enumerate them |
+| Focus | Sidebar, session bar | Active session on the task's current step, elapsed time, interrupt with a note, break, resume, end, complete the task, and add a step as it is discovered |
+| Close | Sidebar, action on Tasks | Day summary, carry unfinished tasks to future dates, return the rest, close. Renamed from Triage, and its sweep and review controls are gone with the endpoints [F13] |
 | Settings | Workspace menu | Sections, each a view in the URL: General, Appearance, Workspace and Activity |
 | Settings, General | Settings | The browser's session and its token, and logging out |
 | Settings, Appearance | Settings | Theme and motion for this browser, each system, or set by hand [F12] |
@@ -105,11 +129,17 @@ is carried in the URL beside the view, as `?item=`, so a detail can be reloaded 
 - Lists show empty, loading and error states. A retry is always available after an error.
 - Deleting shows an undo in the toast. The delete answers `204` with no body, so the client
   reads the record back with `?deleted=true` to get its `deletion_token`, and restores with
-  that. No screen lists deleted records: a view can be asked for deleted items and tasks,
-  but a session deleted on its own is not listed anywhere [F11].
-- The Focus screen hides everything that is not the session [F08].
-- No streak counters, guilt copy or overdue styling [D31, F08].
-- Text that comes from the user is rendered as text, never as HTML.
+  that. **Past the toast, the Deleted view is how anything is restored**, indefinitely and
+  without a token, since picking a row identifies it [F13]. A session deleted on its own is
+  the exception: it is in no list, so it is reversible only while its toast is up.
+- **Undoing a processing replays from the response**, which names the capture and every task
+  it created. There is no operation token to hold [D98].
+- The Focus screen hides everything that is not the session [F08]. Adding a step mid-session
+  has to fit inside that rule rather than widen the screen.
+- No streak counters, guilt copy or overdue styling [D31, F08]. The day-progress readout is
+  monitoring, not a score: it never celebrates and never resets anything [F14].
+- Text that comes from the user is rendered as text, never as HTML. A task's description is
+  markdown, so it is rendered through a sanitising renderer rather than raw [D91].
 
 ## 6. Data and polling
 
