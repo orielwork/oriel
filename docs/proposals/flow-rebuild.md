@@ -38,9 +38,10 @@ two-minute job counts in the day instead of vanishing. It is a variant of making
 than an action beside it, because it *is* making a task, and because it should work when creating
 a task directly too, with no capture involved.
 
-Plus one convenience that is not a third kind of thing: **add to a task** copies the capture's
-text into an existing task's description and marks the capture processed. It moves text, it does
-not create a link.
+Plus one convenience that is not a third kind of thing: **add to a task** opens the chosen task
+with the capture's text beside it, so you decide what to do with it: paste it into the
+description, turn it into a step, or edit it down first. It moves text under your direction, it
+does not create a link, and it never appends silently.
 
 The central rule: **context is carried into the task by writing it**, and writing it is the
 planning that stops the thought nagging. There is no way to pin a note and defer the thinking.
@@ -63,7 +64,7 @@ apart. **The sweep empties the inbox. Planning fills the day.**
 | --- | --- | --- |
 | **Reads** | Captures, one at a time | All open tasks, together |
 | **Asks** | "Is there work here, and what is it?" | "What am I doing today, in what order?" |
-| **Writes** | Tasks: title, description, first step | `planned_for`, `rank`, the cue |
+| **Writes** | Tasks: title, description, first step, and the deadline if the capture names one | `planned_for`, `rank`, the cue |
 | **Produces** | Tasks sitting in the backlog, undated | Today's list |
 | **Scope** | One item at a time | The whole set at once |
 
@@ -324,7 +325,7 @@ you mis-tapped after the toast has gone. No badge, no promotion in the sidebar, 
 | archive | **Older** and **Processed** | One misnamed view splits into two correctly named ones. "Older" is deliberately boring: it should not attract you. "Stale" would be a judgement, which design rule 5 forbids | High |
 | reference | *removed* | Section 11 | High |
 | material | *removed* | Revision 4. There is no word for it because there is no such thing | High |
-| discarded | **dismiss** | An action name, not a state. "Discard" sounds like deletion and real deletion exists; dismiss is "I looked and chose nothing". Explicitly **not** "ignore", for the reason below | Medium |
+| discarded | **"Not relevant" in the UI, `dismiss` in the API** | The one place the two layers differ on purpose. "Not relevant" states the judgement in the user's own words, while `dismiss` is the verb the route and the activity log want. Explicitly **not** "ignore", for the reason in section 8 | High |
 | done now | **already done** | An option on the task form, not an action of its own. Section 7 | Medium |
 | sweep | **process** | "Sweep" is a colloquialism that looks familiar. The verb is process, so the ritual is processing | Medium |
 | trigger | **when** in the UI, **cue** in the docs | "Cue" is the research's own word. "Trigger" carries other connotations for this audience | Medium |
@@ -391,9 +392,9 @@ Nothing in that diagram points at a capture, which is the whole change in revisi
 
 | Action | Creates | Touches a task? |
 | --- | --- | --- |
-| Make a task | One or more tasks, each with a title, a first step and optionally a description. The cue belongs to Plan, not here. An **already done** option creates the task with `status = done` and `completed_at` set | Creates them |
+| Make a task | One or more tasks, each with a title, a first step and optionally a description and a deadline. The cue, the day and the order all belong to Plan, not here. An **already done** option creates the task with `status = done` and `completed_at` set | Creates them |
 | Dismiss | Nothing | No |
-| *Add to a task* | Nothing | Appends the capture's text to that task's description |
+| *Add to a task* | Nothing | Opens that task with the capture's text beside it, for you to place |
 
 **Why "already done" is an option on the form and not an action beside it.** An earlier draft
 listed it as a third sweep action, which was wrong three ways. It *is* making a task, differing
@@ -409,8 +410,11 @@ nothing else**: there is no next action because there is nothing next, so steps 
 That falls out of the steps model for free, since the next action is the first unfinished step and
 a task with none correctly has no next action.
 
-"Add to a task" is a text operation, not a link: it exists so a reference arriving for existing
-work does not need a trip through the task editor.
+"Add to a task" is a text operation, not a link. It is also **not a silent append**: it opens the
+task with the capture's text to hand and lets you decide how it goes in, as description, as a
+step, or edited down first. An append that happened without you would be the same mistake as
+attaching by default, deciding on your behalf what a piece of text means to the work. The point
+is to save the navigation, not the thinking.
 
 **Plan.** Sets `planned_for`, `rank` and the cue. Nothing else. Deliberately separate from
 processing, see section 8.
@@ -563,7 +567,7 @@ reached by making a task, which is why it is not stored separately.
 | Intent | Not relevant, or not now | Remove this data |
 | Where it goes | Processed, visible | Tombstoned, hidden |
 | Getting it back | Reopen it, no ceremony | Needs the deletion token (D83) |
-| Permanence | Stays until you delete it | Purged after `purge_after_days` |
+| Permanence | Stays until you delete it | Stays in Deleted until you empty it, or permanently if you chose that |
 
 **Why it has to exist:** without it, clearing a non-actionable capture out of the inbox means
 deleting it, which makes a data-removal operation the routine sweep action and tombstones every
@@ -585,21 +589,64 @@ Read as a set, the sweep actions answer one question, *what does this mean for m
 work, whether still to do or already done; or it means nothing. "Ignore" answers a different
 question, *will I deal with this?*, and leaving the capture in the Inbox already answers that one.
 
-If "dismiss" reads as too formal, **"Not relevant"** or **"Nothing to do"** keep the judgement.
-Avoid "skip" (implies deferral), "drop" (taken by task status) and "discard" (sounds like
-deletion).
+**Settled: the UI says "Not relevant", the API says `dismiss`.** The two layers want different
+things from the word. On screen, next to "Make a task", the judgement should be in the user's own
+words and unmistakable. In the route and the activity log, `dismiss` is the verb, and a label
+cannot be a verb. This is the one deliberate divergence between the vocabularies, so it belongs in
+a decision row rather than being left to whoever writes the component. Rejected: "skip" (implies
+deferral), "drop" (taken by task status) and "discard" (sounds like deletion).
 
 ### "Should an irrelevant capture just be deleted instead?"
 
 No, and the instinct is inverted, because of **where the only copy lives**.
 
-- **Irrelevant capture:** nothing was transcribed, so the capture holds the *only* copy. Deleting
-  starts a `purge_after_days` clock after which it is gone for good. This is the case that most
-  deserves indefinite recoverability.
+- **Irrelevant capture:** nothing was transcribed, so the capture holds the *only* copy. This is
+  the case that most deserves indefinite recoverability, which the next question makes the default
+  rather than something a timer takes away.
 - **Processed into a task:** the content is now in the task, so deleting loses nothing. This is
   where deleting is safe, and it is the natural tidy-up.
 
 A judgement that something is noise is the judgement most worth being able to revisit.
+
+### "Should deleted captures and tasks stay restorable beyond the purge window?"
+
+Yes, and getting there means changing what deletion means rather than widening a timer, because
+the current rule exists for a reason that a longer timer would quietly break.
+
+**Today:** a delete sets `deleted_at`, and `purge_after_days` (default 30) removes the record for
+good. D58's justification is "users must be able to truly delete their data", so the purge is not
+housekeeping, it is the promise being kept.
+
+**The problem with simply extending it:** every value is wrong. Thirty days loses things to the
+calendar; a year is still a cliff; never purging breaks D58 outright. The window is the wrong
+instrument, because two different needs are stacked on one timer: "I changed my mind" and "remove
+this permanently". Those want opposite behaviour.
+
+**Proposed: split them into two operations.**
+
+| | Delete | Delete permanently |
+| --- | --- | --- |
+| Means | I do not want this in my way | Remove this from the database |
+| Effect | Sets `deleted_at`, hidden everywhere, listed in Deleted | Hard delete, in the moment |
+| Reversible | **Indefinitely**, from the Deleted view | No |
+| Keeps D58's promise? | Not its job | **Yes, and sooner than a purge did** |
+
+Deleting becomes a bin with nothing watching the clock, and permanent deletion becomes something
+you ask for, which **honours D58 better than the purge does**: the promise is kept the moment you
+invoke it, rather than thirty days later. `purge_after_days` stops being a deadline and becomes an
+optional automatic empty, off by default.
+
+Three things this depends on, worth naming because two are already open:
+
+1. **It needs the Deleted view**, which is open question #58 (tombstone enumeration) and currently
+   decided against in F11. Indefinite restore from a toast is not restore; a restore you can reach
+   whenever needs a list to reach it from.
+2. **`deletion_token` loses most of its job.** D83 introduced it because a timestamp cannot tell
+   two deletions apart, which mattered when restore ran through an undo affordance. Restoring by
+   picking a row from a list needs no token, so the token narrows to the in-the-moment undo path.
+3. **Payload expiry (D85) must stay as it is.** Collector payloads hold other people's data and
+   should keep expiring on schedule whatever the user's own text does. Indefinite retention is a
+   promise about *your* content, not about everything that arrived with it.
 
 ### "Should a capture be processable more than once, with a process count?"
 
@@ -673,7 +720,43 @@ follows is easy to hold:
 
 > **The sweep decides what a thing is. Planning decides when you will do it, and under what cue.**
 
-### "What is a plan?"
+### "Can any planning detail be known at processing time?"
+
+Asked to decide whether the processing form should offer those fields at all. The answer splits
+by field, and the split is clean enough to settle the UI.
+
+| Field | Known at processing? | What the form should do |
+| --- | --- | --- |
+| `deadline` | **Often.** "before Thursday" is usually right there in the capture | **Capture it.** It is a fact from the outside world, not a decision |
+| `planned_for` | **Sometimes.** An appointment, or work tied to a dated event | **Do not offer it** |
+| `rank` | **Never.** It is a position relative to other tasks on a day, which do not exist yet | Cannot be offered |
+| cue | The wording may be obvious, but committing to it is a planning act | **Do not offer it** |
+
+**The thing that is genuinely known early is the deadline, and the deadline is not a planning
+field.** D30 separates it from `planned_for` precisely because the outside world sets one and you
+choose the other. So the form records the deadline and offers nothing else, which needs no hidden
+fields and no discipline from the user: the temptation to plan during the sweep never appears,
+because the controls are not there.
+
+The dated case resolves through the deadline rather than through `planned_for`. A task whose
+deadline is Thursday shows "due Thursday" when you plan, so the knowledge arrives at the moment
+the commitment is made. **The fact is recorded at processing; the commitment happens at planning.**
+
+### "Is a session bound to a task or to a step?"
+
+**To a task.** D38 stands unchanged, and steps do not disturb it.
+
+The reason is what a session is for: a bounded run at the work, with feedback arriving *during*
+it, which is the delay-aversion row. Bind sessions to steps and finishing a step ends the session,
+so the time-box fragments and the feedback becomes "your session is over" instead of "you made
+progress". The opposite is what you want: **a session spans steps, and completing one inside it is
+the feedback.** It also keeps D37's single-active-session rule simple, and keeps the `session_ended`
+measurements coherent, since focus, break and interruption totals describe a stretch of work rather
+than a stretch of one step.
+
+Which step a session worked on is still worth knowing, and it goes where every other historical
+fact in this document goes: a step completion is an activity event with its own timestamp. No
+binding required.
 
 The stage that decides *when*, not *how*.
 
@@ -776,6 +859,8 @@ description throughout.
    Keep it optional per D29, but shown by default rather than behind "more", because a collapsed
    field on the best-evidenced mechanism in the product is the wrong default.
 7. **The collector rule:** one capture per thing (section 8).
+8. **Delete and delete permanently, as two operations**, with a Deleted view and indefinite
+   restore (section 8). This needs #58 settled and reverses F11's "no Deleted screen".
 
 ## 11. What gets removed
 
@@ -813,7 +898,8 @@ becomes two tasks: "Book the follow-up" with the step "call the dentist on 0244 
 up the night guard". The number is in the step, so the capture moves to Processed with its text
 intact and nothing else to do.
 A newsletter link is dismissed and sits there too. "Tax reference GB4471" is added to the existing
-"File the tax return" task, appending to its description. "Reply to Ama about the invoice" you
+"File the tax return" task, which opens it with the reference to hand so you put it in the
+description yourself. "Reply to Ama about the invoice" you
 reply to on the spot, so you make a task with that title, tick **already done**, and skip the step
 field since there is nothing next; it counts in `tasks_completed`. Nothing has been planned yet.
 
@@ -852,7 +938,7 @@ with their day, order and cue cleared. The snapshot is recorded. Nothing is mark
 | Case | Proposed rule |
 | --- | --- |
 | **Undo versus reopen** | Two operations. **Undo** is offered in the moment, requires the operation token the process response returned (the D83 pattern), and reverses everything including the tasks created. **Reopen** is available any time from Processed, clears `processed_at`, and leaves any created tasks alone |
-| **Reopening a capture whose task is alive** | Allowed. No warning is possible without live provenance and none is faked |
+| **Reopening a processed capture** | Allowed, and **deliberate**: it is never a side effect of another action, and it warns that anything processing created is left alone, neither removed nor reconciled. The warning is worded generally because without a live pointer the capture cannot name what it produced |
 | **Deleting a capture** | No effect on any task. There is nothing to cascade |
 | **Deleting a task** | No effect on any capture. Likewise |
 | **Purging** | Simpler than D63: there is no `tasks.item_id` to null and no link rows to remove |
@@ -880,9 +966,13 @@ is no join table and no new foreign key.
   D26 and D65 (archive), D28 (the next-action default), D62 and D80 (sweep derived, review
   removed, `items_dismissed` added), D63 (the purge rule simplifies), D68 (undo versus reopen),
   D76 (the two list orders), D82 (dropping `activity_events.outcome`, adding `item_id` on
-  `task_created`), plus new rows for `tasks.description`, steps, and capture persistence.
-- `frontend-decisions.md`: replacing F11 (the view list and the progress readout) and adding one
-  for the if-then form.
+  `task_created`), D58 and D83 (delete splits into delete and delete permanently, restore becomes
+  indefinite, `purge_after_days` becomes an optional automatic empty), plus new rows for
+  `tasks.description`, steps, capture persistence, sessions binding to tasks rather than steps, and
+  the processing form recording a deadline and no other planning field.
+- `frontend-decisions.md`: replacing F11 twice over (the view list and the progress readout, and
+  again for the Deleted view it ruled out), plus new rows for the if-then form and for the UI
+  saying "Not relevant" where the API says `dismiss`.
 - `spec/v0.1.md`: sections 1, 2, 4 (the items table and its rename, dropping `tasks.item_id` and
   both `outcome` columns, adding `tasks.description` and the steps table), 5 (the state machine,
   which section 5 here can be lifted into), 6 (routes).
@@ -932,5 +1022,36 @@ One that does not block anything:
   until they purge. Adding `item_deleted` and `task_deleted` would close it, consistent with D62's
   reasoning that the log outlives the content. Left out as an addition rather than a correction:
   two event types and a migration if wanted.
+
+### Settled during review, recorded here
+
+- **The cue is written at planning, not in the sweep** (section 8).
+- **"Add to a task" never appends silently.** It opens the task with the capture's text to hand and
+  lets you place it.
+- **The UI says "Not relevant", the API says `dismiss`.**
+- **Reopening is deliberate and warns** that anything processing created is left alone.
+- **Processing copies text and leaves the capture intact**, neither cleared nor deleted.
+- **The activity log is enough for analysis.** No provenance column on the task for stats purposes.
+- **Sessions bind to tasks, not steps** (section 8).
+- **The processing form records a deadline and offers no other planning field** (section 8).
+- **Deleting and deleting permanently split**, with indefinite restore from a Deleted view
+  (section 8).
+
+### Deliberately not in this document
+
+- **A provenance pointer from a task to the capture it came from**, for undo and verification
+  rather than for carrying data. Raised in review and being decided separately, since it touches
+  processing atomicity and reintroduces a column dropped in revision 1. Nothing here depends on the
+  outcome: the pointer would be additive, and would change the delete dialog rather than the flow.
+- **Captures and tasks as documents**: a title with markdown content, an attachments section, and
+  fields such as tags, priority and effort, in the shape Linear or GitHub Projects use. Deferred
+  until the flow is settled, and it needs its own decision rows, because **tags and priority are
+  current non-goals** (D02, D33) and D77 rejects a numeric priority outright on the grounds that
+  collapsing importance, urgency and order into one score adds a decision to every task. Reviving
+  them is a change to settled decisions, not an extension of this one. Two notes for when it is
+  taken up: the research is silent on effort estimation, and Barkley's time-blindness finding is a
+  reason to be careful about asking for estimates at all; and markdown content would reopen the
+  question this document answered about where text lives, since a rich task body is a more
+  inviting place to paste a capture wholesale than a plain description is.
 
 Files and link previews stay in v0.2 (#36).
