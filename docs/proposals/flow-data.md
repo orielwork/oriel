@@ -10,22 +10,38 @@ handoff. Section 7 lists problems found while writing this that the flow documen
 
 ## 1. The decisions
 
-Sixteen calls. Each has a recommendation, the alternative, and what it costs to choose differently
-later. **Six are now settled** and marked SETTLED; the rest are open.
+Seventeen calls, **all now settled** as of 2026-12-23. Each section below keeps its reasoning and
+its rejected alternative, because the decision rows these feed should be short and the argument has
+to live somewhere.
 
-Migrations are no longer a constraint on any of them: there are no releases, so every answer below
-is free to pick the right shape rather than the compatible one.
+Migrations are not a constraint on any of them: there are no releases, so every answer was free to
+pick the right shape rather than the compatible one.
 
-### SETTLED, 2026-12-23
+### The answers, in one table
 
 | | Decision | Outcome |
 | --- | --- | --- |
-| 1.1 | Rename `item` to `capture` | **Yes, everywhere including the table** |
+| 1.1 | Rename `item` to `capture` | **Yes**, everywhere including the table |
 | 1.2 | Remove the `next_action` default (D28) | **Yes**, and the field becomes steps |
-| 1.3 | Remove `POST /v1/sweep` and `POST /v1/review` | **Yes, both** |
+| 1.3 | Remove `POST /v1/sweep` and `POST /v1/review` | **Yes**, both |
 | 1.4 | Keep multi-task processing | **Yes** |
-| 1.5 | Delete events in the activity log | **Yes**, on permanent deletion only: see 1.5 for the reasoning, which changed on reflection |
-| (flow doc) | Processing writes the task's detail, not a link | **Yes.** And see 1.14, which refines what it writes |
+| 1.5 | Delete events in the activity log | **Yes**, on permanent deletion only, including sessions |
+| 1.6 | Step ordering and completion | Fractional `rank`, nullable `completed_at` |
+| 1.7 | The planning surface | A **Plan mode on Tasks**, not a new sidebar row |
+| 1.8 | Picking a task in "add to a task" | A **filterable picker**, most recent first, narrower than #60 |
+| 1.9 | The multi-task form | A **"create more" switch**, not a repeating fieldset |
+| 1.10 | Sessions in the trash | **Excluded**, with the audit saying so and a `session_deleted` event instead |
+| 1.11 | Reaching the trash | **`view=deleted`**, not a second boolean |
+| 1.12 | `purge_after_days` off by default | **Nullable**, null meaning never |
+| 1.13 | Does the last step complete the task | **No.** D40's explicit path stays |
+| 1.14 | Captures and tasks share a shape | **Yes.** Title and body on both, required halves inverted, and the first step never pre-filled |
+| 1.15 | The fuller field list | Markdown **yes**; attached URLs, priority, effort and labels **no**; steps one line; create-more switch **yes**; drafts **yes**, as a fourth status |
+| 1.16 | Deferring stats | Screen, endpoint and rollup **deferred**; the log and the day readout **kept** |
+| 1.17 | The document-shaped schema | **Deferred**, and it needs its own pull request |
+| 7.1 | The lost first-step invariant | **Resolved by drafts**: the rule is scoped to `open` rather than weakened |
+
+Two rules settled alongside these, both from the flow document: processing writes the task's detail
+rather than a link, and nothing links a capture to a task in either direction.
 
 ### 1.1 Rename `item` to `capture`
 
@@ -158,11 +174,13 @@ document.
 
 Three gaps review found in the one flow called a convenience.
 
-**Picking.** There is no search (#60), no tags and no projects (D33), so choosing among 60 open
-tasks is a scroll. **Recommend: make it depend on #60 explicitly** and ship the action with the
-palette rather than before it, since a picker that cannot find anything is worse than no action. The
-alternative is a recent-tasks shortlist, which works for the common case and fails exactly when the
-backlog is long.
+**Picking: SETTLED.** A filterable task picker ships with the action: a menu list showing the most
+recent tasks, narrowing as you type. Not full-text search over everything, and **narrower than
+#60**, which is a command palette for navigation; this is one control inside one flow and could
+later become a consumer of whatever #60 builds rather than waiting on it.
+
+That is the right scope. The earlier recommendation was to block the action on #60 entirely, which
+would have deferred a flow that only needs a filter over task titles.
 
 **When `processed_at` is set.** **Recommend: on save, in the same request that writes the
 description.** Setting it on open would mark a capture dealt with when you abandon the form.
@@ -393,7 +411,7 @@ different act from filing things you have not looked at yet.
 
 **A step with a title and a description is a task.** Allowing both is how a two-level structure
 becomes an arbitrary tree, and the task's own description already holds context for every step.
-The simple version asked for is also the correct one: **a step is text, an order and a completion
+The simple version asked for is also the correct one: **a step is `content`, an order and a completion
 time.** If a step needs explaining at length, that is the signal it should have been a task.
 
 #### A "create more" switch for multi-task processing: **yes, and better than what was proposed**
@@ -426,7 +444,40 @@ place unfinished things accumulate. The existing answer to "not ready to write a
 as a capture, and that answer is better whenever it applies. Drafts earn their place for the case
 where you have already started shaping the task, not as a general escape from finishing.
 
-### 1.16 The document-shaped schema
+### 1.16 Deferring stats, and the one piece that must not go with it
+
+**Settled: the Stats screen, `daily_stats` and `GET /v1/stats` all defer past v0.1.** The reasoning
+offered was that stats are cosmetic while v0.1 should carry only what makes the loop usable, and for
+the *screen* that is right: you can run capture, process, plan, execute and close without ever
+opening it.
+
+**But "stats" is four things, and they do not defer together.** Separating them is the whole of this
+decision:
+
+| | Defer? | Why |
+| --- | --- | --- |
+| The **Stats screen** | **Yes** | Nothing in the loop needs it |
+| `GET /v1/stats` | **Yes** | It exists to serve that screen |
+| `daily_stats`, the rollup | **Yes** | A read-through projection of the log (D80), rebuildable whenever it is wanted, so nothing is lost by not building it yet |
+| **`activity_events`, the log** | **No. It must still be written.** | It is the only thing here that **cannot be backfilled**: history not recorded as it happens is gone. Everything above is derived from it, so writing it now is what makes deferring the rest free |
+| The **day progress readout** | **No** | See below |
+
+**The readout is not part of stats and should not be swept up with it.** It is the one piece the
+research actually asks for: the monitoring row is Strong and specific that *how often* you monitor
+drives the effect, which is exactly the argument for a readout in the shell and against a screen you
+have to visit. Deferring the screen strengthens that case rather than weakening it, because with no
+Stats screen the readout is the only monitoring there is.
+
+It is also nearly free, which is the part worth knowing: **"3 of 7 today" reads the tasks table
+directly**, counting today's tasks and how many are done. It does not touch `daily_stats` or
+`/v1/stats` at all. Focus time, if included, reads sessions the same way. So the readout survives the
+deferral untouched and needs none of the machinery being deferred.
+
+**Net effect: this removes a projection, an endpoint and a screen from v0.1**, keeps the one
+irreplaceable thing, and keeps the one research-backed one. A real simplification rather than a
+trade.
+
+### 1.17 The document-shaped schema
 
 **Recommend: defer, and do not bundle it with this cycle.** Markdown bodies, attachments, tags,
 priority and effort in the shape Linear or GitHub Projects use.
@@ -507,7 +558,7 @@ New table. Steps belong to a task and have no independent life.
 | --- | --- | --- |
 | `id`, `workspace_id` | text | |
 | `task_id` | text, required | `on delete cascade`. Steps are part of the task |
-| `text` | text, required, not blank | Check constraint, as `next_action` has today |
+| `content` | text, required, not blank | The step itself, one line. Check constraint, as `next_action` has today |
 | `rank` | text, required | Fractional index, server-generated [D75] |
 | `completed_at` | integer, nullable | Null means incomplete |
 | `created_at`, `updated_at` | integer | |
