@@ -53,7 +53,7 @@ planning that stops the thought nagging. There is no way to pin a note and defer
 
 | List | Holds | Order |
 | --- | --- | --- |
-| **Inbox** | Not dealt with, inside the window. The only place you work | Oldest first |
+| **Inbox** | Not dealt with, inside the window. Where processing normally happens | Oldest first |
 | **Older** | Not dealt with, past the window. Same actions, uncounted, so a gap is not a wall | Oldest first |
 | **Processed** | Dealt with | Newest first, it is an undo stack |
 | **Deleted** | Removed | |
@@ -161,8 +161,19 @@ third removed most of what the early drafts added.
 3. **Does this piece of state change anything the user would do?** If two states lead to the same
    available actions, they are one state wearing two labels.
 
-What the first two found, stated plainly: **Capture, Plan, Execute and Close each trace back to
-a research row. Process does not.**
+What the first two found, stated precisely, because an earlier draft of this line overstated it and
+review was right to catch that. **Process does have a research row: `docs/research.md` applies the
+Zeigarnik finding (Strong) as "processing turns captures into next actions".** So question 1 passes.
+
+It is **question 2 that Process fails, and alone among the five stages.** Starting from that
+finding, what you build is a step that produces a plan. What is actually built is a four-way
+classification inherited from GTD, in which two of the four outcomes produce no plan at all.
+Capture,
+Plan, Execute and Close were each derived from their row; Process was derived from a methodology and
+had the row attached afterwards.
+
+The distinction matters, because the fix follows from it: the stage stays, its implementation
+changes.
 
 ## 3. Diagnosis: three symptoms, one cause
 
@@ -278,9 +289,19 @@ so you have to go and look. That friction is the incentive to transcribe properl
 
 ### Provenance, for analysis only
 
-`activity_events` already carries `item_id`, `task_id` and `session_id` as plain nullable ids
-with no foreign keys (`docs/spec/v0.1.md:148`). So setting `item_id` on the `task_created` event
-records which capture produced which task at **no schema cost**: a one-row amendment to D82.
+`activity_events` carries `item_id`, `task_id` and `session_id` as plain nullable ids with no
+foreign keys (`docs/spec/v0.1.md:148`), so recording what produced what costs no schema change. Two
+corrections to an earlier draft of this paragraph, which had the direction of the work backwards:
+
+1. **`task_created` already sets `item_id`** (`packages/db/src/repository.ts:485`). The draft
+   offered this as "a one-row amendment to D82". There is nothing to amend; it is current behaviour,
+   and D82 does not govern the id columns at all, only `source`, `outcome`, the measurements and
+   `count`.
+2. **`item_processed` does *not* set `task_id`, and now must.** The insert sets `item_id`, `source`,
+   `outcome`, `age_ms` and `count` only (`repository.ts:437-445`). Several things in this document
+   read that column: "add to a task" is recorded nowhere else, and `items_dismissed` is defined as
+   activity rows that created no task **and touched none**, which cannot be derived without it. This
+   is the D82 amendment the model actually needs.
 
 That is history, not function. It answers "what came from what" for analysis, it adds no live
 relation, nothing cascades, and it is erasable with the rest of your history (D81). Nothing in
@@ -368,11 +389,12 @@ rejections existed to protect an enum or a relation rather than the user.
 
 ### The four views
 
-- **Inbox:** unprocessed, inside the window. The only place you work. Oldest first (D76).
+- **Inbox:** unprocessed, inside the window. Where processing normally happens, though Older
+  offers the same actions. Oldest first (D76).
 - **Older:** unprocessed, past the window. Same actions, out of the way. Keeps re-entry cheap
   after a gap, which is design rule 6.
 - **Processed:** dealt with. Newest first.
-- **Deleted:** tombstones (#58, #69).
+- **Deleted:** tombstones. #69 builds it; see section 8 on what #58 leaves unresolved.
 
 **Inbox is oldest first because it is a queue you drain. Processed is newest first because it is
 an undo stack.** Worth a decision row, so it does not read as an inconsistency.
@@ -386,7 +408,7 @@ you mis-tapped after the toast has gone. No badge, no promotion in the sidebar, 
 | --- | --- | --- | --- |
 | item | **capture** | "Item" is a noun with no content. "Capture" says what it is, and the verb and noun agree, which matters when capture is the headline act. Runner-up "note" was rejected for colliding with notes-on-a-task | High |
 | inbox | **inbox** | Universally understood, and literally a queue of incoming things | High |
-| archive | **Older** and **Processed** | One misnamed view splits into two correctly named ones. "Older" is deliberately boring: it should not attract you. "Stale" would be a judgement, which design rule 5 forbids | High |
+| archive | **Older** and **Processed** | One misnamed view splits into two correctly named ones. "Older" is deliberately boring: it should not attract you. "Stale" would pass judgement on you for not getting to it, which is the kind of thing design rule 5's reasoning argues against even though the rule itself is about overdue counts and streaks | High |
 | reference | *removed* | Section 11 | High |
 | material | *removed* | Revision 4. There is no word for it because there is no such thing | High |
 | discarded | **"Not relevant" in the UI, `dismiss` in the API** | The one place the two layers differ on purpose. "Not relevant" states the judgement in the user's own words, while `dismiss` is the verb the route and the activity log want. Explicitly **not** "ignore", for the reason in section 8 | High |
@@ -394,9 +416,17 @@ you mis-tapped after the toast has gone. No badge, no promotion in the sidebar, 
 | sweep | **process** | "Sweep" is a colloquialism that looks familiar. The verb is process, so the ritual is processing | Medium |
 | trigger | **when** in the UI, **cue** in the docs | "Cue" is the research's own word. "Trigger" carries other connotations for this audience | Medium |
 | next action | **next action** | Concrete and matched to design rule 2. Keep the term, but section 9 makes it a read of the first unfinished step rather than a column | High |
-| triage | *define or cut* | A placeholder in `web.md` with no stated behaviour. Probably meant bulk-planning the backlog, which belongs inside Backlog as a mode | High |
+| triage | **rename to Close** | **Not** a placeholder, and an earlier draft of this row was wrong to call it one. `web.md:85` states its behaviour in full: the day summary, carrying unfinished tasks, returning the rest, close, sweep and review. **Triage is the close screen**, and the word describes none of that. See the note below, because this document also removes two of its five actions | Medium |
 | backlog | **backlog** | Standard, and the task equivalent of Older | High |
 | attachments (v0.2, #36) | **files** | Plain. Nothing to overlap with now that material is gone | Medium |
+
+**The Triage screen needs respecifying, not just renaming.** `web.md:85` gives it five actions: the
+day summary, carrying unfinished tasks, returning the rest, close, **sweep** and **review**. This
+document removes the last two (section 11), so two of its controls disappear and the screen is left
+with the close itself, which is what it was always for. That also corrects section 7's claim that
+Close is "unchanged": the stage is unchanged, but **the screen that performs it loses two
+controls.** Renaming it Close and dropping those controls is the minimum; whether the day summary
+lives there or on Tasks is a frontend decision that belongs in an F row.
 
 ## 7. The flow
 
@@ -521,9 +551,19 @@ tasks came out of the inbox" are all answerable from columns that already exist,
 what D80 means by `daily_stats` being a read-through projection. `items_dismissed` is worth adding
 as a derived count.
 
-An earlier draft also suggested "already done" needed a distinct activity marker so two-minute
-jobs stayed countable. It does not. Those are now ordinary tasks created complete, so they appear
-in Done and count in `tasks_completed`, which was the entire point of the change.
+**"Already done" needs an activity event, and an earlier draft of this paragraph got that wrong.**
+It said no marker was needed, because such tasks are ordinary completed tasks and would therefore
+count in `tasks_completed`. They would not. `daily_stats.tasksCompleted` is derived **only** from
+`task_completed` events, and task creation writes `task_created` and nothing else, so a task created
+complete would contribute **zero** to the count: symptom two, reproduced exactly by the feature
+introduced to fix it.
+
+The correction is small but it has to be stated, because it is the difference between the change
+working and not working. **Creating a task already done writes `task_created` and `task_completed`,
+in the same transaction.** No new event type and no new column: it is the same pair of events the
+create-then-complete path already produces, written in one request instead of two. What the earlier
+draft was right about is that no *distinct* marker is needed, which is a different claim from no
+marker at all.
 
 ### "Does the research back planning in the sweep, or before a session?"
 
@@ -533,7 +573,9 @@ option. Three findings divide by **what kind** of planning.
 **The cue must be formed in advance, and this part is decisive.** An implementation intention
 works by linking a situational cue to a response *before* the opportunity arrives, so that the
 cue fires the action. Forming it as you begin is not an implementation intention at all, it is
-just starting. This carries the largest effect the research quotes, so it is the mechanism to
+just starting. This is the **only** effect size the research quotes at all (d ≈ 0.99), which is not
+the same as being the largest, since monitoring is equally Strong and carries no number. What it
+does mean is that the mechanism is precise about *when* it works, so it is the one to
 protect.
 
 **Intrusion relief wants planning early.** Masicampo and Baumeister found an unfinished goal
@@ -570,9 +612,14 @@ No, and this is the one place where merging stages is genuinely risky.
 **Processing is per-capture; planning requires seeing the whole set.** Plan each capture as you
 process it and you commit your day before you know how much there is: the first goes to today,
 the second goes to today, and by the seventh you have overcommitted, because the candidates were
-never in front of you together. An unfinishable today list is the failure design rule 5 exists to
-prevent, and for this audience it is the one that ends in "I failed again". Design rule 3 already
-says planning is separate and deliberate, and this is why.
+never in front of you together. For this audience an unfinishable today list is the failure that
+ends in "I failed again", which is what D31 is built to avoid when it rules that nothing is ever
+overdue and unfinished work returns quietly to the backlog. Design rule 3 already says planning is
+separate and deliberate, and this is why.
+
+(An earlier draft cited design rule 5 here. That rule says "never punish a missed day: no overdue
+counts, no streak resets", which is about what happens *after* a day goes wrong rather than about
+committing to too much in the first place. The conclusion stands; the citation did not.)
 
 The benefit does not depend on the risky half: self-contained tasks come from processing writing
 the detail, not from processing assigning days.
@@ -712,11 +759,21 @@ the user with no way to actually remove data, which is the problem the split exi
 safety lives in the first step, since nothing reaches permanent deletion without either an explicit
 request or an auto-empty the user switched on.
 
-Three things this depends on, worth naming because two are already open:
+Three things this depends on:
 
-1. **It needs the Deleted view**, which is open question #58 (tombstone enumeration) and currently
-   decided against in F11. Indefinite restore from a toast is not restore; a restore you can reach
-   whenever needs a list to reach it from.
+1. **It needs the Deleted view**, which F11 currently decides against. Indefinite restore from a
+   toast is not restore; a restore you can reach whenever needs a list to reach it from.
+
+   **#58 (tombstone enumeration) is closed, not open**, which earlier drafts of this document got
+   wrong in three places. Its substance still matters though, and it splits in two. #58's first gap
+   was that processed items were unreachable because both view predicates excluded them; **this
+   proposal closes that half for free**, since Processed is now a list and `?deleted=true` on it
+   reaches every processed capture. The second gap it names is **not** closed and is fatal to the
+   promise made here: *"a session deleted on its own: not reachable. There is no session list."* An
+   independently deleted session cannot be restored from any list, which contradicts the
+   reversibility audit below. Either sessions get a tombstone list, or they are excluded from the
+   trash and the audit says so. #58 also notes that `?deleted=true` means *include* deleted rather
+   than *only* deleted, so the view needs `view=deleted` or `deleted=only`, which is unspecified.
 2. **`deletion_token` loses most of its job.** D83 introduced it because a timestamp cannot tell
    two deletions apart, which mattered when restore ran through an undo affordance. Restoring by
    picking a row from a list needs no token, so the token narrows to the in-the-moment undo path.
@@ -845,15 +902,26 @@ not reversible is **editing**, since the previous text is not kept anywhere, and
 versioning problem rather than an undo problem. Document history is out of scope for v0.1, so the
 honest position is that text edits are not recoverable and the model should not pretend otherwise.
 
-**What should be systematic is the in-the-moment reversal**, and the pattern for it already exists:
-D83 has compound operations return a token the client can use to reverse them. Processing uses it.
-The proposal is to apply it uniformly rather than invent something new, so **every compound or
-destructive operation returns a token, offers reversal in a toast, and the token expires.**
+**What should be systematic is the in-the-moment reversal**, and an earlier draft of this paragraph
+described it wrongly, in a way worth correcting precisely because the whole case for dropping the
+capture pointer rests on this mechanism.
 
-This is also what makes undoing a processing possible without any stored link: the response names
-the capture and the tasks it created, so the client holds everything the reversal needs for as long
-as the toast is up. It is the whole of undo-processing, rather than a convenience on top of a
-column, which is why dropping the pointer cost less than it first appeared to.
+The draft said "D83 has compound operations return a token the client can use to reverse them;
+processing uses it". **Both halves are false.** D83 defines `deletion_token`, a *column on
+soft-deleted rows* set by deletes only. There is no generic operation token, processing returns
+none, and there is nowhere to store one. The draft then also claimed undo needs "no schema support"
+while elsewhere requiring "the operation token the process response returned", which cannot both be
+true: a token the server validates is server state.
+
+**Reversal replays from the response, and there is no token.** The processing response already names
+the capture and every task it created, so the client holds everything a reversal needs: delete those
+task ids, clear `processed_at` on that capture. Nothing is stored, nothing expires server-side, and
+the toast's lifetime is the client's business. The reversal call is an ordinary request made with
+ids the caller already holds, which is why it needs no new table and no TTL.
+
+That is the whole of undo-processing, rather than a convenience layered on a column, and it is why
+dropping the pointer cost less than it first appeared to. `deletion_token` keeps its own, narrower
+job: proving a restore matches the delete it undoes (D83).
 
 Past the toast, recovery is by state: trash for deletions, reopen for statuses. Two layers, no undo
 stack, and the only thing genuinely unprotected is text you typed over.
@@ -879,8 +947,8 @@ summary at the top of this document; what follows is the reasoning behind it.
 **The scope difference is why they cannot merge.** You can judge one capture in isolation; you
 cannot commit a day in isolation. "Is this work?" needs only the capture in front of you, while
 "am I doing this today?" needs every candidate in view, including the backlog and whatever the last
-close returned. Planning per-capture commits the day before you know how much there is, which is
-the unfinishable today list design rule 5 exists to prevent.
+close returned. Planning per-capture commits the day before you know how much there is, producing
+the unfinishable today list D31's no-overdue rule exists to keep you out of.
 
 They are not coupled either. A task created directly, with no capture, lands in the backlog and is
 planned identically, so planning works on tasks regardless of origin and does not require a sweep.
@@ -965,10 +1033,16 @@ measurements coherent, since focus, break and interruption totals describe a str
 than a stretch of one step.
 
 Which step a session worked on is still worth knowing, and it goes where every other historical
-fact in this document goes: a step completion is an activity event with its own timestamp. No
-binding required.
+fact in this document goes: a step completion is an activity event with its own timestamp. **That
+one is not free, though**, and an earlier draft wrongly implied it was by saying "no binding
+required": `activity_events` carries `item_id`, `task_id` and `session_id` and nothing else, so
+recording *which* step completed needs a new `step_completed` type **and** a `step_id` column. Worth
+the column, but it belongs in the migration list rather than being waved through.
 
-The stage that decides *when*, not *how*.
+### "What is a plan?"
+
+The stage that decides *when*, not *how*. (This heading went missing in an earlier revision, which
+left the table below reading as part of the session answer.)
 
 | Field | Means |
 | --- | --- |
@@ -980,9 +1054,13 @@ The stage that decides *when*, not *how*.
 
 Nothing, and earlier drafts overclaimed it. They cited Barkley's point of performance, but that
 line is about cues for self-regulation, the prompt to act now, and its own wording ("rather than
-as information stored somewhere") arguably cuts the other way. **The research mandates the next
-action, supports the cue, and is silent on reference material.** That silence is part of why
-material did not survive: there was nothing holding it up once the description field existed.
+as information stored somewhere") arguably cuts the other way.
+
+Stated correctly, since an earlier version of this sentence inverted the row: **the research
+mandates the if-then plan**, which is the cue carrying d ≈ 0.99. The required *next action* is
+Oriel's own application of that finding (D28, D29), not something the research asks for by name. And
+it is **silent on reference material** altogether. That silence is part of why material did not
+survive: there was nothing holding it up once the description field existed.
 
 ## 9. Subtasks
 
@@ -997,10 +1075,23 @@ the spec, so bundling pays one migration instead of two.
 | Monitoring progress (Strong, 138 studies, larger effect when progress is *recorded*) | **For.** Steps give progress something to record between "started" and "finished" |
 | The smallest first step (Moderate, clinical consensus) | **For, narrowly.** It supports *a* small concrete first step, not enumerating all of them |
 | Delay aversion (Moderate) | **For.** Completing a step is feedback during the work |
-| Procrastivity, the Ramsay source already in `research.md` | **Against, specifically.** Breaking a task into twelve subtasks feels like progress and is not |
+| Procrastivity | **Against, but this is a judgement and not a finding.** Breaking a task into twelve subtasks feels like progress and is not. See the note below: `research.md` cites Ramsay on procrastivity as the *source* for the smallest-first-step row (Moderate, clinical consensus), not as a row of its own, and the underlying source is a blog post |
 
-Justified, with a real and cited hazard. The hazard is not subtasks, it is **decomposition as an
-upfront ritual**.
+Justified, and the hazard is not subtasks but **decomposition as an upfront ritual**.
+
+**An honest note on that hazard's standing**, because earlier drafts treated it as a graded finding
+and review was right to object. In `research.md` procrastivity is not a row: the Ramsay link is the
+*source* for the smallest-first-step row, which is graded **Moderate (clinical consensus)** and is
+about *starting* avoided tasks rather than about the risks of decomposition. The underlying source
+is a blog post.
+
+That matters because design rule 7 says anything with weak evidence is optional and never
+structural, and this document uses the hazard structurally: it is why the form never asks you to
+enumerate, why remaining steps are left until the work, and why a session must not open with a
+planning step. **Those guardrails are a design judgement, defensible but not evidence-backed**, and
+they should be labelled that way rather than borrowed authority. The cleanest fix is to add
+procrastivity to `research.md` as its own row with an honest strength, which is a change to the
+research table and so belongs in the same pull request as the decision rows.
 
 ### The shape
 
@@ -1058,11 +1149,15 @@ description throughout.
    perhaps focus time.
 
    This sits against F11, which allows a count on Inbox "and on no other row", to avoid a score.
-   The resolution: **"3 of 7 today" is monitoring; "5 day streak" is a score.** The research backs
-   the first strongly and the second weakly, and design rule 7 says weak evidence is never
-   structural. So: a readout, no streaks, no celebration, quiet type.
-6. **The plan form writes the if-then sentence.** The finding behind the cue carries the largest
-   effect the research quotes, so the form should do the work:
+   The resolution: **"3 of 7 today" is monitoring; "5 day streak" is a score.** The research is
+   Strong on monitoring, and what it says about streaks is a **warning rather than a recommendation**
+   (habits take a median 66 days and a missed day does not derail them; broken streaks demotivate).
+   An earlier draft called the streak evidence "weak" and invoked design rule 7; both rows are
+   Moderate, and rule 7 is about body doubling and gamification, so the right citation is design
+   rule 5, which forbids streak resets outright. So: a readout, no streaks, no celebration, quiet
+   type.
+6. **The plan form writes the if-then sentence.** The cue is the one mechanism the research gives a
+   number for, so the form should do the work:
 
    > When **[ after lunch ]**, I'll **[ call the dentist on 0244... ]**
 
@@ -1070,10 +1165,13 @@ description throughout.
    field on the best-evidenced mechanism in the product is the wrong default.
 7. **The collector rule:** one capture per thing (section 8).
 8. **Delete and delete permanently, as two operations**, with a Deleted view and indefinite
-   restore (section 8). This needs #58 settled and reverses F11's "no Deleted screen".
-9. **One reversal pattern, applied uniformly.** Every compound or destructive operation returns the
-   token D83 already defines, and offers reversal in a toast. Not an undo stack: past the toast,
-   recovery is by state, through the trash for deletions and reopening for statuses (section 8).
+   restore (section 8). Reverses F11's "no Deleted screen", and leaves one gap from #58 open: an
+    independently deleted session appears in no list.
+9. **One reversal pattern, applied uniformly.** Every compound or destructive operation returns
+   enough in its response for the client to replay the reversal, and offers it in a toast. **No
+   operation token and no server-side state**; `deletion_token` keeps its own narrower job.
+   Not an undo stack: past the toast, recovery is by state, through the trash for deletions and
+   reopening for statuses (section 8).
 10. **Clearing Processed, as a bulk delete.** One route that sends processed captures to the trash,
     optionally only those processed before a given date, so housekeeping does not mean deleting
     them one at a time. Deliberately **not** a second removal path: it is the same delete, applied
@@ -1087,12 +1185,16 @@ description throughout.
 1. **The reference outcome.** Section 3. The honest cost: a good link serving no task is now
    dismissed, and you keep that sort of thing wherever you already keep it. That will sting the
    first few times. It is scope discipline rather than a gap, and a dismissal is recoverable.
-2. **Every link between a capture and a task, in both directions.** `captures.task_id`, so a
-   capture is never attached to a task and never read as part of doing the work (revision 4), and
-   `tasks.item_id`, so nothing records which capture a task came from (revision 6). Section 8 has
-   the argument for the second, which was the most contested decision in the review.
-3. **`items.outcome`.** A capture's state is `processed_at`.
-4. **`activity_events.outcome`.** `count` and `task_id` already describe every processing action.
+2. **Every link between a capture and a task, in both directions.** The only one that exists in the
+   schema is **`tasks.item_id`**, dropped so nothing records which capture a task came from
+   (revision 6); section 8 has that argument, which was the most contested decision in the review.
+   `captures.task_id` was only ever proposed here and never built, so there is nothing to migrate
+   for it: it is listed so nobody writes a migration looking for it.
+3. **`items.outcome`**, and `ITEM_OUTCOMES` in `packages/core` with it. A capture's state is
+   `processed_at`. The `items_processed_consistent` check goes too, with nothing replacing it, since
+   a single nullable column has no partner to stay consistent with.
+4. **`activity_events.outcome`.** `count` and `task_id` describe every processing action instead,
+   once `task_id` is actually set on `item_processed` (section 8).
 5. **Done now, as both a stored outcome and an action of its own.** It becomes an option on the
    task form: a task created already complete (section 7).
 
@@ -1133,7 +1235,8 @@ a cue: "when I sit down after lunch, I'll call the dentist."
 portal URL and paste it into the task's description. No capture, no inbox round trip.
 
 **D. The same resource arrives on your phone.** You capture it. Next morning it is in the Inbox and
-you add it to the task, which appends it to the description and marks the capture processed.
+you add it to the task, which opens it with the capture's text placed in the description for you to
+keep or trim, and marks the capture processed when you save.
 
 **E. You change your mind about a dismissal.** A link you dismissed last week turns out to matter.
 Reopen it and process it properly, or just open the task and paste it in. No ceremony either way;
@@ -1159,12 +1262,12 @@ with their day, order and cue cleared. The snapshot is recorded. Nothing is mark
 
 | Case | Proposed rule |
 | --- | --- |
-| **Undo versus reopen** | Two operations. **Undo** is offered in the moment, requires the operation token the process response returned (the D83 pattern), and reverses everything including the tasks created. **Reopen** is available any time from Processed, clears `processed_at`, and leaves any created tasks alone |
+| **Undo versus reopen** | Two operations. **Undo** is offered in the moment and replays from the processing response, which names the capture and the tasks it created, so it reverses everything including those tasks. No token and no stored state (section 8). **Reopen** is available any time from Processed, clears `processed_at`, and leaves any created tasks alone |
 | **Reopening a processed capture** | Allowed, and **deliberate**: it is never a side effect of another action, and it warns that anything processing created is left alone, neither removed nor reconciled. The warning is worded generally because without a live pointer the capture cannot name what it produced |
 | **Deleting a capture** | No effect on any task. There is nothing to cascade |
 | **Deleting a task** | No effect on any capture. **Never returns a capture to the Inbox**, whatever it was made from or had added to it: those judgements were genuinely made and are not unmade by the work turning out to be unnecessary |
-| **Purging** | Simpler than D63, since there is no `tasks.item_id` to null and no link rows to remove |
-| **Captures added to a task with "add to a task"** | Nothing records the connection in live data; the activity log carries it for analysis, since `item_processed` keeps `task_id`. Section 8 |
+| **Purging** | D63 simplifies on one leg and extends on another: there is no `tasks.item_id` to null, but `session_events.capture_id` still nulls, and steps now cascade with their task |
+| **Captures added to a task with "add to a task"** | Nothing records the connection in live data; the activity log carries it for analysis, since `item_processed` **gains** `task_id`, which it does not set today. Section 8 |
 | **Processing an already-processed capture** | Rejected, 409. Reopen first. The only rejection in the model |
 | **Processed and unattached** | There is no attached state, so Processed is one undifferentiated list, deliberately. Whether a task was made, text was copied, or it was dismissed, the available actions are the same |
 | **Payloads** | Expire on schedule (D85). The text persists, the raw collector JSON does not |
@@ -1174,7 +1277,7 @@ with their day, order and cue cleared. The snapshot is recorded. Nothing is mark
 | **A capture whose text is only a URL** | Already handled by D73's `links` parsing. Unchanged |
 | **A collector capture arriving mid-session** | Lands in the Inbox silently. Nothing interrupts a session except you |
 | **A note written on a task** | Is just text in the task's description. No capture is created, which is simpler than the earlier "a capture born attached" |
-| **The Inbox badge** | Counts the Inbox only, never Older. With #61's decision it reads `50+` until paged through, which stays true |
+| **The Inbox badge** | Counts the Inbox only, never Older. An earlier draft cited "#61's decision" here; **#61 is still open**, and the behaviour on `develop` has since changed anyway, so the count moves with the list and is no longer capped. The rule that survives is only the first sentence |
 | **An empty-inbox day** | Shows as not processed, because nothing was processed. Section 11, item 9 |
 
 ## 14. What it costs, and in what order
@@ -1185,16 +1288,28 @@ is no join table and no new foreign key.
 
 **Docs.** New rows in the Changes sections, never edits to existing rows:
 
-- `decisions.md`: replacing D24 (outcomes, which stop existing), D25 (retired: processing may
-  still make several tasks but nothing links them), D27 (direct tasks, now the only kind),
-  D26 and D65 (archive), D28 (the next-action default), D62 and D80 (sweep derived, review
-  removed, `items_dismissed` added), D63 (the purge rule simplifies), D68 (undo versus reopen),
-  D76 (the two list orders), D82 (dropping `activity_events.outcome`, adding `item_id` on
-  `task_created`), D58 and D83 (delete splits into delete and delete permanently, restore becomes
-  indefinite, `purge_after_days` becomes an optional automatic empty), plus new rows for
+- `decisions.md`: replacing **D02** (the non-goal carve-in that keeps a recordable review in scope),
+  **D23** and **D59** (the fields and noun these rows define), D24 (outcomes, which stop existing),
+  D25 (retired: processing may still make several tasks but nothing links them), D27 (direct tasks,
+  now the only kind), D26 and D65 (archive, **including whether `archive_after_days` renames**, since
+  D65's precedent was to rename the setting with the view), D28 (the next-action default),
+  **D61** (`session_events.item_id`, renamed and now the only surviving capture-to-anything
+  relation), D62 and D80 (sweep derived, review removed, `items_dismissed` added), D63 (the purge
+  rule simplifies, but **extends** to the steps cascade), **D66** (the purge leg goes inert once
+  auto-empty is off by default), **D68** (`done_now` reopening, which stops existing: an earlier
+  draft labelled this row "undo versus reopen", which is issue #68 and D83, not D68),
+  **D73** and **D74** (both phrased in terms of items), D76 (the two list orders), D82 (dropping
+  `activity_events.outcome` and **adding `task_id` to `item_processed`**; note `item_id` on
+  `task_created` is already current behaviour and needs no row), D58, D83 and **D84** (delete splits
+  in two, restore becomes indefinite, `purge_after_days` becomes an optional automatic empty, and
+  `last_purged_at` needs a ruling on whether a permanent delete moves it), plus new rows for
   `tasks.description`, steps, capture persistence, sessions binding to tasks rather than steps, and
   the processing form recording a deadline and no other planning field.
-- `frontend-decisions.md`: replacing F11 twice over (the view list and the progress readout, and
+- `docs/research.md`: row 1's application column cites D28, which is being replaced, and row 2
+  cites D62, which is being amended. Rule 3 names the research table as one of the places decision
+  IDs legitimately live, so it is part of this change and not a separate tidy-up. If procrastivity
+  becomes its own row (section 9), that lands here too.
+- `frontend-decisions.md`: replacing F11 three times over (the view list, the progress readout, and
   again for the Deleted view it ruled out), plus new rows for the if-then form and for the UI
   saying "Not relevant" where the API says `dismiss`.
 - `spec/v0.1.md`: sections 1, 2, 4 (the items table and its rename, `tasks.item_id` and both
@@ -1203,23 +1318,51 @@ is no join table and no new foreign key.
   between delete and delete permanently).
 - `spec/web.md` and the Status section.
 
-**Code.** The item state machine in `packages/core`, which becomes nearly trivial; in
-`packages/db` the rename, `tasks.description`, the steps table, and dropping `tasks.item_id`,
-`items.outcome` and `activity_events.outcome`, in one migration; routes, schemas and a regenerated
-`openapi.json` in `packages/api`; the Inbox screen and its Archive view in `apps/web`.
+**Code.** The item state machine in `packages/core`, which becomes nearly trivial, and
+`ITEM_OUTCOMES` deleted with the columns it backs; in `packages/db` the rename,
+`tasks.description`, the steps table, `daily_stats.items_dismissed`, `activity_events.step_id`, the
+`purge_after_days` constraint change, and dropping `tasks.item_id`, `tasks.next_action` with its
+check, `items.outcome` and `activity_events.outcome`; routes, schemas and a regenerated
+`openapi.json` in `packages/api`, **including that the capture detail response drops its `tasks`
+array**, which `ItemDetailJson` currently carries and the process and reopen responses reuse; and in
+`apps/web` the Inbox screen, the process dialog, the item detail drawer and the Archive view.
 
-**Data.** `tasks.item_id` and both outcome columns are dropped without replacement, and each task's
-`next_action` becomes its first step. One user's local file.
+**Data, and this is more than one migration's worth of care.** `tasks.item_id` and both outcome
+columns are dropped without replacement. `items.outcome` is referenced by `items_inbox_idx` and by
+the `items_processed_consistent` check, and `tasks.item_id` by `tasks_item_idx` and a foreign key,
+so both tables need full recreate-copy-drop-rename cycles with `session_events.item_id`'s foreign
+key repointed. **`drizzle-kit` does not infer table renames**, so a non-interactive `pnpm
+db:generate` would emit `DROP TABLE items` plus `CREATE TABLE captures` and lose the data: the
+migration has to be hand-written, as does the `next_action` backfill.
 
-**Order.** Before #69 (Deleted) and #70 (capture offering an item or a task), since both touch
-processing and the capture views, and before the release (#33). The current Inbox slice (#66) is
-the only work partly redone, and it is recent and small.
+Three data questions the backfill must answer, and they are not cosmetic:
+
+1. **Done and dropped tasks.** `next_action` is `NOT NULL` on every row including finished ones.
+   Migrated into a step with no completion state, a finished task gains an *unfinished* step, so
+   "the next action is the first unfinished step" would report outstanding work on something you
+   completed. The backfill must mark those steps complete.
+2. **D28-defaulted tasks.** Where `next_action` equals the title, the migration bakes in exactly
+   the "no real first step" that removing D28 is meant to prevent. Either accept it for existing
+   rows or flag them.
+3. **Existing `reference` and `done_now` items.** References move to Processed rather than Older,
+   reversing where they live today, and `done_now` items become indistinguishable from dismissals,
+   so the work they recorded goes permanently dark. One unreleased user makes this cheap, but it
+   should be accepted explicitly rather than discovered.
+
+**Order.** Before #70 (capture offering an item or a task) and #69 (the Deleted screen), since both
+touch processing and the capture views, and before the release (#33). **The rework is larger than an
+earlier draft claimed**: it said the Inbox slice was "recent and small", but #66 has since merged
+(`f8713e4`) with roughly 1,100 lines across the process dialog, item detail, rows, lists, hooks and
+a 339-line test, essentially all of it coupled to the four outcomes and the Archive view. Add the
+outcome assertions in `packages/api/src/routes/items.test.ts`, `packages/core/src/item.test.ts` and
+the db tests. None of that changes the recommendation, but the estimate should not be quoted as
+small.
 
 1. The decision rows and the spec, in one PR. Nothing builds until the names and section 5 are
    settled.
 2. Core and db: the rename, the dropped columns, `tasks.description`, the steps table, one
    migration.
-3. API: the three processing actions plus add-to-a-task, the Processed view, steps, the sweep and
+3. API: the two processing actions plus add-to-a-task, the Processed view, steps, the sweep and
    review removals.
 4. Web: the four views, description and steps on the task and in the session, the if-then form,
    the progress readout.
@@ -1231,19 +1374,21 @@ These are carried forward, with a recommendation and an alternative each, in
 [`flow-data.md`](flow-data.md) section 1, alongside the field-level decisions they interact with.
 Take them there rather than here, since several of them only make sense next to the schema.
 
-Three calls, in the order they block work:
+Five calls, in the order they block work:
 
 1. **"Capture" as the replacement for "item".** It touches every table, route and screen, so it is
    the one rename expensive to reverse later.
-2. **Processing writes the task's detail, and the only thing linking back is the origin pointer.**
-   The most visible behaviour in the sweep, and the end point of six revisions. The cost is that
-   the sweep asks more of you per capture; the benefit is that writing it is the planning that
-   closes the loop.
-   Worth deciding in the same breath: **whether processing keeps the ability to make several tasks
-   at once.** Section 8 argues it should, on the share-sheet case. It is now purely an affordance,
-   so dropping it costs nothing structural.
-3. **The two removals not asked for:** the `next_action` default (D28), and the sweep and review
-   endpoints. Each is defensible to keep. I think each is dead weight.
+2. **Processing writes the task's detail, and nothing links back.** The most visible behaviour in
+   the sweep, and the end point of six revisions. The cost is that the sweep asks more of you per
+   capture; the benefit is that writing it is the planning that closes the loop.
+3. **Whether processing keeps the ability to make several tasks at once.** Section 8 argues it
+   should, on the share-sheet case. It is now purely an affordance, so dropping it costs nothing
+   structural.
+4. **Removing the `next_action` default (D28).**
+5. **Removing `POST /v1/sweep` and `POST /v1/review`.** Note that the second changes a **non-goal's
+   carve-in**, not just a route: D02 keeps "a review can be recorded and shown as a count" explicitly
+   in scope while keeping the flow out, so removing the endpoint needs a D02 row.
+
 One that does not block anything:
 
 - **Delete events in the activity log.** "What was deleted" was named as worth knowing, and

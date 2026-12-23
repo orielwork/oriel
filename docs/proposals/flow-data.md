@@ -11,7 +11,7 @@ that the flow document does not cover.
 
 ## 1. The decisions still open
 
-Seven calls. Each has a recommendation, the alternative, and what it costs to choose differently
+Fourteen calls. Each has a recommendation, the alternative, and what it costs to choose differently
 later. Taken together they unblock the decision rows.
 
 ### 1.1 Rename `item` to `capture`
@@ -103,7 +103,101 @@ because it is strictly more informative at the same cost and matches `tasks.comp
 **Why not:** D75 rejected exactly that for tasks, and having two ordering schemes is the kind of
 thing nobody remembers which is which.
 
-### 1.7 The document-shaped schema
+### 1.7 The planning surface, which has no design
+
+Raised by review and it is the proposal's central structural claim with nothing behind it.
+`flow-rebuild.md` argues at length that **the planning surface must show the day and the candidates
+together**, and that a date field on a task page is not planning. It then never says what that
+surface is, and its own walkthrough says "you open Tasks and see every candidate at once", which
+Tasks as built cannot do: per F11 and `web.md`, Tasks defaults to Today and the backlog is a
+separate view, so the view split actively prevents it.
+
+**Recommend: a Plan mode on the Tasks screen**, not a new sidebar row. It shows the chosen day's
+list and the candidate pool together, with the candidates being open tasks that are unplanned or
+planned for an earlier day. Reusing Tasks keeps the primary group at three rows, which F11 cares
+about, and planning is a thing you do *to* the day's list rather than a place you go.
+
+**The alternatives:** a seventh row under Views, which F11's clutter argument cuts against; or
+folding planning into the close screen, which is coherent (the close already re-dates unfinished
+work) but hides daily planning behind an end-of-day ritual.
+
+**This needs an F row either way**, and it is missing from the web work in section 14 of the flow
+document.
+
+### 1.8 How "add to a task" picks the task, and when it commits
+
+Three gaps review found in the one flow called a convenience.
+
+**Picking.** There is no search (#60), no tags and no projects (D33), so choosing among 60 open
+tasks is a scroll. **Recommend: make it depend on #60 explicitly** and ship the action with the
+palette rather than before it, since a picker that cannot find anything is worse than no action. The
+alternative is a recent-tasks shortlist, which works for the common case and fails exactly when the
+backlog is long.
+
+**When `processed_at` is set.** **Recommend: on save, in the same request that writes the
+description.** Setting it on open would mark a capture dealt with when you abandon the form.
+
+**Atomicity.** This makes add-to-a-task two round trips, so the flow document's "one operation in one
+transaction" holds for make-a-task and not for this. Worth stating rather than glossing: the *write*
+is atomic, the *interaction* is not.
+
+### 1.9 What the processing form looks like with several tasks
+
+Kept and defended at length in the flow document, never designed, and the current
+`process-dialog.tsx` creates exactly one task. Unanswered: is the description per task or shared? Is
+the deadline per task? Is "already done" per task? What happens when task 2 of 3 fails validation?
+
+**Recommend: a repeating fieldset where title and first step are per task, and description and
+deadline are per task too but collapsed by default**, since the usual multi-task capture is two
+unrelated asks that genuinely want different context. Validation is all-or-nothing, matching the
+single transaction. Keep the existing `min(1).max(200)` bound.
+
+**The alternative** is a shared description, which is simpler and wrong for the case the feature
+exists for: two unrelated outcomes do not share rationale.
+
+### 1.10 Sessions in the trash
+
+Review found a gap that is fatal to a promise made in the flow document. It offers "indefinite
+restore" from a Deleted view, but a **session deleted on its own appears in no list** (there is no
+session list in v0.1, per D84), so it cannot be restored from one. That contradicts "no single
+misclick should cause irreversible loss".
+
+**Recommend: exclude sessions from the trash and say so.** A session is a record of time spent, not
+content, and deleting one is rare and deliberate. Amend the reversibility audit to list sessions
+honestly as toast-only.
+
+**The alternative** is a session tombstone list, which closes the gap properly and costs a route and
+a view for something nobody deletes often.
+
+### 1.11 The trash needs a view parameter
+
+`?deleted=true` means *include* deleted, not *only* deleted, so the Deleted view cannot be built from
+it. **Recommend `view=deleted`**, consistent with the other views, rather than a second boolean.
+
+### 1.12 `purge_after_days` cannot be "off" as the column stands
+
+`purge_after_days` is `integer NOT NULL` under `CHECK(purge_after_days > 0)`. "Off by default" needs
+either a nullable column or a relaxed check.
+
+**Recommend: make it nullable, with null meaning never.** `0` meaning off is the pattern D54 used
+for rate limiting, but a nullable column says "no deadline" more plainly than a magic zero, and the
+check stays as a guard on real values.
+
+**And one ruling is needed:** does a permanent delete move `last_purged_at`? D84 defines it as
+moving "whenever a purge removes rows, in the purge transaction", and a permanent delete removes
+rows outside a purge. **Recommend yes**, because the marker exists so a polling client knows it must
+resync, and a tombstone vanishing is exactly the case it guards.
+
+### 1.13 Does completing the last step complete the task?
+
+**Recommend: no.** Completing work and deciding a task is finished are different judgements, and D40
+already makes ending a session with `complete_task` the explicit path. Auto-completing would also
+make reordering or adding a step feel like it un-finished something.
+
+**The alternative** is to auto-complete, which is satisfying and removes a click, at the cost of the
+system deciding you are done.
+
+### 1.14 The document-shaped schema
 
 **Recommend: defer, and do not bundle it with this cycle.** Markdown bodies, attachments, tags,
 priority and effort in the shape Linear or GitHub Projects use.
