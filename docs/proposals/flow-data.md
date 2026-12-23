@@ -315,6 +315,41 @@ hides legitimate choices such as starting with an easy one. D33 and D02 list it 
 answers it with `rank`, the order you chose, which is D77's entire point. Priority would be a second,
 worse answer to a question already answered.
 
+**How rank is actually decided**, since "rank already answers it" only holds if rank is decidable.
+
+**Mechanically** (D75): the client sends position intent, never a rank string. Append to a day,
+insert before or after a given task, or move to the end. The server generates a fractional index
+between the neighbours, so no other row is renumbered. Unranked tasks sort last.
+
+**By whom: you, by arranging the day's list.** There is no rule and no formula, and that is the
+point. The decision is small and concrete: four to seven things you have already committed to, in
+front of you at once, with each one's deadline visible beside it (D30, D31: a deadline is shown as
+information and nothing is ever overdue). Ordering that is a minute's work.
+
+**Why that is a different act from assigning a priority**, which is the real reason one replaces the
+other:
+
+| | Priority | Rank |
+| --- | --- | --- |
+| What it claims | This task **is** important | I will do this **third today** |
+| Scope | A property of the task | A position in one day |
+| Lifetime | Persists until changed | **Cleared at the close** when a task returns (D78) |
+| When you decide | At creation, against an abstract scale | At planning, against the other things you chose |
+| What it costs | A judgement on every task, forever | One arrangement per day |
+
+Rank is transient by construction: a task returning to the backlog loses its rank entirely, so
+nothing accumulates and nothing has to be re-scored. Priority would be a permanent claim made in
+the absence of the context that decides it.
+
+**What informs the arrangement**, all already present: the deadline, `times_carried` (how often this
+has slipped), the cue if one is set, and how many steps the task has, which is the closest honest
+proxy for size without anyone estimating it.
+
+**One honest gap: backlog ordering is not settled.** Within a day, rank is the answer. The backlog
+is a different question, tracked as #43, and today it has no defined order. That is fine while the
+backlog is read as a pool to pick from, and it needs an answer before the backlog becomes a list
+people work down.
+
 #### Effort: **no, and the research mildly argues against it**
 
 Same condition, same answer, with a sharper reason. `research.md` has nothing on effort estimation,
@@ -346,11 +381,15 @@ answer rather than a citation.
    precisely the affordance that makes an inbox worth curating instead of draining. The RSS case
    wants labels exactly where they are most dangerous.
 
+**SETTLED: no labels on captures, ever, and labels on tasks deferred to v0.2.** The first half is
+the stronger decision: it is not a scheduling choice but a rule about what a capture is allowed to
+accumulate, so it belongs in a decision row rather than a backlog item.
+
 **If labels do come, they belong on tasks, not captures**, and the table shape proposed (labels as
 their own rows, renameable and deletable) is right. Filtering work you have committed to is a
 different act from filing things you have not looked at yet.
 
-#### Steps with their own title and description: **no, keep steps to one line**
+#### Steps with their own title and description: **SETTLED, one line only**
 
 **A step with a title and a description is a task.** Allowing both is how a two-level structure
 becomes an arbitrary tree, and the task's own description already holds context for every step.
