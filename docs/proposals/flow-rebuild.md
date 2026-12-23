@@ -747,14 +747,26 @@ is how a reader gets it wrong.
 A task is made from capture A, then captures B and C are added to it with "add to a task". Only A
 is pointed at. Asking why exposes the line the pointer has to hold.
 
+**First, what does not happen: B and C are not discarded.** Each keeps its full text, sits in
+Processed like any other processed capture, and can be reopened, re-read or deleted whenever. They
+are exactly as persistent as A. The only thing they lack is a pointer back from the task.
+
 **The verification argument applies to B and C just as much as to A.** If their text was placed
 badly, the need to read the original is identical. Taken at face value that argues for pointing at
 all three.
 
 **But doing so flips the direction, and the flipped direction is material.** One task with three
 captures behind it is many captures to one task, which is `captures.task_id`: the exact column
-revision 4 removed, distinguishable from material only by what the UI chooses to render. A rule
-that depends entirely on UI discipline is not a rule.
+revision 4 removed.
+
+The difference that matters is **curation, not rendering**. An earlier draft of this section said
+the two were separable "only by what the UI chooses to render", and dismissed that as too weak to
+be a rule. That was inconsistent, since constraint 1 below is itself a rendering rule and is
+accepted. The real distinction is who chooses: **origin is a fact the system records about an
+event, and nobody can pick it. An addition is a user-chosen association**, because "add to a task"
+is exactly the act of choosing. Record those and the operation becomes linking as well as copying,
+so a task visibly accumulates captures over time, which is collection-building whatever the
+rendering rules say.
 
 **The asymmetry that resolves it is undo.** Undoing a creation is well defined: delete the task,
 return the capture to the Inbox, and the world is as it was. There is no corresponding "undo the
@@ -773,12 +785,24 @@ provenance is an unbounded accreting set**, and an accreting set of captures han
 the library this whole model is built to prevent. It also keeps constraint 2 honest, since a field
 that can only ever be written once is one nobody can curate.
 
+**The cleanest way to see why that is right: "add to a task" is not a relationship-forming
+operation.** It is an edit with a capture open beside it. Asking whether the capture is linked is
+like asking whether a task is linked to every capture you happened to read while editing it.
+Reading is not linking, and neither is copying a line out of something you read.
+
 **What it costs, plainly:** add a capture to a task, place its text badly, and finding that capture
-again is as hard as it was before the pointer existed. Two things soften it. The addition happened
+again is as hard as it was before the pointer existed. Three things soften it. The addition happened
 with both texts side by side and under your direction, which is the lower-risk transcription of the
-two. And the activity log still records it, since `item_processed` carries `task_id` when text went
-into an existing task, so "where did this capture go" is answerable for analysis even though nothing
-live points there.
+two. Short factual strings, which are most of what gets added, tend to be pasted rather than
+retyped, so the highest-stakes case (a reference number) is also the one least likely to be
+mis-transcribed. And the activity log still records the addition, since `item_processed` carries
+`task_id`, so "where did this capture go" stays answerable for analysis.
+
+**And the residual need is a search problem, not a relation problem.** "I want to re-read something
+I read earlier" is what the Processed list is for, and it is genuinely hard today because there is
+no search: that is #60, already tracked. Attaching captures to tasks to make them findable would be
+solving a search problem with a schema relation, which is the shortest road to the knowledge base
+this document exists to avoid.
 
 **A consequence worth naming:** because origin is single, the delete dialog is unambiguous. There is
 only ever one capture that undo-processing could restore, so the offer never has to ask which.
