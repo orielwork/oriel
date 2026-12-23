@@ -4,14 +4,13 @@ Companion to [`flow-rebuild.md`](flow-rebuild.md), which settles the flow. This 
 **fields**: what a capture, a task, a step, a session and an activity event each store, what moves
 between them at each stage, and what has to change in the schema to get there. Written 2026-12-23.
 
-Section 1 is every call, settled and open, each with a
-recommendation and the alternative, so they can be taken in one pass. Sections 2 to 5 are the field
-tables. Section 6 is the stage-by-stage handoff. Section 7 lists problems found while writing this
-that the flow document does not cover.
+Section 1 is every call, settled and open, each with a recommendation and the alternative, so they
+can be taken in one pass. Sections 2 to 5 are the field tables. Section 6 is the stage-by-stage
+handoff. Section 7 lists problems found while writing this that the flow document does not cover.
 
 ## 1. The decisions
 
-Fifteen calls. Each has a recommendation, the alternative, and what it costs to choose differently
+Sixteen calls. Each has a recommendation, the alternative, and what it costs to choose differently
 later. **Six are now settled** and marked SETTLED; the rest are open.
 
 Migrations are no longer a constraint on any of them: there are no releases, so every answer below
@@ -281,7 +280,114 @@ review spent six revisions designing against, so it belongs with 1.15 rather tha
 Recommended against: `text` is what a capture is, `description` is what a task's prose does, and a
 shared generic name would say less than either.
 
-### 1.15 The document-shaped schema
+### 1.15 The rest of the proposed fields, one at a time
+
+A fuller field vision was put forward: markdown descriptions, attached URLs, priority, effort,
+labels, steps with their own title and description, a "create more" switch, and draft tasks. They do
+not all land the same way, so here is each on its own.
+
+#### Markdown descriptions: **yes**
+
+Recommended against in an earlier draft on the grounds that a rich body invites pasting a capture
+wholesale. **That objection was weak** and is withdrawn: a plain textarea is just as pasteable, so
+markup changes rendering rather than behaviour. Storage does not change at all, since markdown is
+text, which makes this a frontend cost only: a renderer and sanitising. Worth it.
+
+#### Attached URLs, separate from the description: **defer to v0.2**
+
+Not because it is a bad idea, but because **it would be the second link mechanism**. D73 already
+parses `http(s)` URLs out of the text and returns them as a `links` array, so links are clickable
+today without being stored. D64 already plans an `item_links` table for v0.2 alongside files and link
+previews, which is where an explicit, ordered, curated link list belongs.
+
+Adding one now means parsed links and attached links coexisting, and the v0.2 work having to
+reconcile them. The gap in the meantime is prominence: a URL in the third paragraph is not at the
+point of performance. Putting links at the top of the description covers that without a mechanism.
+
+#### Priority: **no, and this one is already settled against**
+
+The condition set was "if research supports it". **It does not.** `research.md` has no row on
+prioritisation at all, and **D77 rejects a numeric priority outright**, on the grounds that
+collapsing importance, urgency and execution order into one score adds a decision to every task and
+hides legitimate choices such as starting with an easy one. D33 and D02 list it as a non-goal.
+
+**What the need actually is**, because it is real: a way to decide what to do next. Oriel already
+answers it with `rank`, the order you chose, which is D77's entire point. Priority would be a second,
+worse answer to a question already answered.
+
+#### Effort: **no, and the research mildly argues against it**
+
+Same condition, same answer, with a sharper reason. `research.md` has nothing on effort estimation,
+and **Barkley's time-blindness finding is an active argument against asking**: impaired time
+perception makes estimates unreliable, and an unreliable number that then drives decisions is worse
+than no number. Design rule 7 applies, since this would be structural.
+
+**What the need actually is:** picking something small when depleted. Two things already serve it.
+`planned_focus_minutes` on a session says how long you are giving this, which is a commitment rather
+than a prediction. And steps make a large task approachable without anyone estimating it, because
+the next step is always one thing.
+
+#### Labels: **defer, and the reason is sharper than the non-goal**
+
+D33 and D02 make tags a non-goal, which would need a Changes row. But that is not the strongest
+objection, and the new justification offered (an RSS collector labelling things "article" or
+"research read") is legitimate and was not considered when D33 was written, so it deserves a real
+answer rather than a citation.
+
+**Three reasons to wait, in increasing order of weight:**
+
+1. **The justification depends on a v0.1 non-goal.** Collectors beyond HTTP capture are out of scope
+   (D02), so the feature that needs labels is not arriving this cycle.
+2. **`captures.source` already covers origin filtering**, and its definition says "collectors add
+   their own". An RSS collector sets `source = rss` and you can filter on it for free. That covers
+   where something came from, though not what kind of thing it is.
+3. **Labels on captures are how this becomes a knowledge base**, which is the decisive one. Six
+   revisions went into keeping captures from accumulating as a managed resource, and a label is
+   precisely the affordance that makes an inbox worth curating instead of draining. The RSS case
+   wants labels exactly where they are most dangerous.
+
+**If labels do come, they belong on tasks, not captures**, and the table shape proposed (labels as
+their own rows, renameable and deletable) is right. Filtering work you have committed to is a
+different act from filing things you have not looked at yet.
+
+#### Steps with their own title and description: **no, keep steps to one line**
+
+**A step with a title and a description is a task.** Allowing both is how a two-level structure
+becomes an arbitrary tree, and the task's own description already holds context for every step.
+The simple version asked for is also the correct one: **a step is text, an order and a completion
+time.** If a step needs explaining at length, that is the signal it should have been a task.
+
+#### A "create more" switch for multi-task processing: **yes, and better than what was proposed**
+
+This supersedes the repeating-fieldset recommendation in 1.9. One task at a time with a switch that
+keeps the form open and the capture in view is simpler to build, handles per-task fields without a
+layout problem, and matches how the need actually arises: you finish one, then notice there is
+another. Treat 1.9 as answered by this.
+
+#### Draft tasks: **yes, as a status, and it resolves 7.1**
+
+The most useful of the new proposals, because it is the same question as section 7.1 seen from the
+other side. 7.1 asks what guarantees an open task has a first step once `next_action` is gone. A
+draft is precisely a task that does not have one yet.
+
+**Recommend `draft` as a fourth `status` value**, not a flag, so the states stay mutually exclusive:
+
+| Status | Means | Invariant |
+| --- | --- | --- |
+| `draft` | Started, not ready | **No step required** |
+| `open` | Real work | **At least one incomplete step** |
+| `done`, `dropped` | Finished or abandoned | No step required |
+
+That turns 7.1's awkward exemption into a principled one: the rule is not weakened, it is scoped to
+the status it applies to, and "already done" tasks fall out naturally too. Drafts are excluded from
+Today, from planning and from every count.
+
+**One honest caution.** A drafts pile is the same shape as the problem this review kept closing: a
+place unfinished things accumulate. The existing answer to "not ready to write a step" is to leave it
+as a capture, and that answer is better whenever it applies. Drafts earn their place for the case
+where you have already started shaping the task, not as a general escape from finishing.
+
+### 1.16 The document-shaped schema
 
 **Recommend: defer, and do not bundle it with this cycle.** Markdown bodies, attachments, tags,
 priority and effort in the shape Linear or GitHub Projects use.
