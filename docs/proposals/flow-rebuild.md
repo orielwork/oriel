@@ -298,6 +298,44 @@ One field. `processed_at` is null or a time.
 Two states. `deleted_at` and `deletion_token` are orthogonal and behave as they already do
 (D58, D83), which is why Deleted is a view rather than a state here.
 
+### The whole lifecycle, in one place
+
+Set out plainly, because review reasonably read the sections above as implying that a processed
+capture is waiting to be cleared.
+
+| | What it is | Where it shows | Reversible by |
+| --- | --- | --- | --- |
+| **Unprocessed** | Arrived, not yet dealt with | Inbox, or Older past the window | Nothing to reverse |
+| **Processed** | Dealt with: it made a task, or it was dismissed | Processed, indefinitely | Reopen |
+| **Deleted** | Being removed | Trash | Restore |
+| **Gone** | Permanently deleted | Nowhere | Nothing |
+
+Four operations move a capture between them:
+
+- **Process** or **dismiss** sets `processed_at`.
+- **Reopen** clears it and returns the capture to the Inbox.
+- **Delete** sends it to the trash, **from either side**, processed or not.
+- **Delete permanently**, or emptying the trash, destroys it.
+
+**`deleted` is orthogonal to processed, and that is what makes the model whole.** A capture can be
+deleted from the Inbox or from Processed, so every capture has a route out that passes through a
+reversible state, including the one that was never dealt with.
+
+**Processed is not a waiting room.** Most captures will sit there permanently and that is the
+expected outcome, not a backlog. It is where dealt-with things live, in the way a receipt drawer is
+not a bin. Clearing it is optional housekeeping.
+
+Two tempting simplifications are both wrong, and worth recording so they are not re-proposed:
+
+**Processed is not the trash.** Collapsing them would leave an unprocessed capture with nowhere to
+go when deleted, and that is precisely the capture that most deserves a reversible step, since
+nothing has been transcribed and it holds the only copy of its text.
+
+**Dismissing is not deleting.** Dismissing is a judgement about relevance and is counted as one;
+deleting is about data. Merging them would mean removing something sensitive records "I judged this
+irrelevant", which is false, and would make a routine tidy-up indistinguishable from a decision
+about your work.
+
 ### What a processed capture actually is
 
 Worth stating plainly, because earlier drafts called it a "receipt" and that word was both vague
@@ -1036,6 +1074,13 @@ description throughout.
 9. **One reversal pattern, applied uniformly.** Every compound or destructive operation returns the
    token D83 already defines, and offers reversal in a toast. Not an undo stack: past the toast,
    recovery is by state, through the trash for deletions and reopening for statuses (section 8).
+10. **Clearing Processed, as a bulk delete.** One route that sends processed captures to the trash,
+    optionally only those processed before a given date, so housekeeping does not mean deleting
+    them one at a time. Deliberately **not** a second removal path: it is the same delete, applied
+    to many rows, so the trash and its auto-empty still finish the job and a mis-aimed clear is
+    still recoverable. An age filter matters here because the outcome enum is gone, so Processed
+    cannot tell a dismissal from the receipt of work just done, and clearing everything would take
+    the recent receipts with the noise.
 
 ## 11. What gets removed
 
@@ -1123,7 +1168,8 @@ with their day, order and cue cleared. The snapshot is recorded. Nothing is mark
 | **Processing an already-processed capture** | Rejected, 409. Reopen first. The only rejection in the model |
 | **Processed and unattached** | There is no attached state, so Processed is one undifferentiated list, deliberately. Whether a task was made, text was copied, or it was dismissed, the available actions are the same |
 | **Payloads** | Expire on schedule (D85). The text persists, the raw collector JSON does not |
-| **Processed captures and purge** | **Not** auto-purged. Purging would need a setting and a background promise, to save a few thousand rows of short text a year for one user. They stay until deleted |
+| **Processed captures and purge** | **Not** auto-purged. Nothing expires out of Processed on a timer; captures stay until deleted, and clearing is something the user asks for (section 10, item 10) |
+| **Clearing Processed** | A bulk delete to the trash, not a destroy. Optionally limited to captures processed before a given date, since Processed cannot distinguish a dismissal from a receipt and clearing everything would take recent receipts with the noise |
 | **Duplication between a capture and a task description** | Accepted. Section 4 sets out why, and deleting the capture collapses it whenever the user wants |
 | **A capture whose text is only a URL** | Already handled by D73's `links` parsing. Unchanged |
 | **A collector capture arriving mid-session** | Lands in the Inbox silently. Nothing interrupts a session except you |
@@ -1153,7 +1199,8 @@ is no join table and no new foreign key.
   saying "Not relevant" where the API says `dismiss`.
 - `spec/v0.1.md`: sections 1, 2, 4 (the items table and its rename, `tasks.item_id` and both
   `outcome` columns dropped, `tasks.description` and the steps table added), 5 (the state machine,
-  which section 5 here can be lifted into), 6 (routes).
+  which section 5 here can be lifted into), 6 (routes, including the bulk clear and the split
+  between delete and delete permanently).
 - `spec/web.md` and the Status section.
 
 **Code.** The item state machine in `packages/core`, which becomes nearly trivial; in
@@ -1227,6 +1274,9 @@ One that does not block anything:
 - **One reversal pattern**, D83's operation token applied uniformly, with a toast in the moment and
   state recovery after. Text editing is the only genuinely irreversible operation and stays so in
   v0.1.
+- **Processed is not a waiting room and not the trash**, and dismissing is not deleting (section 5).
+  Clearing Processed is a bulk delete to the trash, optionally age-filtered, rather than a second
+  way to destroy things.
 
 ### Deliberately not in this document
 
