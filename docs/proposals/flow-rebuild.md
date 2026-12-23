@@ -24,9 +24,9 @@ rather than a field of its own.
 
 **No data flows between them after processing.** Processing copies text out of a capture and into a
 task, and nothing is shared or linked afterwards: the task holds everything it needs and the
-capture holds its original. A task does keep a one-way `capture_id` recording where it came from,
-used for checking the original and for undoing a mis-processing, and never for carrying context
-(section 8).
+capture holds its original. A task does keep a one-way `capture_id` naming the single capture it was
+**created from**, used for checking that original and for undoing a mis-processing, never for
+carrying context, and never extended to captures added later (section 8).
 
 ### The sweep: two choices per capture
 
@@ -91,9 +91,9 @@ A session opens straight on the next step. It never opens by asking you to plan.
 shell; a planning form that writes the if-then sentence; and a rule that a collector emits one
 capture per thing.
 
-**Gone:** references; material, so no capture is ever attached to a task to be read from; "done now" as a
-special case, since it is now just a finished task; the Archive, split into Older and Processed;
-every outcome label on a capture, including in the activity log; `POST /v1/sweep` and
+**Gone:** references; material, so no capture is ever attached to a task to be read from; "done
+now" as a special case, since it is now just a finished task; the Archive, split into Older and
+Processed; every outcome label on a capture, including in the activity log; `POST /v1/sweep` and
 `POST /v1/review`; and `next_action` defaulting to the title.
 
 **Kept despite pressure to cut:** making several tasks from one capture, because a forwarded
@@ -115,7 +115,7 @@ something useful.
 | 2 | Material, many-to-many | The claim that many-to-many closed the states was wrong, closure came from dropping source. And many-to-many invites reuse, which is how a knowledge base starts. **Reduced to one task** |
 | 3 | A three-value outcome enum (`task`, `material`, `dismissed`) | `task` and `material` were functionally identical, separated only by provenance, the fact source was dropped for. `dismissed` was the same stored state as a task made without keeping the note. **Enum dropped, from the capture and from `activity_events`** |
 | 4 | Material, narrowly, for what could not be transcribed | Adopting `tasks.description` destroyed the justification: the three cases cited (a link, a long reference, quoted prose) are all copy-paste into a description, and the two scenarios called fatal to having no relation are both just editing one. **Material dropped entirely** |
-| 5 | No link at all between the two tables | With material gone, nothing answered "where did this task come from" for checking a transcription or undoing a mis-processing, and revision 1 had dropped the source pointer *because material covered it*. **`tasks.capture_id` restored as provenance only**, under four constraints |
+| 5 | No link at all between the two tables | With material gone, nothing answered "where did this task come from" for checking a transcription or undoing a mis-processing, and revision 1 had dropped the source pointer *because material covered it*. **`tasks.capture_id` restored, recording origin only**, under four constraints |
 
 Revision 4 is worth dwelling on, because the error was mine and it is instructive. Material was
 kept on the argument that without it a task needs a description field and the text would then
@@ -126,9 +126,9 @@ thing it depended on changes.**
 That rule then cut the other way, which is revision 5. Revision 1 dropped the source pointer
 *because material covered the same ground*, so once material went, nothing answered "where did this
 task come from" for checking a transcription or undoing a mis-processing. The pointer returns as
-`tasks.capture_id`, narrowed to provenance and fenced by the four constraints in section 8. Each of
-the first four revisions removed something; this one puts one column back, for a need the removals
-exposed rather than created.
+`tasks.capture_id`, narrowed to the task's origin and fenced by the four constraints in section 8.
+Each of the first four revisions removed something; this one puts one column back, for a need the
+removals exposed rather than created.
 
 ## 1. How to read this
 
@@ -200,13 +200,14 @@ Four nouns.
 | **session** | A bounded run at one task's next action, with its events | Minutes |
 | **day** | The workspace day: what is planned, what happened, and the close. **A date, not a row**: nothing owns tasks, they point at it through `planned_for` [D31] | A day |
 
-And **one relation only, in one direction**: `tasks.capture_id`, nullable, recording which capture
+And **one relation only, in one direction**: `tasks.capture_id`, nullable, recording the one capture
 a task was made from. No join table, nothing to cascade, and nothing a capture knows about a task.
 
-That pointer is **provenance, not material**. It exists so you can check the original and undo a
-mis-processing, it is set once at creation and never editable, and it is never rendered beside the
-task's own text. Section 8 works through why those constraints are what keep it from becoming the
-attachment this model removed.
+That pointer is **the task's origin, not its content's sources**. It exists so you can check the
+original and undo a mis-processing, it is written once when the task is created and never
+afterwards, and it is never rendered beside the task's own text. Captures added to a task later are
+deliberately *not* pointed at: section 8 works through why origin is safe to record while an
+accreting set of content sources is the library this model exists to prevent.
 
 ### How context gets from a capture to a task
 
@@ -713,8 +714,10 @@ UI rather than by the schema, which makes it fragile.
 
 1. **Never rendered inline on the task.** Only an explicit "view source" action, and inside the
    delete dialog. The moment the capture's text appears beside the description, it is material.
-2. **Set at creation, never editable.** This is the structural guarantee: a pointer you cannot
-   choose is a pointer you cannot curate, so no library can form however long the product lives.
+2. **Written once when the task is created, never afterwards.** This is the structural guarantee: a
+   field that cannot be chosen is one nobody can curate, so no library can form however long the
+   product lives. It is also what keeps the pointer to a single value, since an origin is one fact
+   while content sources accrete.
 3. **Nullable, and nulled when the capture is permanently deleted.** A capture in the trash still
    resolves, and the action says so and offers to restore it.
 4. **Undo-processing is offered only when this is the capture's last remaining task.** Otherwise
@@ -739,6 +742,47 @@ here though, since the same capture is reachable from several tasks.
 capture arrived from (`http`, `share`, `interruption`) and two meanings of "source" in one schema
 is how a reader gets it wrong.
 
+### "What about captures added to a task later? Are those pointed at too?"
+
+A task is made from capture A, then captures B and C are added to it with "add to a task". Only A
+is pointed at. Asking why exposes the line the pointer has to hold.
+
+**The verification argument applies to B and C just as much as to A.** If their text was placed
+badly, the need to read the original is identical. Taken at face value that argues for pointing at
+all three.
+
+**But doing so flips the direction, and the flipped direction is material.** One task with three
+captures behind it is many captures to one task, which is `captures.task_id`: the exact column
+revision 4 removed, distinguishable from material only by what the UI chooses to render. A rule
+that depends entirely on UI discipline is not a rule.
+
+**The asymmetry that resolves it is undo.** Undoing a creation is well defined: delete the task,
+return the capture to the Inbox, and the world is as it was. There is no corresponding "undo the
+addition", because adding is an *edit*: the text was placed deliberately, probably reworded, maybe
+turned into a step. Edits are undone by editing. So of the two justifications, verification applies
+to both and undo applies only to creation, and undo is the one that needs a reliable live link.
+
+That generalises into the rule:
+
+> **The pointer records the task's origin, not the sources of its content.** A task has exactly one
+> origin, a capture or nothing, fixed when it is created and never changed afterwards. Content
+> accretes from many places: captures, your own typing, things you simply remembered.
+
+This is why one is safe and the other is not. **Origin is a single immutable fact; content
+provenance is an unbounded accreting set**, and an accreting set of captures hanging off a task is
+the library this whole model is built to prevent. It also keeps constraint 2 honest, since a field
+that can only ever be written once is one nobody can curate.
+
+**What it costs, plainly:** add a capture to a task, place its text badly, and finding that capture
+again is as hard as it was before the pointer existed. Two things soften it. The addition happened
+with both texts side by side and under your direction, which is the lower-risk transcription of the
+two. And the activity log still records it, since `item_processed` carries `task_id` when text went
+into an existing task, so "where did this capture go" is answerable for analysis even though nothing
+live points there.
+
+**A consequence worth naming:** because origin is single, the delete dialog is unambiguous. There is
+only ever one capture that undo-processing could restore, so the offer never has to ask which.
+
 ### "Should a capture be processable more than once, with a process count?"
 
 No. **Processing is one operation in one transaction.** It may create several tasks but cannot
@@ -757,8 +801,8 @@ keeps that door shut.
 **The sweep empties the inbox. Planning fills the day.** The side-by-side comparison is in the
 summary at the top of this document; what follows is the reasoning behind it.
 
-**The scope difference is why they cannot merge.** You can judge one capture in isolation; you cannot
-commit a day in isolation. "Is this work?" needs only the capture in front of you, while "am I
+**The scope difference is why they cannot merge.** You can judge one capture in isolation; you
+cannot commit a day in isolation. "Is this work?" needs only the capture in front of you, while "am I
 doing this today?" needs every candidate in view, including the backlog and whatever the last
 close returned. Planning per-capture commits the day before you know how much there is, which is
 the unfinishable today list design rule 5 exists to prevent.
@@ -1039,6 +1083,9 @@ with their day, order and cue cleared. The snapshot is recorded. Nothing is mark
 | **Deleting a task** | No effect on any capture. Likewise |
 | **Permanently deleting a capture** | Nulls `tasks.capture_id` on any task that pointed at it, which is D63's existing rule under a new name. The task is otherwise untouched |
 | **Deleting a task that is a capture's last remaining one** | The delete dialog also offers to undo the processing: remove the task and return the capture to the Inbox, in one transaction. With sibling tasks still alive it only deletes, since a half-undo of an atomic operation is worse than none |
+| **Captures added to a task with "add to a task"** | Not pointed at. `capture_id` names the origin only, and the addition is recorded in the activity log for analysis. Section 8 |
+| **A task created directly, then added to** | `capture_id` stays null. It has no origin capture, and nothing it was later given changes that |
+| **Adding the origin capture to its own task again** | Nothing special. The pointer is already set and is not rewritten |
 | **Processing an already-processed capture** | Rejected, 409. Reopen first. The only rejection in the model |
 | **Processed and unattached** | There is no attached state, so Processed is one undifferentiated list, deliberately. Whether a task was made, text was copied, or it was dismissed, the available actions are the same |
 | **Payloads** | Expire on schedule (D85). The text persists, the raw collector JSON does not |
@@ -1135,9 +1182,10 @@ One that does not block anything:
 - **The processing form records a deadline and offers no other planning field** (section 8).
 - **Deleting and deleting permanently split**, with indefinite restore from a trash, an auto-empty
   that is off by default, and nothing retained past a permanent deletion (section 8).
-- **`tasks.capture_id` returns, as provenance only**, fenced by the four constraints in section 8:
-  never rendered inline, never editable, nulled on permanent deletion, and undo-processing offered
-  only for a capture's last remaining task.
+- **`tasks.capture_id` returns, recording origin only**, fenced by the four constraints in section
+  8: never rendered inline, written once at creation and never after, nulled on permanent deletion,
+  and undo-processing offered only for a capture's last remaining task. Captures added to a task
+  later are not pointed at, because origin is one immutable fact while content sources accrete.
 
 ### Deliberately not in this document
 
