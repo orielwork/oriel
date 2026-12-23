@@ -1227,6 +1227,10 @@ the only work partly redone, and it is recent and small.
 
 ## 15. What remains to decide
 
+These are carried forward, with a recommendation and an alternative each, in
+[`flow-data.md`](flow-data.md) section 1, alongside the field-level decisions they interact with.
+Take them there rather than here, since several of them only make sense next to the schema.
+
 Three calls, in the order they block work:
 
 1. **"Capture" as the replacement for "item".** It touches every table, route and screen, so it is
