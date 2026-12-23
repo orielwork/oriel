@@ -206,8 +206,8 @@ a task was made from. No join table, nothing to cascade, and nothing a capture k
 That pointer is **the task's origin, not its content's sources**. It exists so you can check the
 original and correct a processing you never meant to make, it is written once when the task is
 created and never afterwards, and it is never rendered beside the task's own text. Captures added
-to a task later are deliberately *not* pointed at: section 8 works through why origin is safe to record while an
-accreting set of content sources is the library this model exists to prevent.
+to a task later are deliberately *not* pointed at: section 8 works through why origin is safe to
+record while an accreting set of content sources is the library this model exists to prevent.
 
 ### How context gets from a capture to a task
 
@@ -688,7 +688,7 @@ revision 1.
 | Use | Does a pointer earn it? |
 | --- | --- |
 | **Verification**, reading the original to check a transcription | **Yes.** Without it, finding the capture behind a task means scrolling Processed, and there is no search (#60 is unbuilt). This gets worse the longer a task sits in the backlog, which is exactly when verification happens |
-| **Correcting a decision you never made**, when the wrong capture was processed | **Yes.** It is the only way to clear a `processed_at` that lies about your judgement, and the only route otherwise is finding the capture by hand. The question below works through why this, and not content recovery, is what undo is for |
+| **Correcting a decision you never made**, when the wrong capture was processed | **Weakly.** It is the only way to clear a `processed_at` that lies about your judgement, but the case is a mis-tap and a mis-tap is usually caught by the toast. The questions below work through why this, and not content recovery, is what undo is for, and why it carries less weight than verification |
 | **Provenance for analysis** | **No.** `activity_events` already takes `item_id` on `task_created` at no schema cost, so the log answers this without a live column |
 
 So the case rests on verification, and verification matters most at the point of performance, which
@@ -852,6 +852,88 @@ They are offered together at delete time because deleting a wrongly created task
 wrong decision is noticed. It stays a narrow case, and the dialog should present plain deletion as
 the ordinary choice rather than giving both equal weight.
 
+### "Why not flip it to `captures.task_id`, so deleting a task restores everything that fed it?"
+
+The proposal: drop `tasks.capture_id`, let many captures point at one task, and have deleting the
+task return all of them to the Inbox. The knowledge-base objection was raised and set aside, since
+this is provenance rather than data transfer. There is a different objection, and it is decisive.
+
+**Delete-restores-all is wrong behaviour.** Work it through: a task collects three captures over two
+weeks, you complete it, and later you delete it while tidying up. Three weeks-old captures land back
+in the Inbox. That is a refill, not a restore, and it arrives at the worst possible moment, when you
+were cleaning rather than deciding.
+
+It is wrong in the error case too, for the reason the question above established. **When you add a
+capture to a task you judged it**: you read it and decided its content belonged there. If the task
+later turns out to be unnecessary, that does not retroactively unmake the judgement. You still dealt
+with it. Restoring it would un-make a decision that was genuinely made, which is the precise inverse
+of what undo is for, since undo exists to correct a claim that was *false*.
+
+The origin capture is different in exactly one case: a mis-tap, where no judgement happened at all
+and `processed_at` is a lie. That case cannot arise for an addition, because adding is something you
+did deliberately to a task you had already chosen.
+
+**So the only new capability the flip buys is one that should not happen**, and the knowledge-base
+question never has to be reached.
+
+**An honest weakening, while this is open.** The undo case was defended more strongly in an earlier
+draft than it deserves. Its one real scenario is the mis-tap, and a mis-tap is usually caught by the
+toast in the moment. So `tasks.capture_id` rests mainly on **verification**, with undo as a weak
+second. If verification alone is not convincing, dropping the pointer entirely and returning to
+revision 4's position is defensible; what is not defensible is flipping its direction.
+
+### "Shouldn't there be a simpler way to deal with finished and irrelevant tasks?"
+
+There is, and it is already in the spec rather than anything this document adds. Two clarifications,
+because the question suggests deletion is doing more than it should.
+
+**Deleting a task never restores a capture by itself.** The delete dialog *offers* to undo the
+processing, with plain deletion as the ordinary choice. Nothing happens to any capture unless that
+offer is taken.
+
+**And neither case calls for deletion at all.** These are task statuses, which D31 already defines:
+
+| The task is | Use | What it does |
+| --- | --- | --- |
+| Finished | **complete** | `status = done`, `completed_at` set. Appears in Done, counts in `tasks_completed` |
+| No longer relevant | **drop** | `status = dropped`. Out of every working view, still in history |
+| Something you want gone from the database | **delete** | To the trash, restorable, nothing to do with workflow |
+
+Complete and drop are both reversible by reopening, both leave the task visible in history and
+stats, and **neither touches a capture**. So no second delete variant is needed: the thing being
+reached for is `drop`, which exists. **Deletion is for removing data, not for finishing work**, and
+keeping that line clean is what stops routine tidying from generating tombstones.
+
+### "Is there a general undo for misclicks?"
+
+The requirement is right, and the useful version of it is narrower than an undo stack: **no single
+misclick should cause irreversible loss.** That is an audit, not a subsystem, so here is the audit.
+
+| Operation | Reversible by | Gap? |
+| --- | --- | --- |
+| Delete a capture or task | Restore from trash, indefinitely | None |
+| Permanently delete | Nothing, by design | None: it is explicit and confirmed |
+| Dismiss a capture | Reopen | None |
+| Process a capture | Reopen, or undo-processing in the moment | None |
+| Complete or drop a task | Reopen | None |
+| Erase the activity log | Nothing, by design (D81) | None: it is explicit |
+| **Edit text, or delete a step** | **Nothing** | **This is the real gap** |
+
+Everything built on a state change is already reversible, because the state can be set back. What is
+not reversible is **editing**, since the previous text is not kept anywhere, and that is a
+versioning problem rather than an undo problem. Document history is out of scope for v0.1, so the
+honest position is that text edits are not recoverable and the model should not pretend otherwise.
+
+**What should be systematic is the in-the-moment reversal**, and the pattern for it already exists:
+D83 has compound operations return a token the client can use to reverse them. Processing uses it.
+The proposal is to apply it uniformly rather than invent something new, so **every compound or
+destructive operation returns a token, offers reversal in a toast, and the token expires.** That
+covers undo-processing itself, which otherwise has the awkward property of being hard to reverse,
+since re-processing a capture would make a second task rather than restoring the first.
+
+Past the toast, recovery is by state: trash for deletions, reopen for statuses. Two layers, no undo
+stack, and the only thing genuinely unprotected is text you typed over.
+
 ### "Should a capture be processable more than once, with a process count?"
 
 No. **Processing is one operation in one transaction.** It may create several tasks but cannot
@@ -871,8 +953,8 @@ keeps that door shut.
 summary at the top of this document; what follows is the reasoning behind it.
 
 **The scope difference is why they cannot merge.** You can judge one capture in isolation; you
-cannot commit a day in isolation. "Is this work?" needs only the capture in front of you, while "am I
-doing this today?" needs every candidate in view, including the backlog and whatever the last
+cannot commit a day in isolation. "Is this work?" needs only the capture in front of you, while
+"am I doing this today?" needs every candidate in view, including the backlog and whatever the last
 close returned. Planning per-capture commits the day before you know how much there is, which is
 the unfinishable today list design rule 5 exists to prevent.
 
@@ -1065,6 +1147,9 @@ description throughout.
 7. **The collector rule:** one capture per thing (section 8).
 8. **Delete and delete permanently, as two operations**, with a Deleted view and indefinite
    restore (section 8). This needs #58 settled and reverses F11's "no Deleted screen".
+9. **One reversal pattern, applied uniformly.** Every compound or destructive operation returns the
+   token D83 already defines, and offers reversal in a toast. Not an undo stack: past the toast,
+   recovery is by state, through the trash for deletions and reopening for statuses (section 8).
 
 ## 11. What gets removed
 
@@ -1222,8 +1307,9 @@ Three calls, in the order they block work:
 1. **"Capture" as the replacement for "item".** It touches every table, route and screen, so it is
    the one rename expensive to reverse later.
 2. **Processing writes the task's detail, and the only thing linking back is the origin pointer.**
-   The most visible behaviour in the sweep, and the end point of five revisions. The cost is that the sweep asks more of you per
-   capture; the benefit is that writing it is the planning that closes the loop.
+   The most visible behaviour in the sweep, and the end point of five revisions. The cost is that
+   the sweep asks more of you per capture; the benefit is that writing it is the planning that
+   closes the loop.
    Worth deciding in the same breath: **whether processing keeps the ability to make several tasks
    at once.** Section 8 argues it should, on the share-sheet case. It is now purely an affordance,
    so dropping it costs nothing structural.
