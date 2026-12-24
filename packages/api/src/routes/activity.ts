@@ -118,34 +118,6 @@ const closeRoute = createRoute({
   },
 });
 
-const sweepRoute = createRoute({
-  method: "post",
-  path: "/sweep",
-  summary: "Record a sweep",
-  responses: {
-    204: { description: "The sweep was recorded" },
-    401: problemResponse("Missing or invalid token"),
-    403: problemResponse("Address not allowed"),
-    404: problemResponse("The workspace no longer exists"),
-    429: problemResponse("Too many requests"),
-    504: problemResponse("Request timed out"),
-  },
-});
-
-const reviewRoute = createRoute({
-  method: "post",
-  path: "/review",
-  summary: "Record a review",
-  responses: {
-    204: { description: "The review was recorded" },
-    401: problemResponse("Missing or invalid token"),
-    403: problemResponse("Address not allowed"),
-    404: problemResponse("The workspace no longer exists"),
-    429: problemResponse("Too many requests"),
-    504: problemResponse("Request timed out"),
-  },
-});
-
 const statsRoute = createRoute({
   method: "get",
   path: "/stats",
@@ -236,18 +208,6 @@ export function activityRoutes() {
         },
         200,
       );
-    })
-    .openapi(sweepRoute, async (c) => {
-      const { repo, clock } = c.var.adapters;
-      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
-      await repo.recordActivity(workspace, "sweep", clock.now());
-      return c.body(null, 204);
-    })
-    .openapi(reviewRoute, async (c) => {
-      const { repo, clock } = c.var.adapters;
-      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
-      await repo.recordActivity(workspace, "review", clock.now());
-      return c.body(null, 204);
     })
     .openapi(statsRoute, async (c) => {
       const query = c.req.valid("query");

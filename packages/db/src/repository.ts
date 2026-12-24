@@ -15,7 +15,6 @@ import {
   workspaces,
 } from "@db/schema";
 import {
-  type ActivityEvent,
   addDays,
   type CalendarDate,
   type CaptureMutation,
@@ -27,7 +26,6 @@ import {
   type DailyStats,
   daysBetween,
   type IdGenerator,
-  type ManualActivityType,
   type ReplacedDescription,
   type Repository,
   rankBetween,
@@ -459,7 +457,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         await tx.insert(activityEvents).values({
           id: ids.next(),
           workspaceId: workspace.id,
-          type: "item_captured",
+          type: "capture_captured",
           day: workspaceDay(capture.createdAt, workspace),
           at: capture.createdAt,
           captureId: capture.id,
@@ -570,7 +568,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         await tx.insert(activityEvents).values({
           id: ids.next(),
           workspaceId: workspace.id,
-          type: "item_processed",
+          type: "capture_processed",
           day,
           at,
           captureId: id,
@@ -666,7 +664,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         await tx.insert(activityEvents).values({
           id: ids.next(),
           workspaceId: workspace.id,
-          type: "item_reopened",
+          type: "capture_reopened",
           day: workspaceDay(at, workspace),
           at,
           captureId: id,
@@ -1387,7 +1385,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           await tx.insert(activityEvents).values({
             id: ids.next(),
             workspaceId: workspace.id,
-            type: "item_captured",
+            type: "capture_captured",
             day: workspaceDay(event.at, workspace),
             at: event.at,
             captureId: capture.id,
@@ -1556,23 +1554,6 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
       });
     },
 
-    async recordActivity(workspace, type: ManualActivityType, at: number): Promise<ActivityEvent> {
-      const [row] = await db
-        .insert(activityEvents)
-        .values({
-          id: ids.next(),
-          workspaceId: workspace.id,
-          type,
-          day: workspaceDay(at, workspace),
-          at,
-        })
-        .returning();
-      if (!row) {
-        throw new Error("The activity event was not written");
-      }
-      return row;
-    },
-
     async dailyStats(workspaceId, from, to, at) {
       const span = daysBetween(from, to);
       if (span < 0) {
@@ -1627,11 +1608,12 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
             continue;
           }
           switch (event.type) {
-            case "item_captured":
+            case "capture_captured":
               stats.capturesCaptured += 1;
               break;
-            case "item_processed":
+            case "capture_processed":
               stats.capturesProcessed += 1;
+              stats.swept = true;
               break;
             case "task_created":
               stats.tasksCreated += 1;
@@ -1648,9 +1630,6 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
               stats.breakMs += event.breakMs ?? 0;
               stats.interruptedMs += event.interruptedMs ?? 0;
               stats.interruptions += event.interruptions ?? 0;
-              break;
-            case "sweep":
-              stats.swept = true;
               break;
             case "close":
               stats.closed = true;

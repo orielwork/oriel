@@ -1,4 +1,4 @@
-import type { ActivityEvent, DailyStats, ManualActivityType } from "@core/activity";
+import type { DailyStats } from "@core/activity";
 import type { Capture, CaptureView } from "@core/capture";
 import type { CalendarDate } from "@core/day";
 import type { Session, SessionEvent } from "@core/session";
@@ -291,11 +291,6 @@ export interface Repository {
     now: number,
   ): Promise<SessionMutation>;
   closeDay(workspace: Workspace, carry: CarryTask[], at: number): Promise<CloseMutation>;
-  recordActivity(
-    workspace: Workspace,
-    type: ManualActivityType,
-    at: number,
-  ): Promise<ActivityEvent>;
   dailyStats(
     workspaceId: string,
     from: CalendarDate,

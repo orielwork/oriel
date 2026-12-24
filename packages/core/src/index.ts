@@ -3,8 +3,6 @@ export {
   type ActivityEvent,
   type ActivityType,
   type DailyStats,
-  MANUAL_ACTIVITY_TYPES,
-  type ManualActivityType,
 } from "@core/activity";
 export type { Adapters } from "@core/adapters";
 export type { Authenticator } from "@core/auth";

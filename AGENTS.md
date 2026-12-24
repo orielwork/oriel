@@ -83,6 +83,13 @@ A Nix dev shell (`flake.nix`, `direnv allow`) provides bun, node, pnpm and sqlit
 Run `pnpm check` before opening a PR; CI additionally runs `pnpm build` and checks
 that `packages/api/openapi.json` still matches the routes.
 
+Migration SQL comes from drizzle-kit, never from a hand-made file. Two cases it cannot
+infer need `drizzle-kit generate --custom` and SQL written into the empty file it
+prepares: a table or column rename, which it would otherwise drop and recreate, losing
+the data, and a data-only change, where the schema is unchanged and it has nothing to
+diff. Either way the journal entry and the snapshot beside it stay machine-generated,
+and the pull request says why the file was written by hand.
+
 ## Branches and releases
 
 Two long-lived branches:
@@ -129,66 +136,44 @@ and `main` stay in step. Shared toolchain setup lives in `.github/actions/setup`
 
 _Rewrite this section (don't append) at the end of each task. Keep it under one screen._
 
-- **Done:** every v0.1 decision is settled, including the capture-to-done rebuild, and both
-  specs agree with them. `packages/core` holds the ports, domain types, capture/task/session
-  state machines, steps, day and older-list logic, session durations, the client-time rule,
-  rank generation and activity types. `packages/db` has eight tables with check constraints
-  and delete rules, four migrations, and the repository for workspace, captures, tasks, steps,
-  sessions, close, stats, deletes, restores, purge and payload clean-up. `packages/api` serves
-  workspace, captures, tasks, steps, sessions, close, sweep, review, stats, activity erase and
-  delete/restore, with bearer auth except health and OpenAPI. `apps/server` migrates, seeds
-  `My Workspace`, cleans up, serves the web build at `/` with an SPA fallback, and drains on
-  shutdown.
-- **What the rebuild changed:** captures carry one state field, `processed_at`, and nothing
-  links a capture to a task in either direction. Processing converts rather than classifies, so
-  it writes each task's title, description, first step and deadline; dismissing is processing
-  into no tasks. `next_action` is read from the first incomplete step, never stored, which is
-  why `steps` and the `draft` status exist. **The first-step rule spans two tables, so the task
-  state machine enforces it**, gating every entry into `open` rather than standing over an open
-  task, so completing a last step leaves the task open until the user ends it.
-  `purge_after_days` is null by default, meaning the trash never empties on a timer.
-- **Web:** login, sidebar, session bar, settings, theme and motion are unchanged. Inbox reads
-  the four capture views, and processing asks for a first step it never pre-fills. Tasks,
-  Stats, Focus and Triage are still placeholders. `pnpm check` is green (466 tests).
-- **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`) and
-  fails when `packages/api/openapi.json` is stale. Deferred work and open questions live on the
-  public Oriel project board; there is no to-do file in the repo. GitHub deletes branches
-  merged in this repo, and `pnpm branches:tidy` clears local copies.
-- **The capture surface is finished:** #74 served all three processing shapes:
-  making tasks, dismissing, and addressing a capture's text to an existing task, which writes
-  over that task's description and logs the association for analysis only. **The response names
-  the description it wrote over**, so an undo can put it back from the response alone, with no
-  stored state. Clearing Processed is a bulk delete to the trash under one shared deletion
-  token, with `before=` naming a workspace day, found by searching the day function rather than
-  computing a zone offset so a skipped or repeated start hour still has one boundary.
-  Permanent deletion is still to come.
-- **The task surface is finished too:** #75 added the six step endpoints, so steps round-trip
-  over HTTP. Drafts and the planning fields already shipped, which is why the issue was smaller
-  than its title. Reordering sends position intent and the server generates the fractional
-  index, the same mechanism task rank uses, so there is one ordering mechanism and not two.
-  A step change answers with both the step and its task, because adding one can revive a done
-  task and completing one moves `next_action`. The transition table alone decides what a new
-  step revives: only a done task, while a draft stays a draft and a dropped task stays dropped.
-  Completing a step never completes its task. Completion writes the one activity type it needs,
-  which the enum was missing; the renames in that enum are still untouched. A step is one line
-  wherever one is written, the step routes and both `first_step` doors alike.
-- **Next:** the rest of the rebuild, in Step order: delete against delete-permanently with the
-  trash (#76), the activity log with the sweep derived (#77), then the web side, the Inbox,
-  Older and Processed views (#78), the processing form (#79), a task's description and steps
-  (#80), Plan mode (#81), Close with the day-progress readout (#82) and steps during a session
-  (#83). The release (#33) follows. The web issues opened before the rebuild (#60, #62, #64,
-  #69, #70) have not been checked against the new flow yet.
-- **Open questions:** each is an issue on the project board: how an undo is tied to the delete
-  it acknowledges (#68), the inbox count (#61), whether a superseded decision row gets a
-  pointer to the row that replaced it (#24), and the docs root (#7).
-  Later ordering/research questions are tracked as #43 to #46.
-  Both contradictions in `docs/spec/v0.1.md` are now settled: the first-step rule gates entry
-  into `open` rather than standing over an open task, and processing requires a title and a
-  first step on every task it creates, an already-done one included. Four decisions are still
-  open: the restore-token contract (#94) and permanently deleting a standalone session (#95),
-  both belonging to the trash, which step changes other than adding one move a task's status
-  (#98), and whether a session records the step it opened on (#100), which decides what the
-  Focus screen follows. #96 collects five stale statements across the proposals, specs and
-  decision log that need correcting but no ruling.
-  Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` can't
-  push or open its pull request (#11).
+- **Done:** every v0.1 decision is settled and both specs agree with them. `packages/core` holds
+  the ports, domain types, capture/task/session state machines, steps, day and older-list logic,
+  session durations, the client-time rule, rank generation and activity types. `packages/db` has
+  eight tables, five migrations and the repository. `packages/api` serves workspace, captures,
+  tasks, steps, sessions, close, stats, activity erase and delete/restore, with bearer auth
+  except health and OpenAPI. `apps/server` migrates, seeds `My Workspace`, cleans up, serves the
+  web build at `/` with an SPA fallback, and drains on shutdown. **The capture and task surfaces
+  are complete over HTTP**: all three processing shapes, the four capture views, clearing
+  Processed, and the six step endpoints. `pnpm check` is green (469 tests).
+- **Five things that are easy to undo by accident:**
+  - **Nothing links a capture to a task, in either direction.** The association lives in an
+    activity row, for analysis only. A foreign key would undo the point of the rebuild.
+  - **The first-step rule gates entry into `open`**, and nothing else. A task already open may
+    have no incomplete step, which is exactly what completing its last one leaves, and it can
+    still be planned. `next_action` is read from the first incomplete step, never stored.
+  - **A step is one line at all three doors**, the step routes and both `first_step` doors.
+  - **Two list orders, one rule:** a queue you must drain reads oldest first, a pool you search
+    reads newest first. Every view asserts its order across several rows.
+  - **Delete events are written on permanent deletion only**, never on a soft delete.
+- **Web:** login, sidebar, session bar, settings, theme and motion work. Inbox reads the four
+  capture views, and processing asks for a first step it never pre-fills. Tasks, Stats, Focus and
+  Triage are placeholders.
+- **Repo furniture:** CI runs the two-branch flow and fails when `packages/api/openapi.json` is
+  stale. `apps/web/src/api/schema.d.ts` is generated by hand and **no CI job checks it**, so it
+  is stale, and regenerating it breaks the web typecheck over a live bug in the processing toast
+  (#102). Deferred work lives on the project board, not in a file here. `pnpm branches:tidy`
+  clears merged local branches.
+- **Next, in Step order:** delete against delete-permanently with the trash (#76), blocked on two
+  rulings, then the web side: the capture views (#78), the processing form (#79), a task's
+  description and steps (#80), Plan mode (#81), Close with the day-progress readout (#82) and
+  steps during a session (#83). The release (#33) follows. The web issues opened before the
+  rebuild (#60, #62, #64, #69, #70) have not been checked against the new flow.
+- **Open questions, each an issue on the board.** Five decisions block or shape work: the
+  restore-token contract (#94) and permanently deleting a standalone session (#95), both
+  blocking the trash; which step changes move a task's status (#98); whether a session records
+  the step it opened on (#100); and whether `GET /v1/stats` stays in v0.1 (#101), where the spec
+  says it is out and the code serves it, tested. Smaller ones: the undo-to-delete tie (#68), the
+  inbox count (#61), pointers on superseded decision rows (#24), the docs root (#7), and
+  ordering/research questions #43 to #46. Corrections needing no ruling: #96 and #104.
+  Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` cannot push or
+  open its pull request (#11).

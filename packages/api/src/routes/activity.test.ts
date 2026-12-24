@@ -41,6 +41,14 @@ async function createdTask(
   return (await res.json()) as Record<string, unknown> & { id: string };
 }
 
+async function capturedText(text: string): Promise<{ id: string }> {
+  const res = await jsonRequest("/v1/captures", "POST", { text });
+  if (res.status !== 201) {
+    throw new Error(`Capturing failed with ${res.status}: ${await res.text()}`);
+  }
+  return (await res.json()) as { id: string };
+}
+
 const closeDay = (body?: unknown) =>
   body === undefined
     ? app.request("/v1/close", authorized({ method: "POST" }))
@@ -143,20 +151,23 @@ describe("POST /v1/close", () => {
 });
 
 describe("the activity endpoints", () => {
-  it("records a sweep and a review, and only the sweep reaches daily stats", async () => {
+  it("no longer serves the sweep and review endpoints", async () => {
     const sweep = await app.request("/v1/sweep", authorized({ method: "POST" }));
-    expect(sweep.status).toBe(204);
+    expect(sweep.status).toBe(404);
     const review = await app.request("/v1/review", authorized({ method: "POST" }));
-    expect(review.status).toBe(204);
-    const events = await adapters.db.select().from(activityEvents);
-    expect(events.filter((event) => event.type === "review")).toHaveLength(1);
+    expect(review.status).toBe(404);
+  });
 
-    const beforeClose = await stats(TODAY, TODAY);
-    await expect(beforeClose.json()).resolves.toMatchObject({
+  it("marks the day swept from a processed capture, not from a recorded sweep", async () => {
+    const capture = await capturedText("Book the dentist");
+
+    const beforeProcessing = await stats(TODAY, TODAY);
+    await expect(beforeProcessing.json()).resolves.toMatchObject({
       stats: [
         {
           day: TODAY,
-          swept: true,
+          captures_processed: 0,
+          swept: false,
           closed: false,
           tasks_planned: null,
           tasks_carried: null,
@@ -165,12 +176,18 @@ describe("the activity endpoints", () => {
       ],
     });
 
+    const processed = await jsonRequest(`/v1/captures/${capture.id}/process`, "POST", {});
+    expect(processed.status).toBe(200);
+    const events = await adapters.db.select().from(activityEvents);
+    expect(events.map((event) => event.type)).toEqual(["capture_captured", "capture_processed"]);
+
     await closeDay();
     const afterClose = await stats(TODAY, TODAY);
     await expect(afterClose.json()).resolves.toMatchObject({
       stats: [
         {
           day: TODAY,
+          captures_processed: 1,
           swept: true,
           closed: true,
           tasks_planned: 0,
@@ -197,7 +214,6 @@ describe("the activity endpoints", () => {
 
   it("erases the activity history but leaves tasks in place", async () => {
     const task = await createdTask({ title: "Keep me", planned_for: TODAY });
-    await app.request("/v1/sweep", authorized({ method: "POST" }));
     await closeDay();
     await stats(TODAY, TODAY);
 

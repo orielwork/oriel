@@ -83,7 +83,7 @@ describe("the workspace", () => {
 });
 
 describe("captures", () => {
-  it("captures once and logs item_captured in the workspace day", async () => {
+  it("captures once and logs capture_captured in the workspace day", async () => {
     const ws = await workspace();
     const createdAt = NOW - 30 * 60 * 60 * 1000;
 
@@ -121,7 +121,7 @@ describe("captures", () => {
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
       workspaceId: "ws-1",
-      type: "item_captured",
+      type: "capture_captured",
       day: workspaceDay(createdAt, ws),
       at: createdAt,
       captureId: "capture-1",
@@ -186,9 +186,9 @@ describe("captures", () => {
     const events = await db.select().from(activityEvents);
     expect(events).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ type: "item_captured", captureId: "capture-1" }),
+        expect.objectContaining({ type: "capture_captured", captureId: "capture-1" }),
         expect.objectContaining({
-          type: "item_processed",
+          type: "capture_processed",
           captureId: "capture-1",
           source: "share",
           ageMs: 60_000,
@@ -276,7 +276,7 @@ describe("captures", () => {
     const processed = await db
       .select()
       .from(activityEvents)
-      .where(eq(activityEvents.type, "item_processed"));
+      .where(eq(activityEvents.type, "capture_processed"));
     expect(processed).toEqual([expect.objectContaining({ count: 0, taskId: null })]);
   });
 
@@ -318,7 +318,7 @@ describe("captures", () => {
     const processed = await db
       .select()
       .from(activityEvents)
-      .where(eq(activityEvents.type, "item_processed"));
+      .where(eq(activityEvents.type, "capture_processed"));
     expect(processed).toEqual([expect.objectContaining({ count: 0, taskId: "task-1" })]);
   });
 
@@ -384,7 +384,7 @@ describe("captures", () => {
     const events = await db
       .select()
       .from(activityEvents)
-      .where(eq(activityEvents.type, "item_reopened"));
+      .where(eq(activityEvents.type, "capture_reopened"));
     expect(events).toEqual([
       expect.objectContaining({
         captureId: "capture-2",
@@ -1571,7 +1571,7 @@ describe("sessions", () => {
     });
 
     const events = await db.select().from(activityEvents);
-    expect(events.filter((event) => event.type === "item_captured")).toEqual([
+    expect(events.filter((event) => event.type === "capture_captured")).toEqual([
       expect.objectContaining({
         captureId: note,
         source: "interruption",
@@ -1930,6 +1930,37 @@ describe("the daily close and stats", () => {
     });
   });
 
+  it("marks a day swept once a capture was processed, and not before", async () => {
+    const ws = await workspace();
+    await repo.createCapture(ws, {
+      id: "capture-1",
+      title: null,
+      text: "Nothing has happened to this yet",
+      source: "http",
+      payload: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+
+    const [quiet] = await repo.dailyStats("ws-1", "2026-12-19", "2026-12-19", NOW + 1);
+    expect(quiet).toMatchObject({ capturesProcessed: 0, swept: false });
+
+    await repo.processCapture(ws, "capture-1", intoTasks(), NOW + 2);
+
+    const [swept] = await repo.dailyStats("ws-1", "2026-12-19", "2026-12-19", NOW + 3);
+    expect(swept).toMatchObject({ capturesProcessed: 1, swept: true });
+  });
+
+  it("leaves a day with no inbox to process unswept", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task-1", { plannedFor: "2026-12-19" }), NOW);
+    await repo.closeDay(ws, [], NOW + 1);
+
+    const [stats] = await repo.dailyStats("ws-1", "2026-12-19", "2026-12-19", NOW + 2);
+
+    expect(stats).toMatchObject({ closed: true, swept: false });
+  });
+
   it("rebuilds every daily metric from activity events and upserts the row", async () => {
     const ws = await workspace();
     await repo.createCapture(ws, {
@@ -1975,14 +2006,6 @@ describe("the daily close and stats", () => {
       { type: "end", completeTask: false, at: NOW + 1800 },
       NOW + 1800,
     );
-    await repo.recordActivity(ws, "sweep", NOW + 1900);
-    const review = await repo.recordActivity(ws, "review", NOW + 1900);
-    expect(review).toMatchObject({
-      workspaceId: "ws-1",
-      type: "review",
-      day: "2026-12-19",
-      at: NOW + 1900,
-    });
     await repo.closeDay(ws, [], NOW + 1900);
 
     const stats = await repo.dailyStats("ws-1", "2026-12-19", "2026-12-19", NOW + 2000);
@@ -2022,7 +2045,6 @@ describe("the daily close and stats", () => {
   it("erases the activity log and stats but leaves content alone", async () => {
     const ws = await workspace();
     await repo.createTask(ws, taskDraft("task-1"), NOW);
-    await repo.recordActivity(ws, "sweep", NOW + 1);
     await repo.closeDay(ws, [], NOW + 2);
     await repo.dailyStats("ws-1", "2026-12-19", "2026-12-19", NOW + 3);
 

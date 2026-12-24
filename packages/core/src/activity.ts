@@ -1,9 +1,10 @@
 import type { CalendarDate } from "@core/day";
 
 export const ACTIVITY_TYPES = [
-  "item_captured",
-  "item_processed",
-  "item_reopened",
+  "capture_captured",
+  "capture_processed",
+  "capture_reopened",
+  "capture_deleted",
   "task_created",
   "task_planned",
   "task_unplanned",
@@ -12,22 +13,18 @@ export const ACTIVITY_TYPES = [
   "task_reopened",
   "task_carried",
   "task_returned",
+  "task_deleted",
   "step_completed",
   "session_started",
   "session_interrupted",
   "session_break",
   "session_resumed",
   "session_ended",
-  "sweep",
+  "session_deleted",
   "close",
-  "review",
 ] as const;
 
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
-
-export const MANUAL_ACTIVITY_TYPES = ["sweep", "review"] as const;
-
-export type ManualActivityType = (typeof MANUAL_ACTIVITY_TYPES)[number];
 
 export interface ActivityEvent {
   id: string;
