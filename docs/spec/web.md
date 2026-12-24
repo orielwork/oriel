@@ -104,7 +104,7 @@ offers, not something the composer collects [D93].
 | Inbox, Deleted view | Sidebar, Inbox | The trash: deleted captures and tasks, restorable indefinitely, with delete-permanently and empty-trash |
 | Tasks | Sidebar | The day's list, create and edit tasks, reorder, complete, drop, start a session. Drafts live here too, quietly |
 | Tasks, Plan mode | Action on Tasks | The chosen day's list and the candidate pool together. Writes the day, the order and the if-then cue, laid out as a sentence [F13, F15] |
-| Tasks, Backlog view | Sidebar, Tasks | Every open task not planned for today, **newest first**, deadlines shown but not sorted on, with a plan-to-today action |
+| Tasks, Backlog view | Sidebar, Tasks | Every open task that is unplanned or planned for a past day, **newest first**, deadlines shown but not sorted on, with a plan-to-today action. A task planned for a later day is deferred rather than unplanned, so it is not here [D90] |
 | Tasks, Done view | Sidebar, Tasks | Tasks already finished or dropped |
 | Task detail | Inbox, Tasks | Title, markdown description, and the ordered **steps**. The first incomplete step is the next action. Steps are added as the work reveals them; the form never asks you to enumerate them |
 | Focus | Sidebar, session bar | Active session on the task's current step, elapsed time, interrupt with a note, break, resume, end, complete the task, and add a step as it is discovered |

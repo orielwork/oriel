@@ -557,7 +557,7 @@ consistent with. That is a simplification rather than a loss.
 | `deadline` | date, nullable | Set by the outside world [D30]. The one planning-adjacent field the sweep may fill |
 | `planned_for` | date, nullable | Your chosen day [D30] |
 | `rank` | text, nullable | Fractional index within a day [D75] |
-| `status` | enum | `open`, `done`, `dropped` [D31] |
+| `status` | enum | `open`, `done`, `dropped`, `draft` [D31, D92]. A draft needs no step and appears in no working view; an open task must have at least one incomplete step (1.15) |
 | `times_carried` | integer | Default 0 |
 | `completed_at` | integer, nullable | Set exactly when `status` is `done` |
 | `deleted_at`, `deletion_token` | | [D58, D83] |
@@ -616,15 +616,18 @@ session spans steps and completing one inside it is the feedback.
 
 `ITEM_OUTCOMES` in `packages/core` is deleted, since it is the enum behind both dropped columns.
 
-**daily_stats:**
+**daily_stats: none of this is v0.1 work.** The rollup defers past v0.1 along with the screen and
+the endpoint (1.16), so what follows is what it gains **when it arrives**, not a change to make now.
+It stays a read-through projection of the log [D80], so it can be built and back-filled whenever it
+is wanted.
 
-| Change | Why |
+| What it gains, later | Why |
 | --- | --- |
-| **Add `items_dismissed`** | Derived from activity rows that created no task and touched none |
-| **Add `steps_completed`** | Optional, and only if `step_completed` is added. Granular progress for the readout |
-| **`swept` becomes derived** | A day with at least one `item_processed` event, rather than a `sweep` event (section 1.3) |
+| **`captures_dismissed`** | Derived from activity rows that created no task and touched none |
+| **`steps_completed`** | Optional. Granular progress for the readout |
+| **`swept`, derived rather than stored** | A day with at least one processing event, rather than a `sweep` event (section 1.3) |
 
-Everything else is unchanged, and the projection stays rebuildable from the log [D80].
+Everything else is unchanged.
 
 ## 6. The handoff, stage by stage
 
