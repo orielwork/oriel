@@ -63,6 +63,11 @@
             "type": "string",
             "description": "IANA time zone that decides what today is"
           },
+          "current_day": {
+            "type": "string",
+            "format": "date",
+            "description": "The workspace's own day right now, from its zone, its day start hour and the server's clock. Computed, never stored"
+          },
           "day_start_hour": {
             "type": "integer",
             "minimum": 0,
@@ -107,6 +112,7 @@
           "id",
           "name",
           "time_zone",
+          "current_day",
           "day_start_hour",
           "older_after_days",
           "purge_after_days",
@@ -2491,16 +2497,27 @@
             "schema": {
               "type": "string",
               "enum": [
-                "today",
+                "planned",
                 "backlog",
                 "done",
                 "drafts",
                 "deleted"
               ],
-              "default": "today"
+              "default": "planned"
             },
             "required": false,
             "name": "view",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "The day to measure planned and backlog against, as a workspace calendar date. Defaults to the workspace's current_day; done, drafts and deleted ignore it"
+            },
+            "required": false,
+            "description": "The day to measure planned and backlog against, as a workspace calendar date. Defaults to the workspace's current_day; done, drafts and deleted ignore it",
+            "name": "date",
             "in": "query"
           },
           {

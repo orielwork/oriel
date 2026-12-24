@@ -159,10 +159,10 @@ describe("deleting and restoring", () => {
     });
     await app.request(`/v1/tasks/${task.id}`, authorized({ method: "DELETE" }));
 
-    const hidden = await app.request("/v1/tasks?view=today", authorized());
+    const hidden = await app.request("/v1/tasks?view=planned", authorized());
     await expect(hidden.json()).resolves.toMatchObject({ tasks: [] });
 
-    const shown = await app.request("/v1/tasks?view=today&deleted=true", authorized());
+    const shown = await app.request("/v1/tasks?view=planned&deleted=true", authorized());
     await expect(shown.json()).resolves.toMatchObject({
       tasks: [{ id: task.id, deleted_at: TEST_NOW, deletion_token: expect.any(String) }],
     });

@@ -1031,7 +1031,9 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    view?: "today" | "backlog" | "done" | "drafts" | "deleted";
+                    view?: "planned" | "backlog" | "done" | "drafts" | "deleted";
+                    /** @description The day to measure planned and backlog against, as a workspace calendar date. Defaults to the workspace's current_day; done, drafts and deleted ignore it */
+                    date?: string;
                     cursor?: string;
                     limit?: number;
                     deleted?: "true" | "false";
@@ -3655,6 +3657,11 @@ export interface components {
             name: string;
             /** @description IANA time zone that decides what today is */
             time_zone: string;
+            /**
+             * Format: date
+             * @description The workspace's own day right now, from its zone, its day start hour and the server's clock. Computed, never stored
+             */
+            current_day: string;
             /** @description Hours before this still belong to the previous day */
             day_start_hour: number;
             /** @description Unprocessed captures older than this move from the inbox to the older list */

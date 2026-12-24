@@ -54,7 +54,11 @@ const TaskChangesJson = z
 const TaskParams = z.object({ id: z.uuid({ version: "v7" }) });
 
 const ListTasksQuery = z.object({
-  view: z.enum(TASK_VIEWS).default("today"),
+  view: z.enum(TASK_VIEWS).default("planned"),
+  date: z.iso.date().optional().openapi({
+    description:
+      "The day to measure planned and backlog against, as a workspace calendar date. Defaults to the workspace's current_day; done, drafts and deleted ignore it",
+  }),
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   deleted: z.enum(["true", "false"]).optional(),
@@ -100,7 +104,7 @@ function invalidCursor(): never {
 
 function decodeCursor(view: TaskView, value: string): TaskCursor {
   const parts = value.split(":");
-  if (view === "today") {
+  if (view === "planned") {
     if (parts.length !== 3 || parts[0] !== "t1" || !parts[2]) {
       invalidCursor();
     }
@@ -121,7 +125,7 @@ function decodeCursor(view: TaskView, value: string): TaskCursor {
 }
 
 function encodeCursor(view: TaskView, task: Task): string {
-  if (view === "today") {
+  if (view === "planned") {
     return `t1:${task.rank ?? ""}:${task.id}`;
   }
   if (view === "backlog" || view === "drafts") {
@@ -427,7 +431,8 @@ export function tasksRoutes() {
           : decodeCursor(query.view, query.cursor);
       const rows = await repo.listTasks(workspace.id, {
         view: query.view,
-        today: workspaceDay(clock.now(), workspace),
+        // Resolved once for the whole request, so one listing cannot straddle a day boundary.
+        date: query.date ?? workspaceDay(clock.now(), workspace),
         includeDeleted: query.deleted === "true",
         limit: query.limit + 1,
         ...(after === undefined ? {} : { after }),

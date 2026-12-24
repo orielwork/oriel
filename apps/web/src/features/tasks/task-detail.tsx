@@ -11,7 +11,7 @@ import type { TaskView } from "./use-tasks";
 
 export function tasksHref(view: TaskView, task?: string): string {
   const params = new URLSearchParams();
-  if (view !== "today") {
+  if (view !== "planned") {
     params.set("view", view);
   }
   if (task !== undefined) {

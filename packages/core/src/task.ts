@@ -10,7 +10,7 @@ export type TaskAction =
 
 export type TaskStatusAction = "promote" | "complete" | "drop" | "reopen";
 
-export const TASK_VIEWS = ["today", "backlog", "done", "drafts", "deleted"] as const;
+export const TASK_VIEWS = ["planned", "backlog", "done", "drafts", "deleted"] as const;
 
 export type TaskView = (typeof TASK_VIEWS)[number];
 

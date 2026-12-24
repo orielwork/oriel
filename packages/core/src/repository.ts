@@ -97,7 +97,9 @@ export interface CaptureListQuery {
 
 export interface TaskListQuery {
   view: TaskView;
-  today: CalendarDate;
+  // The day being asked about, which the caller resolves once. `planned` and `backlog` are both
+  // measured against it; the other views ignore it.
+  date: CalendarDate;
   includeDeleted: boolean;
   limit: number;
   after?: TaskCursor;

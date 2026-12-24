@@ -147,7 +147,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   except health and OpenAPI. `apps/server` migrates, seeds `My Workspace`, cleans up, serves the
   web build at `/` with an SPA fallback, and drains on shutdown. **The capture and task surfaces
   are complete over HTTP**: all three processing shapes, the four capture views, clearing
-  Processed, and the six step endpoints. `pnpm check` is green (501 tests).
+  Processed, and the six step endpoints. `pnpm check` is green (507 tests).
 - **Five things that are easy to undo by accident:**
   - **Nothing links a capture to a task, in either direction.** The association lives in an
     activity row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -212,8 +212,10 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   the task views that defaults to it. The view once called `today` is `planned`, and the backlog
   is measured against the requested date rather than the real one, which is what makes planning a
   chosen day possible at all. The close takes no date and stays on the server's own day, because
-  it is a lifecycle operation and closing tomorrow has no undo. Decided and specified; #126 is
-  the implementation, and #81 cannot be rebuilt before it.
+  it is a lifecycle operation and closing tomorrow has no undo. **Built**, so #81 can be rebuilt
+  on it: the backlog of tomorrow holds today's tasks, which is what a planner needs and what the
+  reverted one could not see. The client keys a cached list by the date it asked for, since one
+  day's list served under another is the failure this invites.
 - **Open questions, each an issue on the board.** Four decisions shape work: which step changes
   move a task's status (#98); whether a session records the step it opened on (#100); whether
   `GET /v1/stats` stays in v0.1 (#101), where the spec says it is out and the code serves it,
