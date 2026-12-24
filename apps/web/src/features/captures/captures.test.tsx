@@ -497,7 +497,7 @@ describe("processing", () => {
 });
 
 describe("deleting", () => {
-  it("offers an undo that restores the capture with its deletion token", async () => {
+  it("offers an undo that restores the capture without reading a token back", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
@@ -509,8 +509,11 @@ describe("deleting", () => {
         captures = [];
         return new HttpResponse(null, { status: 204 });
       }),
+      http.get("*/v1/captures/:id", () => {
+        throw new Error("The undo must not read the tombstone back for a token");
+      }),
       http.post("*/v1/captures/:id/restore", async ({ request, params }) => {
-        restored.push(await request.json());
+        restored.push(request.headers.get("content-type"));
         captures = [captureFixture({ id: String(params.id), text: "Buy milk" })];
         return HttpResponse.json(captureFixture({ id: String(params.id) }));
       }),
@@ -525,7 +528,8 @@ describe("deleting", () => {
 
     await user.click(screen.getByRole("button", { name: "Undo" }));
 
-    await waitFor(() => expect(restored).toEqual([{ deletion_token: "token-1" }]));
+    // Restoring needs no token, so the undo sends no body at all.
+    await waitFor(() => expect(restored).toEqual([null]));
     expect(await screen.findByText("Buy milk")).toBeInTheDocument();
   });
 });
@@ -708,30 +712,134 @@ describe("processing from the drawer", () => {
   });
 });
 
-describe("what the API will not do", () => {
-  it("keeps a delete whose tombstone read fails, without offering an undo", async () => {
+describe("deleting permanently", () => {
+  function server404OnTombstone() {
+    return http.get("*/v1/captures/:id", () =>
+      HttpResponse.json({ title: "Not found", status: 404 }, { status: 404 }),
+    );
+  }
+
+  it("asks first, names what goes, and only then removes it", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
-    let captures = [captureFixture({ id: "a", text: "Buy milk" })];
+    const removed: string[] = [];
+    let captures = [captureFixture({ id: "a", text: "A password I pasted" })];
     server.use(
       http.get("*/v1/captures", () => HttpResponse.json({ captures, next_cursor: null })),
-      http.delete("*/v1/captures/:id", () => {
+      server404OnTombstone(),
+      http.delete("*/v1/captures/:id/permanent", ({ params }) => {
+        removed.push(String(params.id));
         captures = [];
         return new HttpResponse(null, { status: 204 });
       }),
-      http.get("*/v1/captures/:id", () => HttpResponse.error()),
     );
     renderApp(["/inbox"]);
 
     await user.click(await screen.findByRole("button", { name: "Capture actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete permanently" }));
 
-    expect(await screen.findByText("Capture deleted. Undo is not available.")).toBeInTheDocument();
+    // Nothing has gone yet: the question is the only thing standing in front of the data.
+    expect(removed).toEqual([]);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("A password I pasted")).toBeInTheDocument();
+    expect(within(dialog).getByText(/no undo and no trash/)).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => expect(removed).toEqual(["a"]));
+    expect(await screen.findByText("Capture deleted permanently.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText("Buy milk")).not.toBeInTheDocument());
   });
 
+  it("removes nothing when the question is cancelled", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const removed: string[] = [];
+    server.use(
+      listOf([{ id: "a", text: "Keep me" }]),
+      server404OnTombstone(),
+      http.delete("*/v1/captures/:id/permanent", ({ params }) => {
+        removed.push(String(params.id));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderApp(["/inbox"]);
+
+    await user.click(await screen.findByRole("button", { name: "Capture actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete permanently" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(removed).toEqual([]);
+    expect(within(await inboxList()).getByText("Keep me")).toBeInTheDocument();
+  });
+
+  it("asks from the drawer too, and closes it once the capture is gone", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const removed: string[] = [];
+    let captures = [captureFixture({ id: "a", text: "Open me first" })];
+    server.use(
+      http.get("*/v1/captures", () => HttpResponse.json({ captures, next_cursor: null })),
+      http.get("*/v1/captures/:id", ({ params }) =>
+        HttpResponse.json(captureFixture({ id: String(params.id), text: "Open me first" })),
+      ),
+      http.delete("*/v1/captures/:id/permanent", ({ params }) => {
+        removed.push(String(params.id));
+        captures = [];
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { router } = renderApp(["/inbox"]);
+
+    await user.click(within(await inboxList()).getByRole("link", { name: /Open me first/ }));
+    const drawer = await screen.findByRole("dialog");
+    await user.click(within(drawer).getByRole("button", { name: "Delete permanently" }));
+
+    expect(removed).toEqual([]);
+    const confirm = await screen.findByRole("alertdialog");
+    await user.click(within(confirm).getByRole("button", { name: "Delete permanently" }));
+
+    await waitFor(() => expect(removed).toEqual(["a"]));
+    expect(await screen.findByText("Capture deleted permanently.")).toBeInTheDocument();
+
+    // The name of this test is the closing, so assert it rather than the request alone.
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(router.state.location.search).toBe("");
+  });
+
+  it("puts the capture back when the server refuses the removal", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    server.use(
+      listOf([{ id: "a", text: "Still here" }]),
+      server404OnTombstone(),
+      http.delete("*/v1/captures/:id/permanent", () =>
+        HttpResponse.json(
+          { title: "Conflict", status: 409, detail: "The capture is in use." },
+          { status: 409 },
+        ),
+      ),
+    );
+    renderApp(["/inbox"]);
+
+    await user.click(await screen.findByRole("button", { name: "Capture actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete permanently" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+
+    expect(await screen.findByText("The capture is in use.")).toBeInTheDocument();
+    expect(within(await inboxList()).getByText("Still here")).toBeInTheDocument();
+  });
+});
+
+describe("what the API will not do", () => {
   it("offers to reopen a processed capture and says nothing about any task", async () => {
     matchViewport(true);
     rememberToken("test-token");

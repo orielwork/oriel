@@ -1,4 +1,4 @@
-import { CircleSlash, Ellipsis, Link2, Trash2, Undo2 } from "lucide-react";
+import { CircleSlash, Ellipsis, Flame, Link2, Trash2, Undo2 } from "lucide-react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +23,7 @@ interface CaptureRowProps {
   onDismiss: (capture: Capture) => void;
   onReopen: (capture: Capture) => void;
   onDelete: (capture: Capture) => void;
+  onDeleteForever: (capture: Capture) => void;
 }
 
 export function CaptureRow({
@@ -34,6 +35,7 @@ export function CaptureRow({
   onDismiss,
   onReopen,
   onDelete,
+  onDeleteForever,
 }: CaptureRowProps) {
   const processedAt = capture.processed_at;
   const unprocessed = processedAt === null;
@@ -116,6 +118,10 @@ export function CaptureRow({
             <DropdownMenuItem variant="destructive" onSelect={() => onDelete(capture)}>
               <Trash2 />
               Delete
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onSelect={() => onDeleteForever(capture)}>
+              <Flame />
+              Delete permanently
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

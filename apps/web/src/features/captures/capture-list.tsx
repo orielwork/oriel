@@ -1,6 +1,7 @@
 import { Check, Clock, Inbox, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Empty,
   EmptyContent,
@@ -11,7 +12,12 @@ import {
 } from "@/components/ui/empty";
 import { CaptureRow } from "./capture-row";
 import { ProcessDialog } from "./process-dialog";
-import { useDeleteCapture, useProcessCapture, useReopenCapture } from "./use-capture-actions";
+import {
+  useDeleteCapture,
+  useDeleteCapturePermanently,
+  useProcessCapture,
+  useReopenCapture,
+} from "./use-capture-actions";
 import { type Capture, type CaptureView, pagedCaptures, useCaptures } from "./use-captures";
 
 const viewLabels: Record<CaptureView, string> = {
@@ -81,7 +87,9 @@ export function CaptureList({ view, selected }: { view: CaptureView; selected: s
   const process = useProcessCapture(view);
   const reopen = useReopenCapture();
   const remove = useDeleteCapture(view);
+  const removeForever = useDeleteCapturePermanently(view);
   const [processing, setProcessing] = useState<Capture | null>(null);
+  const [confirming, setConfirming] = useState<Capture | null>(null);
 
   if (query.isPending) {
     return <Skeleton />;
@@ -122,9 +130,32 @@ export function CaptureList({ view, selected }: { view: CaptureView; selected: s
             onDismiss={(subject) => process.mutate({ id: subject.id, processing: { tasks: [] } })}
             onReopen={(subject) => reopen.mutate(subject.id)}
             onDelete={(subject) => remove.mutate(subject.id)}
+            onDeleteForever={setConfirming}
           />
         ))}
       </ul>
+
+      <ConfirmDialog
+        open={confirming !== null}
+        title="Delete permanently?"
+        confirmLabel="Delete permanently"
+        onOpenChange={(open) => {
+          if (!open) {
+            setConfirming(null);
+          }
+        }}
+        onConfirm={() => {
+          if (confirming !== null) {
+            removeForever.mutate(confirming.id);
+            setConfirming(null);
+          }
+        }}
+      >
+        <p className="line-clamp-3 break-words text-foreground">
+          {confirming?.title ?? confirming?.text}
+        </p>
+        <p>This capture and its stored payload go now. There is no undo and no trash.</p>
+      </ConfirmDialog>
 
       {query.hasNextPage ? (
         <div className="flex justify-center py-2">

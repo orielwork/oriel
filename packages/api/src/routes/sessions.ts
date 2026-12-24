@@ -1,5 +1,5 @@
-import { mediaType } from "@api/http/content-type";
 import type { AppEnv } from "@api/http/env";
+import { requireJsonBody } from "@api/http/json-body";
 import { problemResponse } from "@api/http/problem";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
@@ -14,7 +14,6 @@ import {
   sessionDurations,
   type Workspace,
 } from "@oriel/core";
-import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 
 const SessionFields = {
@@ -265,8 +264,25 @@ const deleteSessionRoute = createRoute({
   },
 });
 
+// Sessions stay out of the trash, so this is the only way one leaves without its task.
+const purgeSessionRoute = createRoute({
+  method: "delete",
+  path: "/sessions/{id}/permanent",
+  summary: "Delete a session permanently, with its events",
+  request: { params: SessionParams },
+  responses: {
+    204: { description: "The session was deleted permanently" },
+    400: problemResponse("An invalid session id"),
+    401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
+    404: problemResponse("The session does not exist"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
+  },
+});
+
 const RestoreSessionJson = z
-  .strictObject({ deletion_token: z.string().min(1).max(200) })
+  .strictObject({ deletion_token: z.string().min(1).max(200).optional() })
   .openapi("RestoreSession");
 
 const restoreSessionRoute = createRoute({
@@ -275,7 +291,7 @@ const restoreSessionRoute = createRoute({
   summary: "Restore a deleted session",
   request: {
     params: SessionParams,
-    body: { required: true, content: { "application/json": { schema: RestoreSessionJson } } },
+    body: { required: false, content: { "application/json": { schema: RestoreSessionJson } } },
   },
   responses: {
     200: sessionResponse("The restored session"),
@@ -292,36 +308,23 @@ const restoreSessionRoute = createRoute({
   },
 });
 
-function normalizeJsonRequest(c: Context<AppEnv>, message: string): void {
-  const type = mediaType(c.req.header("content-type"));
-  if (type !== "application/json") {
-    throw new HTTPException(400, { message });
-  }
-  const current = c.req.header("content-type");
-  if (current !== undefined && current !== type) {
-    const headers = new Headers(c.req.raw.headers);
-    headers.set("content-type", type);
-    c.req.raw = new Request(c.req.raw, { headers });
-  }
-}
-
 export function sessionsRoutes() {
   const routes = new OpenAPIHono<AppEnv>();
   routes.use("/sessions", async (c, next) => {
     if (c.req.method === "POST") {
-      normalizeJsonRequest(c, "Send the session as application/json");
+      requireJsonBody(c, "Send the session as application/json");
     }
     await next();
   });
   routes.use("/sessions/:id/events", async (c, next) => {
     if (c.req.method === "POST") {
-      normalizeJsonRequest(c, "Send the event as application/json");
+      requireJsonBody(c, "Send the event as application/json");
     }
     await next();
   });
   routes.use("/sessions/:id/restore", async (c, next) => {
     if (c.req.method === "POST") {
-      normalizeJsonRequest(c, "Send the restore as application/json");
+      requireJsonBody(c, "Send the restore as application/json", { optional: true });
     }
     await next();
   });
@@ -426,6 +429,19 @@ export function sessionsRoutes() {
       }
       return c.body(null, 204);
     })
+    .openapi(purgeSessionRoute, async (c) => {
+      const { repo, clock } = c.var.adapters;
+      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      const result = await repo.deleteSessionPermanently(
+        workspace,
+        c.req.param("id").toLowerCase(),
+        clock.now(),
+      );
+      if (result.kind === "missing") {
+        throw new HTTPException(404, { message: "The session does not exist" });
+      }
+      return c.body(null, 204);
+    })
     .openapi(restoreSessionRoute, async (c) => {
       const body = c.req.valid("json");
       const { repo, clock } = c.var.adapters;
@@ -433,7 +449,7 @@ export function sessionsRoutes() {
       const result = await repo.restoreSession(
         workspace,
         c.req.param("id").toLowerCase(),
-        body.deletion_token,
+        body?.deletion_token ?? null,
         clock.now(),
       );
       if (result.kind === "missing") {

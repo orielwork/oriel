@@ -1,7 +1,8 @@
-import { ArrowLeft, Trash2, Undo2, X } from "lucide-react";
+import { ArrowLeft, Flame, Trash2, Undo2, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useWorkspace } from "@/features/workspace/use-workspace";
@@ -9,7 +10,12 @@ import { formatMoment, timeAgo } from "@/lib/time";
 import { inboxHref } from "./capture-href";
 import { ProcessDialog } from "./process-dialog";
 import { useCapture } from "./use-capture";
-import { useDeleteCapture, useProcessCapture, useReopenCapture } from "./use-capture-actions";
+import {
+  useDeleteCapture,
+  useDeleteCapturePermanently,
+  useProcessCapture,
+  useReopenCapture,
+} from "./use-capture-actions";
 import { type Capture, type CaptureView, canReopen } from "./use-captures";
 
 const viewLabels: Record<CaptureView, string> = {
@@ -34,7 +40,9 @@ function CaptureBody({ id, view, onGone }: { id: string; view: CaptureView; onGo
   const process = useProcessCapture(view);
   const reopen = useReopenCapture();
   const remove = useDeleteCapture(view);
+  const removeForever = useDeleteCapturePermanently(view);
   const [processing, setProcessing] = useState<Capture | null>(null);
+  const [confirming, setConfirming] = useState<Capture | null>(null);
 
   if (query.isPending) {
     return (
@@ -96,6 +104,10 @@ function CaptureBody({ id, view, onGone }: { id: string; view: CaptureView; onGo
           <Trash2 />
           Delete
         </Button>
+        <Button variant="ghost" size="sm" onClick={() => setConfirming(capture)}>
+          <Flame />
+          Delete permanently
+        </Button>
       </div>
 
       <dl className="flex flex-col">
@@ -138,6 +150,29 @@ function CaptureBody({ id, view, onGone }: { id: string; view: CaptureView; onGo
           onGone();
         }}
       />
+
+      <ConfirmDialog
+        open={confirming !== null}
+        title="Delete permanently?"
+        confirmLabel="Delete permanently"
+        onOpenChange={(open) => {
+          if (!open) {
+            setConfirming(null);
+          }
+        }}
+        onConfirm={() => {
+          if (confirming !== null) {
+            removeForever.mutate(confirming.id);
+            setConfirming(null);
+            onGone();
+          }
+        }}
+      >
+        <p className="line-clamp-3 break-words text-foreground">
+          {confirming?.title ?? confirming?.text}
+        </p>
+        <p>This capture and its stored payload go now. There is no undo and no trash.</p>
+      </ConfirmDialog>
     </div>
   );
 }
