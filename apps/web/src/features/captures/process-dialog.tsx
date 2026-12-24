@@ -20,15 +20,23 @@ function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
 
   const name = title.trim();
   const step = firstStep.trim();
+  // Finished work has no plan to make, so the tick is the one case that needs no step.
+  const incomplete = name === "" || (!alreadyDone && step === "");
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (name === "" || step === "") {
+    if (incomplete) {
       return;
     }
 
     onProcess({
-      tasks: [{ title: name, first_step: step, ...(alreadyDone ? { already_done: true } : {}) }],
+      tasks: [
+        {
+          title: name,
+          ...(step === "" ? {} : { first_step: step }),
+          ...(alreadyDone ? { already_done: true } : {}),
+        },
+      ],
     });
   }
 
@@ -44,14 +52,14 @@ function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
       <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
         <div className="flex flex-col gap-1.5">
           <label htmlFor="process-first-step" className="text-[13px] font-medium">
-            First step
+            First step{alreadyDone ? " (not needed)" : ""}
           </label>
           <Input
             id="process-first-step"
             autoFocus
-            required
+            required={!alreadyDone}
             value={firstStep}
-            placeholder="The very next step you can take"
+            placeholder={alreadyDone ? "Nothing left to do" : "The very next step you can take"}
             onChange={(event) => setFirstStep(event.target.value)}
           />
         </div>
@@ -80,7 +88,7 @@ function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
           <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
             Cancel
           </Button>
-          <Button type="submit" size="sm" disabled={name === "" || step === ""}>
+          <Button type="submit" size="sm" disabled={incomplete}>
             {alreadyDone ? "Record it" : "Create task"}
           </Button>
         </div>

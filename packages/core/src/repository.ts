@@ -32,7 +32,7 @@ export interface NewTaskDraft {
   id: string;
   title: string;
   description: string | null;
-  firstStep: string;
+  firstStep: string | null;
   deadline: CalendarDate | null;
   alreadyDone: boolean;
 }
@@ -122,6 +122,7 @@ export type CaptureProcessed =
   | { kind: "ok"; capture: Capture; tasks: TaskDetails[]; replaced: ReplacedDescription | null }
   | { kind: "missing" }
   | { kind: "missing-task" }
+  | { kind: "missing-step" }
   | { kind: "conflict" };
 
 export type TaskMutation =

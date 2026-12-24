@@ -29,7 +29,7 @@ const NewTaskJson = z
     title: TaskText,
     description: FreeText.nullable().optional(),
     first_step: StepText.optional().openapi({
-      description: "Required unless the task is a draft",
+      description: "Required only for a task created open; draft and done need none",
     }),
     trigger: FreeText.nullable().optional(),
     deadline: z.iso.date().nullable().optional(),
@@ -396,7 +396,7 @@ export function tasksRoutes() {
         clock.now(),
       );
       if (result.kind === "missing-step") {
-        throw new HTTPException(400, { message: "first_step is required unless status is draft" });
+        throw new HTTPException(400, { message: "first_step is required for a task created open" });
       }
       if (result.kind === "planned-draft") {
         throw new HTTPException(400, { message: "a draft cannot be planned for a day" });

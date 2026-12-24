@@ -105,11 +105,16 @@ const TaskDraft = z
   .strictObject({
     title: TaskText,
     description: FreeText.nullable().optional(),
-    first_step: StepText.openapi({
-      description: "The one field processing never pre-fills, because writing it is the plan",
+    first_step: StepText.optional().openapi({
+      description:
+        "The one field processing never pre-fills, because writing it is the plan. Required unless the task is already done, which has no plan to make",
     }),
     deadline: z.iso.date().nullable().optional(),
     already_done: z.boolean().optional(),
+  })
+  .refine((task) => task.already_done === true || task.first_step !== undefined, {
+    message: "first_step is required unless already_done is true",
+    path: ["first_step"],
   })
   .openapi("TaskDraft");
 
@@ -401,7 +406,7 @@ function toDrafts(tasks: z.infer<typeof TaskDraft>[], ids: IdGenerator): NewTask
     id: ids.next(),
     title: task.title,
     description: task.description ?? null,
-    firstStep: task.first_step,
+    firstStep: task.first_step ?? null,
     deadline: task.deadline ?? null,
     alreadyDone: task.already_done ?? false,
   }));
@@ -629,6 +634,11 @@ export function capturesRoutes() {
       }
       if (result.kind === "missing-task") {
         throw new HTTPException(404, { message: "The task does not exist" });
+      }
+      if (result.kind === "missing-step") {
+        throw new HTTPException(400, {
+          message: "first_step is required unless the task is already done",
+        });
       }
       if (result.kind === "conflict") {
         throw new HTTPException(409, { message: "The capture has already been processed" });

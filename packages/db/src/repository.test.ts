@@ -257,6 +257,45 @@ describe("captures", () => {
     expect(types).toContain("task_completed");
   });
 
+  it("processes a job already done with no first step, and still refuses an open one", async () => {
+    const ws = await workspace();
+    await repo.createCapture(ws, {
+      id: "capture-1",
+      title: null,
+      text: "Took the bins out",
+      source: "http",
+      payload: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    const stepless = {
+      id: "task-1",
+      title: "Took the bins out",
+      description: null,
+      firstStep: null,
+      deadline: null,
+      alreadyDone: true,
+    };
+
+    await expect(
+      repo.processCapture(
+        ws,
+        "capture-1",
+        intoTasks([{ ...stepless, alreadyDone: false }]),
+        NOW + 1000,
+      ),
+    ).resolves.toEqual({ kind: "missing-step" });
+
+    const result = await repo.processCapture(ws, "capture-1", intoTasks([stepless]), NOW + 1000);
+
+    expect(result.kind).toBe("ok");
+    if (result.kind !== "ok") {
+      throw new Error("Expected the capture to be processed");
+    }
+    expect(result.tasks[0]?.task).toMatchObject({ status: "done", completedAt: NOW + 1000 });
+    expect(result.tasks[0]?.steps).toEqual([]);
+  });
+
   it("dismisses a capture by processing it into no tasks at all", async () => {
     const ws = await workspace();
     await repo.createCapture(ws, {
@@ -701,15 +740,27 @@ describe("tasks", () => {
     await expect(db.select().from(activityEvents)).resolves.toHaveLength(0);
   });
 
-  it("refuses to open a task with no first step", async () => {
+  it("refuses to open a task with no first step, and lets a done one have none", async () => {
     const ws = await workspace();
 
     await expect(
       repo.createTask(ws, taskDraft("no-step", { firstStep: null }), NOW),
     ).resolves.toEqual({ kind: "missing-step" });
-    await expect(
-      repo.createTask(ws, taskDraft("done-no-step", { firstStep: null, status: "done" }), NOW),
-    ).resolves.toEqual({ kind: "missing-step" });
+
+    // Finished work has no plan to make, so the step is redundant where it is hardest to write.
+    const done = await repo.createTask(
+      ws,
+      taskDraft("done-no-step", { firstStep: null, status: "done" }),
+      NOW,
+    );
+    expect(done).toMatchObject({ kind: "ok", details: { task: { status: "done" }, steps: [] } });
+
+    const draft = await repo.createTask(
+      ws,
+      taskDraft("draft-no-step", { firstStep: null, status: "draft" }),
+      NOW,
+    );
+    expect(draft).toMatchObject({ kind: "ok", details: { steps: [] } });
   });
 
   it("records a task created already complete with both activity events", async () => {
