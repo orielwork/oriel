@@ -177,17 +177,21 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   `packages/api/openapi.json` or `apps/web/src/api/schema.d.ts`. Regenerate the second with
   `pnpm --filter @oriel/web api:types` after any route change. Deferred work lives on the project
   board, not in a file here. `pnpm branches:tidy` clears merged local branches.
-- **Next, in Step order:** delete against delete-permanently with the trash (#76), blocked on two
-  rulings, then the processing form (#79), a task's description and steps (#80), Plan mode (#81),
+- **Next, in Step order:** delete against delete-permanently with the trash (#76), blocked on one
+  ruling, then the processing form (#79), a task's description and steps (#80), Plan mode (#81),
   Close with the day-progress readout (#82) and steps during a session (#83). The release (#33)
   follows. The web issues opened before the rebuild (#60, #62, #64, #69, #70) have not been
   checked against the new flow.
-- **Open questions, each an issue on the board.** Five decisions block or shape work: the
-  restore-token contract (#94) and permanently deleting a standalone session (#95), both
-  blocking the trash; which step changes move a task's status (#98); whether a session records
-  the step it opened on (#100); and whether `GET /v1/stats` stays in v0.1 (#101), where the spec
-  says it is out and the code serves it, tested. Smaller ones: the undo-to-delete tie (#68), the
-  inbox count (#61), pointers on superseded decision rows (#24), the docs root (#7), and
+- **The restore token is now optional:** sent it must still match, which is what reversing a Clear
+  Processed does with the batch token; omitted it restores any deleted record, which is what the
+  Deleted view and a toast undo do. The routes still demand it, so #76 relaxes the body and the
+  web client drops the read-back it used to need to find a token it never saw.
+- **Open questions, each an issue on the board.** Four decisions block or shape work: permanently
+  deleting a standalone session (#95), still blocking the trash; which step changes move a task's
+  status (#98); whether a session records the step it opened on (#100); and whether
+  `GET /v1/stats` stays in v0.1 (#101), where the spec says it is out and the code serves it,
+  tested. Smaller ones: the undo-to-delete tie (#68), the inbox count (#61), pointers on
+  superseded decision rows (#24), the docs root (#7), and
   ordering/research questions #43 to #46. Two decision rows still name activity types the
   rebuild renamed (#104), which waits on #24 settling whether a row is corrected in place or
   replaced, and what a downgrade promises is unanswered (#105).

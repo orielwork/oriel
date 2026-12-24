@@ -127,11 +127,13 @@ is carried in the URL beside the view, as `?item=`, so a detail can be reloaded 
   control that opened it.
 - Task actions update optimistically and roll back with a toast on failure [F08].
 - Lists show empty, loading and error states. A retry is always available after an error.
-- Deleting shows an undo in the toast. The delete answers `204` with no body, so the client
-  reads the record back with `?deleted=true` to get its `deletion_token`, and restores with
-  that. **Past the toast, the Deleted view is how anything is restored**, indefinitely and
+- Deleting shows an undo in the toast. The delete answers `204` with no body, and the
+  restore's token is optional, so the undo restores by id and reads nothing back [D107].
+  **Past the toast, the Deleted view is how anything is restored**, indefinitely and
   without a token, since picking a row identifies it [F13]. A session deleted on its own is
-  the exception: it is in no list, so it is reversible only while its toast is up.
+  the exception: it is in no list, so it is reversible only while its toast is up. Reversing
+  a Clear Processed is the one restore that sends a token, the batch token the clear
+  returned, and it restores the trash rows carrying it one by one.
 - **Undoing a processing replays from the response**, which names the capture and every task
   it created. There is no operation token to hold [D98].
 - The Focus screen hides everything that is not the session [F08]. Adding a step mid-session
