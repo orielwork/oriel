@@ -194,12 +194,13 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   is every finished task with no day filter, and `CloseResult` counts planned, carried and
   returned but never done. It also cannot come from `POST /v1/close`, which ends the day. So the
   readout waits on an API decision (#131) while the rename ships without it.
-- **Next, in Step order:** a task's description and steps (#80), Plan mode and reordering (#81),
-  Close with the day-progress readout (#82), steps during a session (#83), the Deleted view (#69)
-  and capturing a task from the capture control (#70). The release (#33) follows. **The Tasks
-  screen was missing from the plan entirely**: #80, #81 and #82 all assume it and no issue owned
-  it, so it was filed as #123, built, and the later steps renumbered behind it. The web issues
-  opened before the rebuild (#60, #62, #64, #70) have not been checked against the new flow.
+- **Next, in Step order:** Plan mode and reordering (#81, in review), the readout half of Close
+  (#82, waiting on #131), steps during a session (#83), the Deleted view (#69) and capturing a
+  task from the capture control (#70). The release (#33) follows. A task's description and steps
+  (#80) and the Tasks screen (#123) are done. **The Tasks screen was missing from the plan
+  entirely**: #80, #81 and #82 all assume it and no issue owned it, so it was filed as #123,
+  built, and the later steps renumbered behind it. The web issues opened before the rebuild
+  (#60, #62, #64, #70) have not been checked against the new flow.
 - **Deleting is two operations, and both are built.** `DELETE …/permanent` on a capture, a task or
   a session removes it with everything that cascades from it, writes the one delete event, and
   moves the resync marker, which only ever goes forward even when several removals land on the
