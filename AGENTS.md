@@ -26,7 +26,7 @@ v0.1 is a single-user HTTP API plus a responsive web client. Native mobile and s
 4. **Coding agents implement, decision agents decide.** If the spec is ambiguous or contradicts itself, flag it in the PR description and ask; never resolve it silently.
 5. **Respect the non-goals.** Don't add anything listed under "Non-goals" in the spec, however small.
 6. **Core stays pure.** `packages/core` has no I/O, no framework imports and no runtime-specific APIs. Cloudflare-only or Bun-only code lives behind adapter interfaces.
-7. **Imports.** Inside a package use its own alias (`@core/*`, `@db/*`, `@api/*`, `@server/*`); across packages use the `@oriel/*` name. The mappings are in `tsconfig.base.json` only.
+7. **Imports.** Inside `packages/core`, `packages/db`, `packages/api` and `apps/server` use that package's own alias (`@core/*`, `@db/*`, `@api/*`, `@server/*`), mapped in `tsconfig.base.json` only; `apps/web` uses `@/*` for its own `src`, mapped in its own `tsconfig.json` and `vite.config.ts`. Across packages use the `@oriel/*` name.
 8. **Routes define the contract.** After changing any route, run `pnpm openapi` and commit `packages/api/openapi.json` in the same change; CI fails when it is stale.
 9. **Comments explain why, or they do not exist.** The default is no comment. Write one only when a careful reader would otherwise get it wrong: a constraint from outside the code, a trade-off, or why the obvious alternative was rejected. Never describe what the code does or how it does it; names, types and tests carry that, and anything longer belongs in `docs/`. If a branch needs a comment to make sense, try reshaping the code first. These all get deleted on sight:
    - restating a type or format: `/** A date in the workspace's day, YYYY-MM-DD. */`
@@ -145,7 +145,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   into no tasks. `next_action` is read from the first incomplete step, never stored, which is
   why `steps` and the `draft` status exist. **The rule that an open task has at least one
   incomplete step spans two tables, so the task state machine enforces it**, gating every
-  arrival at `open`. `purge_after_days` is null by default, meaning the trash never empties on
+  entry into `open`. `purge_after_days` is null by default, meaning the trash never empties on
   a timer.
 - **Web:** login, sidebar, session bar, settings, theme and motion are unchanged. Inbox reads
   the four capture views, and processing asks for a first step it never pre-fills. Tasks,
@@ -155,13 +155,21 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   public Oriel project board; there is no to-do file in the repo. GitHub deletes branches
   merged in this repo, and `pnpm branches:tidy` clears local copies.
 - **In progress:** #73 lands the schema and the storage behind it. Its routes stop at the
-  capture views and the two processing shapes.
-- **Next:** #74 capture routes, #75 steps and planning, #76 the delete split, #77 the activity
-  log and the derived sweep, then the web slices #78 to #83, #69 and #70, then the release
-  (#33).
-- **Open questions:** each is an issue on the board: tombstone enumeration (#58), the stats
-  range limit (#52, now `Later`), stale decision wording (#24) and the docs root (#7); later
-  research is #43 to #46. Two contradictions in `docs/spec/v0.1.md` are open: whether
-  completing an open task's last step may leave none outstanding, and which processing fields
-  are required when a capture has no title. Blocked: the organisation forces a read-only
-  `GITHUB_TOKEN`, so `release.yml` cannot push or open its pull request (#11).
+  capture views and the two processing shapes, so adding a capture's text to an existing task,
+  clearing Processed, permanent deletion and the step endpoints are still to come.
+- **Next:** the rest of the rebuild, in Step order: capture routes and the four views (#74),
+  step routes, drafts and the planning fields (#75), delete against delete-permanently with
+  the trash (#76), the activity log with the sweep derived (#77), then the web side, the Inbox,
+  Older and Processed views (#78), the processing form (#79), a task's description and steps
+  (#80), Plan mode (#81), Close with the day-progress readout (#82) and steps during a session
+  (#83). The release (#33) follows. The web issues opened before the rebuild (#60, #62, #64,
+  #69, #70) have not been checked against the new flow yet.
+- **Open questions:** each is an issue on the project board: how an undo is tied to the delete
+  it acknowledges (#68), the inbox count (#61), whether a superseded decision row gets a
+  pointer to the row that replaced it (#24), and the docs root (#7).
+  Later ordering/research questions are tracked as #43 to #46.
+  Two contradictions in `docs/spec/v0.1.md` are open, raised on #88 and not resolved there:
+  whether completing an open task's last step may leave none outstanding, and which processing
+  fields are required when a capture has no title.
+  Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` can't
+  push or open its pull request (#11).
