@@ -26,7 +26,7 @@ v0.1 is a single-user HTTP API plus a responsive web client. Native mobile and s
 4. **Coding agents implement, decision agents decide.** If the spec is ambiguous or contradicts itself, flag it in the PR description and ask; never resolve it silently.
 5. **Respect the non-goals.** Don't add anything listed under "Non-goals" in the spec, however small.
 6. **Core stays pure.** `packages/core` has no I/O, no framework imports and no runtime-specific APIs. Cloudflare-only or Bun-only code lives behind adapter interfaces.
-7. **Imports.** Inside a package use its own alias (`@core/*`, `@db/*`, `@api/*`, `@server/*`); across packages use the `@oriel/*` name. The mappings are in `tsconfig.base.json` only.
+7. **Imports.** Inside `packages/core`, `packages/db`, `packages/api` and `apps/server` use that package's own alias (`@core/*`, `@db/*`, `@api/*`, `@server/*`), mapped in `tsconfig.base.json` only; `apps/web` uses `@/*` for its own `src`, mapped in its own `tsconfig.json` and `vite.config.ts`. Across packages use the `@oriel/*` name.
 8. **Routes define the contract.** After changing any route, run `pnpm openapi` and commit `packages/api/openapi.json` in the same change; CI fails when it is stale.
 9. **Comments explain why, or they do not exist.** The default is no comment. Write one only when a careful reader would otherwise get it wrong: a constraint from outside the code, a trade-off, or why the obvious alternative was rejected. Never describe what the code does or how it does it; names, types and tests carry that, and anything longer belongs in `docs/`. If a branch needs a comment to make sense, try reshaping the code first. These all get deleted on sight:
    - restating a type or format: `/** A date in the workspace's day, YYYY-MM-DD. */`
@@ -162,18 +162,19 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   live on the public Oriel project board; there is no to-do file in the repo. GitHub
   deletes branches merged in this repo, and `pnpm branches:tidy` clears local copies
   (a fork branch that still exists is kept).
-- **In progress:** #66 lands this Inbox slice. By the decision on #61 the inbox count is the
-  total over the pages the list has loaded, so it reads `50+` until the list has been paged
-  through, and search and the quick-actions menu still only explain themselves in a toast
-  until the palette and the list filters exist (#60, #64).
-- **Next:** the remaining web slices on #54: Tasks, then capture offering an item or a task
-  (#70) and the Deleted view (#69, which waits on #58 and on a decision row replacing the
-  no-Deleted-screen clause), then the release (#33), with #52 settled first if it should land
-  in v0.1.
-- **Open questions:** each is an issue on the project board: how tombstones are enumerated,
-  now that a Deleted view is wanted (#58), how an undo is tied to the delete it acknowledges
-  (#68), the stats range limit (#52), the inbox count (#61), stale decision wording (#24), and
-  the docs root (#7).
+- **In progress:** the specs now describe the rebuilt capture-to-done flow while every package
+  still implements the old one, so the Done bullets above say `items`, Archive and Stats on
+  purpose until the rebuild lands.
+- **Next:** the rebuild, in Step order: the schema (#73), capture routes and the four views
+  (#74), step routes, drafts and the planning fields (#75), delete against delete-permanently
+  with the trash (#76), the activity log with the sweep derived (#77), then the web side, the
+  Inbox, Older and Processed views (#78), the processing form (#79), a task's description and
+  steps (#80), Plan mode (#81), Close with the day-progress readout (#82) and steps during a
+  session (#83). The release (#33) follows. The web issues opened before the rebuild (#60,
+  #62, #64, #69, #70) have not been checked against the new flow yet.
+- **Open questions:** each is an issue on the project board: how an undo is tied to the delete
+  it acknowledges (#68), the inbox count (#61), whether a superseded decision row gets a
+  pointer to the row that replaced it (#24), and the docs root (#7).
   Later ordering/research questions are tracked as #43 to #46.
   Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` can't
   push or open its pull request (#11).
