@@ -283,7 +283,64 @@ describe("deleting", () => {
   });
 });
 
-describe("archive", () => {
+describe("the Older and Processed views", () => {
+  it("reads Older oldest first, the way the inbox does, and leaves it out of the count", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      http.get("*/v1/captures", ({ request }) => {
+        const view = new URL(request.url).searchParams.get("view") ?? "inbox";
+        return HttpResponse.json(
+          view === "older"
+            ? captureList([
+                { id: "a", text: "Oldest aged out", created_at: Date.now() - 5 * HOUR },
+                { id: "b", text: "Newest aged out", created_at: Date.now() - 4 * HOUR },
+              ])
+            : captureList([]),
+        );
+      }),
+    );
+    renderApp(["/inbox?view=older"]);
+
+    const rows = within(await screen.findByRole("list", { name: "Older" })).getAllByRole(
+      "listitem",
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Oldest aged out");
+    expect(rows[1]).toHaveTextContent("Newest aged out");
+
+    const nav = screen.getByRole("navigation", { name: "Screens" });
+    expect(within(nav).queryByRole("link", { name: /unprocessed/ })).not.toBeInTheDocument();
+  });
+
+  it("reads Processed newest first and says when each one was processed", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      http.get("*/v1/captures", ({ request }) => {
+        const view = new URL(request.url).searchParams.get("view") ?? "inbox";
+        return HttpResponse.json(
+          view === "processed"
+            ? captureList([
+                { id: "a", text: "Dealt with just now", processed_at: Date.now() - HOUR },
+                { id: "b", text: "Dealt with earlier", processed_at: Date.now() - 4 * HOUR },
+              ])
+            : captureList([]),
+        );
+      }),
+    );
+    renderApp(["/inbox?view=processed"]);
+
+    const rows = within(await screen.findByRole("list", { name: "Processed" })).getAllByRole(
+      "listitem",
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Dealt with just now");
+    expect(rows[0]).toHaveTextContent("Processed 1 hour ago");
+    expect(rows[1]).toHaveTextContent("Dealt with earlier");
+    expect(rows[1]).toHaveTextContent("Processed 4 hours ago");
+  });
+
   it("lists references and reopens one", async () => {
     matchViewport(true);
     const user = userEvent.setup();
@@ -294,7 +351,9 @@ describe("archive", () => {
         const view = new URL(request.url).searchParams.get("view") ?? "inbox";
         return HttpResponse.json(
           view === "processed"
-            ? captureList([{ id: "a", text: "A good article", processed_at: 1 }])
+            ? captureList([
+                { id: "a", text: "A good article", processed_at: Date.now() - 2 * HOUR },
+              ])
             : captureList([]),
         );
       }),
@@ -307,7 +366,7 @@ describe("archive", () => {
 
     const list = await screen.findByRole("list", { name: "Processed" });
     expect(within(list).getByText("A good article")).toBeInTheDocument();
-    expect(within(list).getByText("Processed")).toBeInTheDocument();
+    expect(within(list).getByText("Processed 2 hours ago")).toBeInTheDocument();
 
     await user.click(within(list).getByRole("button", { name: "Reopen" }));
 

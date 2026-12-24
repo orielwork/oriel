@@ -35,7 +35,8 @@ export function CaptureRow({
   onReopen,
   onDelete,
 }: CaptureRowProps) {
-  const unprocessed = capture.processed_at === null;
+  const processedAt = capture.processed_at;
+  const unprocessed = processedAt === null;
 
   return (
     <li className="group/row flex items-start gap-1">
@@ -52,10 +53,10 @@ export function CaptureRow({
         </span>
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span>{timeAgo(capture.created_at)}</span>
-          {unprocessed ? null : (
+          {processedAt === null ? null : (
             <>
               <span aria-hidden>·</span>
-              <span>Processed</span>
+              <span>Processed {timeAgo(processedAt)}</span>
             </>
           )}
           {capture.links.length > 0 ? (
