@@ -149,12 +149,12 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   a timer.
 - **Web:** login, sidebar, session bar, settings, theme and motion are unchanged. Inbox reads
   the four capture views, and processing asks for a first step it never pre-fills. Tasks,
-  Stats, Focus and Triage are still placeholders. `pnpm check` is green (430 tests).
+  Stats, Focus and Triage are still placeholders. `pnpm check` is green (435 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`) and
   fails when `packages/api/openapi.json` is stale. Deferred work and open questions live on the
   public Oriel project board; there is no to-do file in the repo. GitHub deletes branches
   merged in this repo, and `pnpm branches:tidy` clears local copies.
-- **In progress:** #74 finishes the capture surface. All three processing shapes are served:
+- **The capture surface is finished:** #74 served all three processing shapes:
   making tasks, dismissing, and addressing a capture's text to an existing task, which writes
   over that task's description and logs the association for analysis only. **The response names
   the description it wrote over**, so an undo can put it back from the response alone, with no
