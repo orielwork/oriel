@@ -14,6 +14,7 @@ import {
   type IdGenerator,
   type NewTaskDraft,
   olderCutoff,
+  type ReplacedDescription,
   resolveClientTime,
   type TaskDetails,
   type Workspace,
@@ -48,10 +49,21 @@ const CaptureListJson = z
   })
   .openapi("CaptureList");
 
+const ReplacedJson = z
+  .object({
+    task_id: z.string(),
+    previous_description: z.string().nullable(),
+  })
+  .openapi("CaptureReplacedDescription");
+
 const ProcessedJson = z
   .object({
     capture: CaptureJson,
     tasks: z.array(TaskJson),
+    replaced: ReplacedJson.nullable().openapi({
+      description:
+        "The description that adding the capture's text wrote over, for an undo to put back",
+    }),
   })
   .openapi("CaptureProcessed");
 
@@ -135,8 +147,19 @@ function toCapture(capture: Capture): z.infer<typeof CaptureJson> {
   };
 }
 
-function toProcessed(capture: Capture, tasks: TaskDetails[]): z.infer<typeof ProcessedJson> {
-  return { capture: toCapture(capture), tasks: tasks.map(toTask) };
+function toProcessed(
+  capture: Capture,
+  tasks: TaskDetails[],
+  replaced: ReplacedDescription | null,
+): z.infer<typeof ProcessedJson> {
+  return {
+    capture: toCapture(capture),
+    tasks: tasks.map(toTask),
+    replaced:
+      replaced === null
+        ? null
+        : { task_id: replaced.taskId, previous_description: replaced.previousDescription },
+  };
 }
 
 const captureResponse = (description: string) => ({
@@ -610,7 +633,7 @@ export function capturesRoutes() {
       if (result.kind === "conflict") {
         throw new HTTPException(409, { message: "The capture has already been processed" });
       }
-      return c.json(toProcessed(result.capture, result.tasks), 200);
+      return c.json(toProcessed(result.capture, result.tasks, result.replaced), 200);
     })
     .openapi(reopenRoute, async (c) => {
       const { repo, clock } = c.var.adapters;

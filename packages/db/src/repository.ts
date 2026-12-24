@@ -28,6 +28,7 @@ import {
   daysBetween,
   type IdGenerator,
   type ManualActivityType,
+  type ReplacedDescription,
   type Repository,
   rankBetween,
   type SessionCreate,
@@ -485,10 +486,11 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           return { kind: "conflict" };
         }
         const drafts = processing.kind === "tasks" ? processing.tasks : [];
+        let replaced: ReplacedDescription | null = null;
         if (processing.kind === "task-text") {
-          const changed = await tx
-            .update(tasks)
-            .set({ description: processing.description, updatedAt: at })
+          const [target] = await tx
+            .select({ description: tasks.description })
+            .from(tasks)
             .where(
               and(
                 eq(tasks.workspaceId, workspace.id),
@@ -496,10 +498,15 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
                 isNull(tasks.deletedAt),
               ),
             )
-            .returning({ id: tasks.id });
-          if (changed.length === 0) {
+            .limit(1);
+          if (!target) {
             return { kind: "missing-task" };
           }
+          await tx
+            .update(tasks)
+            .set({ description: processing.description, updatedAt: at })
+            .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, processing.taskId)));
+          replaced = { taskId: processing.taskId, previousDescription: target.description };
         }
         const [updated] = await tx
           .update(captures)
@@ -585,7 +592,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
             });
           }
         }
-        return { kind: "ok", capture: updated, tasks: created };
+        return { kind: "ok", capture: updated, tasks: created, replaced };
       });
     },
 

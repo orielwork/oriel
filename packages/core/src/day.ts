@@ -1,5 +1,4 @@
 export const DAY_MS = 86_400_000;
-const HOUR_MS = 3_600_000;
 
 export type CalendarDate = string;
 
@@ -34,32 +33,6 @@ function civilTime(at: number, timeZone: string): CivilTime {
     day: value("day"),
     hour: value("hour"),
   };
-}
-
-function zoneOffset(at: number, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).formatToParts(at);
-
-  const value = (type: Intl.DateTimeFormatPartTypes) =>
-    Number(parts.find((part) => part.type === type)?.value);
-
-  const civil = Date.UTC(
-    value("year"),
-    value("month") - 1,
-    value("day"),
-    value("hour"),
-    value("minute"),
-    value("second"),
-  );
-  return civil - Math.floor(at / 1000) * 1000;
 }
 
 function format(year: number, month: number, day: number): CalendarDate {
@@ -105,19 +78,19 @@ export function isTimeZone(value: string): boolean {
 }
 
 export function dayStartAt(date: CalendarDate, settings: DaySettings): number {
-  const civil = midnightUtc(date) + settings.dayStartHour * HOUR_MS;
-  // Intl only maps an instant to a civil time, so invert it by guessing an offset and
-  // checking that the instant it produces reports the same one back.
-  const guessed = zoneOffset(civil, settings.timeZone);
-  const corrected = zoneOffset(civil - guessed, settings.timeZone);
-  if (corrected === guessed) {
-    return civil - guessed;
+  // Searched against workspaceDay rather than computed from a zone offset. The start hour can
+  // be a clock reading its zone skips or repeats, where no offset names the boundary: the day
+  // then begins at the shift itself, or at the first of two readings. Asking the function that
+  // decides which day an instant belongs to is the only way the answer cannot disagree with it.
+  let low = midnightUtc(date) - 2 * DAY_MS;
+  let high = midnightUtc(date) + 2 * DAY_MS;
+  while (low < high) {
+    const middle = low + Math.floor((high - low) / 2);
+    if (workspaceDay(middle, settings) < date) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
   }
-  const settled = zoneOffset(civil - corrected, settings.timeZone);
-  if (settled === corrected) {
-    return civil - corrected;
-  }
-  // Neither offset agrees, so the clocks skipped this civil time entirely. The smaller offset
-  // moves forward to the first instant the day actually has, rather than back into the day before.
-  return civil - Math.min(corrected, settled);
+  return low;
 }

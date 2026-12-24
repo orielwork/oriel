@@ -305,7 +305,11 @@ describe("captures", () => {
       NOW + 1000,
     );
 
-    expect(result).toMatchObject({ kind: "ok", tasks: [] });
+    expect(result).toMatchObject({
+      kind: "ok",
+      tasks: [],
+      replaced: { taskId: "task-1", previousDescription: "The old context" },
+    });
     const [task] = await db.select().from(tasks).where(eq(tasks.id, "task-1"));
     expect(task).toMatchObject({
       description: "Also mention the broken tap",

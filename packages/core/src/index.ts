@@ -52,6 +52,7 @@ export type {
   NewSession,
   NewTask,
   NewTaskDraft,
+  ReplacedDescription,
   Repository,
   RestoreMutation,
   SessionCreate,

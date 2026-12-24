@@ -293,14 +293,15 @@ describe("GET /v1/captures", () => {
       await processCapture(id, {});
     }
     await app.request(`/v1/captures/${ids[0]}`, authorized({ method: "DELETE" }));
+    await app.request(`/v1/captures/${ids[1]}`, authorized({ method: "DELETE" }));
 
     const processed = await app.request("/v1/captures?view=processed", authorized());
     const processedBody = (await processed.json()) as { captures: { text: string }[] };
-    expect(processedBody.captures.map((capture) => capture.text)).toEqual(["At 1000", "At 2000"]);
+    expect(processedBody.captures.map((capture) => capture.text)).toEqual(["At 1000"]);
 
     const deleted = await app.request("/v1/captures?view=deleted", authorized());
-    const deletedBody = (await deleted.json()) as { captures: { id: string }[] };
-    expect(deletedBody.captures.map((capture) => capture.id)).toEqual([ids[0]]);
+    const deletedBody = (await deleted.json()) as { captures: { text: string }[] };
+    expect(deletedBody.captures.map((capture) => capture.text)).toEqual(["At 2000", "At 3000"]);
   });
 
   it("moves unprocessed captures past the cutoff into the older list", async () => {
@@ -544,12 +545,48 @@ describe("POST /v1/captures/{id}/process", () => {
     await expect(res.json()).resolves.toMatchObject({
       capture: { id: capture.id, processed_at: now },
       tasks: [],
+      replaced: { task_id: task.id, previous_description: "The old context" },
     });
     const read = await app.request(`/v1/tasks/${task.id}`, authorized());
     await expect(read.json()).resolves.toMatchObject({
       description: "Also mention the broken tap",
       next_action: "Draft it",
     });
+  });
+
+  it("names a task that had no description so an undo can clear it again", async () => {
+    const created = await app.request(
+      "/v1/tasks",
+      authorized({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title: "Bare task", first_step: "Start" }),
+      }),
+    );
+    const task = (await created.json()) as { id: string };
+    const captured = await captureJson({ text: "Some context" });
+    const capture = (await captured.json()) as { id: string };
+
+    const res = await processCapture(capture.id, {
+      task_id: task.id,
+      description: "Some context",
+    });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      replaced: { task_id: task.id, previous_description: null },
+    });
+  });
+
+  it("names no replaced description when processing only makes tasks", async () => {
+    const captured = await captureJson({ text: "A project" });
+    const capture = (await captured.json()) as { id: string };
+
+    const res = await processCapture(capture.id, {
+      tasks: [{ title: "Do it", first_step: "Start" }],
+    });
+
+    await expect(res.json()).resolves.toMatchObject({ replaced: null });
   });
 
   it("answers 404 when the task the text was addressed to does not exist", async () => {

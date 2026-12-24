@@ -374,11 +374,15 @@
             "items": {
               "$ref": "#/components/schemas/Task"
             }
+          },
+          "replaced": {
+            "$ref": "#/components/schemas/CaptureReplacedDescription"
           }
         },
         "required": [
           "capture",
-          "tasks"
+          "tasks",
+          "replaced"
         ]
       },
       "Task": {
@@ -483,6 +487,28 @@
           "created_at",
           "updated_at"
         ]
+      },
+      "CaptureReplacedDescription": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "task_id": {
+            "type": "string"
+          },
+          "previous_description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "task_id",
+          "previous_description"
+        ],
+        "description": "The description that adding the capture's text wrote over, for an undo to put back"
       },
       "CaptureProcessing": {
         "anyOf": [

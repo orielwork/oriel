@@ -107,6 +107,25 @@ describe("dayStartAt", () => {
     expect(workspaceDay(start, newYork)).toBe("2026-03-08");
     expect(workspaceDay(start - 1, newYork)).toBe("2026-03-07");
   });
+
+  it("starts at the shift itself when the clocks skip past the start hour", () => {
+    expect(dayStartAt("2026-09-27", { timeZone: "Pacific/Chatham", dayStartHour: 3 })).toBe(
+      at("2026-09-26T14:00:00Z"),
+    );
+  });
+
+  it("takes the first of two readings when the clocks repeat the start hour", () => {
+    expect(dayStartAt("2026-10-25", { timeZone: "Europe/Berlin", dayStartHour: 2 })).toBe(
+      at("2026-10-25T00:00:00Z"),
+    );
+  });
+
+  it("keeps a year below 100 as written", () => {
+    const utc = { timeZone: "UTC", dayStartHour: 4 };
+    const start = dayStartAt("0099-12-19", utc);
+    expect(workspaceDay(start, utc)).toBe("0099-12-19");
+    expect(workspaceDay(start - 1, utc)).toBe("0099-12-18");
+  });
 });
 
 describe("isTimeZone", () => {

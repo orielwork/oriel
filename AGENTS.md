@@ -156,9 +156,12 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   merged in this repo, and `pnpm branches:tidy` clears local copies.
 - **In progress:** #74 finishes the capture surface. All three processing shapes are served:
   making tasks, dismissing, and addressing a capture's text to an existing task, which writes
-  over that task's description and logs the association for analysis only. Clearing Processed
-  is a bulk delete to the trash under one shared deletion token, with `before=` naming a
-  workspace day. Permanent deletion and the step endpoints are still to come.
+  over that task's description and logs the association for analysis only. **The response names
+  the description it wrote over**, so an undo can put it back from the response alone, with no
+  stored state. Clearing Processed is a bulk delete to the trash under one shared deletion
+  token, with `before=` naming a workspace day, found by searching the day function rather than
+  computing a zone offset so a skipped or repeated start hour still has one boundary.
+  Permanent deletion and the step endpoints are still to come.
 - **Next:** the rest of the rebuild, in Step order: step routes, drafts and the planning fields
   (#75), delete against delete-permanently with the trash (#76), the activity log with the
   sweep derived (#77), then the web side, the Inbox, Older and Processed views (#78), the
@@ -173,9 +176,6 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   Later ordering/research questions are tracked as #43 to #46.
   Two contradictions in `docs/spec/v0.1.md` are open, raised on #88 and not resolved there:
   whether completing an open task's last step may leave none outstanding, and which processing
-  fields are required when a capture has no title. A third is open from #74: adding a capture's
-  text to a task overwrites a description that the processing response does not carry, so an
-  undo cannot replay it. Built with the response naming created tasks only, which keeps that
-  path outside the undo promise until a decision narrows the promise or widens the response.
+  fields are required when a capture has no title.
   Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` can't
   push or open its pull request (#11).

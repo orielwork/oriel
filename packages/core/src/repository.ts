@@ -99,7 +99,16 @@ export type CaptureMutation =
   | { kind: "missing" }
   | { kind: "conflict" };
 
-export type CaptureProcessed = CaptureMutation | { kind: "missing-task" };
+export interface ReplacedDescription {
+  taskId: string;
+  previousDescription: string | null;
+}
+
+export type CaptureProcessed =
+  | { kind: "ok"; capture: Capture; tasks: TaskDetails[]; replaced: ReplacedDescription | null }
+  | { kind: "missing" }
+  | { kind: "missing-task" }
+  | { kind: "conflict" };
 
 export type TaskMutation =
   | { kind: "ok"; details: TaskDetails }
