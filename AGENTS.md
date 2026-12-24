@@ -133,10 +133,10 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   specs agree with them. `packages/core` holds the ports, domain types, capture/task/session
   state machines, steps, day and older-list logic, session durations, the client-time rule,
   rank generation and activity types. `packages/db` has eight tables with check constraints
-  and delete rules, four migrations, and the repository for workspace, captures, tasks, steps,
+  and delete rules, five migrations, and the repository for workspace, captures, tasks, steps,
   sessions, close, stats, deletes, restores, purge and payload clean-up. `packages/api` serves
-  workspace, captures, tasks, steps, sessions, close, sweep, review, stats, activity erase and
-  delete/restore, with bearer auth except health and OpenAPI. `apps/server` migrates, seeds
+  workspace, captures, tasks, steps, sessions, close, stats, activity erase and delete/restore,
+  with bearer auth except health and OpenAPI. `apps/server` migrates, seeds
   `My Workspace`, cleans up, serves the web build at `/` with an SPA fallback, and drains on
   shutdown.
 - **What the rebuild changed:** captures carry one state field, `processed_at`, and nothing
@@ -149,7 +149,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   `purge_after_days` is null by default, meaning the trash never empties on a timer.
 - **Web:** login, sidebar, session bar, settings, theme and motion are unchanged. Inbox reads
   the four capture views, and processing asks for a first step it never pre-fills. Tasks,
-  Stats, Focus and Triage are still placeholders. `pnpm check` is green (466 tests).
+  Stats, Focus and Triage are still placeholders. `pnpm check` is green (469 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`) and
   fails when `packages/api/openapi.json` is stale. Deferred work and open questions live on the
   public Oriel project board; there is no to-do file in the repo. GitHub deletes branches
@@ -169,26 +169,39 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   A step change answers with both the step and its task, because adding one can revive a done
   task and completing one moves `next_action`. The transition table alone decides what a new
   step revives: only a done task, while a draft stays a draft and a dropped task stays dropped.
-  Completing a step never completes its task. Completion writes the one activity type it needs,
-  which the enum was missing; the renames in that enum are still untouched. A step is one line
-  wherever one is written, the step routes and both `first_step` doors alike.
+  Completing a step never completes its task. A step is one line wherever one is written, the
+  step routes and both `first_step` doors alike.
+- **The activity log now says what it means:** #77 renamed the three `item_*` types to
+  `capture_*`, matching the column renamed a migration earlier, and added the three permanent
+  deletion types ahead of the trash work that will write them. The sweep is **derived**: a day
+  counts as processed when it holds at least one processing event, so a day whose inbox was
+  already empty reads as unprocessed, which is correct because there was nothing to process.
+  `POST /v1/sweep` and `POST /v1/review` are gone with the `recordActivity` port behind them,
+  and both types left the enum rather than lingering as types nothing can write. Migration 0004
+  rewrites the stored strings and drops the sweep and review rows; it is hand-written because
+  the type column carries no check constraint, so the enum is a TypeScript fact and
+  drizzle-kit sees no schema change to infer.
 - **Next:** the rest of the rebuild, in Step order: delete against delete-permanently with the
-  trash (#76), the activity log with the sweep derived (#77), then the web side, the Inbox,
-  Older and Processed views (#78), the processing form (#79), a task's description and steps
-  (#80), Plan mode (#81), Close with the day-progress readout (#82) and steps during a session
-  (#83). The release (#33) follows. The web issues opened before the rebuild (#60, #62, #64,
-  #69, #70) have not been checked against the new flow yet.
+  trash (#76), which is blocked on two rulings, then the web side, the Inbox, Older and
+  Processed views (#78), the processing form (#79), a task's description and steps (#80), Plan
+  mode (#81), Close with the day-progress readout (#82) and steps during a session (#83). The
+  release (#33) follows. The web issues opened before the rebuild (#60, #62, #64, #69, #70)
+  have not been checked against the new flow yet. `apps/web/src/api/schema.d.ts` is generated
+  by hand from the OpenAPI document and no CI job checks it, so it is stale and regenerating it
+  breaks the web typecheck: the processing toast still reads only the tasks shape and never the
+  one that adds to a task (#102).
 - **Open questions:** each is an issue on the project board: how an undo is tied to the delete
   it acknowledges (#68), the inbox count (#61), whether a superseded decision row gets a
   pointer to the row that replaced it (#24), and the docs root (#7).
   Later ordering/research questions are tracked as #43 to #46.
   Both contradictions in `docs/spec/v0.1.md` are now settled: the first-step rule gates entry
   into `open` rather than standing over an open task, and processing requires a title and a
-  first step on every task it creates, an already-done one included. Four decisions are still
+  first step on every task it creates, an already-done one included. Five decisions are still
   open: the restore-token contract (#94) and permanently deleting a standalone session (#95),
-  both belonging to the trash, which step changes other than adding one move a task's status
-  (#98), and whether a session records the step it opened on (#100), which decides what the
-  Focus screen follows. #96 collects five stale statements across the proposals, specs and
-  decision log that need correcting but no ruling.
+  both belonging to the trash and both blocking it, which step changes other than adding one
+  move a task's status (#98), whether a session records the step it opened on (#100), which
+  decides what the Focus screen follows, and whether `GET /v1/stats` stays in v0.1 (#101),
+  where the spec says it is out and the code serves it, tested. #96 collects five stale
+  statements across the proposals, specs and decision log that need correcting but no ruling.
   Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` can't
   push or open its pull request (#11).
