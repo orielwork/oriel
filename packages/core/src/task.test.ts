@@ -23,6 +23,12 @@ describe("taskTransition", () => {
     expect(taskTransition("done", "add_step", withStep)).toEqual({ allowed: true, state: "open" });
   });
 
+  it("has no add_step transition for any status but done", () => {
+    expect(taskTransition("open", "add_step", withStep)).toEqual({ allowed: false });
+    expect(taskTransition("draft", "add_step", withStep)).toEqual({ allowed: false });
+    expect(taskTransition("dropped", "add_step", withStep)).toEqual({ allowed: false });
+  });
+
   it("leaves a planned task open", () => {
     expect(taskTransition("open", "plan", withStep)).toEqual({ allowed: true, state: "open" });
     expect(taskTransition("open", "unplan", withStep)).toEqual({ allowed: true, state: "open" });

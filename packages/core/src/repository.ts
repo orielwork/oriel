@@ -65,6 +65,20 @@ export interface TaskChanges {
   position?: TaskPosition;
 }
 
+export type StepPosition =
+  { kind: "end" } | { kind: "before"; id: string } | { kind: "after"; id: string };
+
+export interface NewStep {
+  id: string;
+  content: string;
+  position?: StepPosition;
+}
+
+export interface StepChanges {
+  content?: string;
+  position?: StepPosition;
+}
+
 export interface CaptureCursor {
   createdAt: number;
   id: string;
@@ -123,6 +137,21 @@ export type TaskCreate =
   | { kind: "planned-draft" }
   | { kind: "missing-reference" }
   | { kind: "invalid-position" };
+
+export type StepCreate =
+  | { kind: "ok"; details: TaskDetails; step: Step }
+  | { kind: "missing-task" }
+  | { kind: "missing-reference" }
+  | { kind: "invalid-position" };
+
+export type StepMutation =
+  | { kind: "ok"; details: TaskDetails; step: Step }
+  | { kind: "missing-task" }
+  | { kind: "missing" }
+  | { kind: "missing-reference" }
+  | { kind: "invalid-position" };
+
+export type StepDeletion = { kind: "ok" } | { kind: "missing-task" } | { kind: "missing" };
 
 export interface CaptureCreate {
   capture: Capture;
@@ -232,6 +261,22 @@ export interface Repository {
     action: TaskStatusAction,
     at: number,
   ): Promise<TaskMutation>;
+  addStep(workspace: Workspace, taskId: string, step: NewStep, at: number): Promise<StepCreate>;
+  updateStep(
+    workspace: Workspace,
+    taskId: string,
+    id: string,
+    changes: StepChanges,
+    at: number,
+  ): Promise<StepMutation>;
+  setStepCompletion(
+    workspace: Workspace,
+    taskId: string,
+    id: string,
+    complete: boolean,
+    at: number,
+  ): Promise<StepMutation>;
+  deleteStep(workspace: Workspace, taskId: string, id: string, at: number): Promise<StepDeletion>;
   createSession(workspace: Workspace, session: NewSession, now: number): Promise<SessionCreate>;
   getSession(
     workspaceId: string,

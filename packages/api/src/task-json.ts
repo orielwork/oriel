@@ -29,6 +29,12 @@ export const TaskText = z
   .refine((value) => value.trim().length > 0, "must not be blank")
   .refine((value) => !value.includes("\0"), "must not contain NUL");
 
+// A step with a title and a body is a task, so a step is one line wherever one is written.
+export const StepText = TaskText.refine(
+  (value) => !/[\n\r]/.test(value),
+  "must be one line",
+).openapi({ description: "One line: a step has no body of its own" });
+
 export const FreeText = z.string().refine((value) => !value.includes("\0"), "must not contain NUL");
 
 export function toTask({ task, steps }: TaskDetails): z.infer<typeof TaskJson> {

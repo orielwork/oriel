@@ -1,7 +1,7 @@
 import { mediaType } from "@api/http/content-type";
 import type { AppEnv } from "@api/http/env";
 import { problemResponse } from "@api/http/problem";
-import { FreeText, TaskJson, TaskText, toTask } from "@api/task-json";
+import { FreeText, StepText, TaskJson, TaskText, toTask } from "@api/task-json";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   TASK_VIEWS,
@@ -28,7 +28,7 @@ const NewTaskJson = z
     id: z.uuid({ version: "v7" }).optional(),
     title: TaskText,
     description: FreeText.nullable().optional(),
-    first_step: TaskText.optional().openapi({
+    first_step: StepText.optional().openapi({
       description: "Required unless the task is a draft",
     }),
     trigger: FreeText.nullable().optional(),

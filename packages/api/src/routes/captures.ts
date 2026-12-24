@@ -2,7 +2,7 @@ import { isJsonContentType, mediaType } from "@api/http/content-type";
 import type { AppEnv } from "@api/http/env";
 import { problemResponse } from "@api/http/problem";
 import { appendUrl, captureLinks, isHttpUrl } from "@api/links";
-import { FreeText, TaskJson, TaskText, toTask } from "@api/task-json";
+import { FreeText, StepText, TaskJson, TaskText, toTask } from "@api/task-json";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   CAPTURE_SOURCES,
@@ -105,7 +105,7 @@ const TaskDraft = z
   .strictObject({
     title: TaskText,
     description: FreeText.nullable().optional(),
-    first_step: TaskText.openapi({
+    first_step: StepText.openapi({
       description: "The one field processing never pre-fills, because writing it is the plan",
     }),
     deadline: z.iso.date().nullable().optional(),
