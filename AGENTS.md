@@ -147,7 +147,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   except health and OpenAPI. `apps/server` migrates, seeds `My Workspace`, cleans up, serves the
   web build at `/` with an SPA fallback, and drains on shutdown. **The capture and task surfaces
   are complete over HTTP**: all three processing shapes, the four capture views, clearing
-  Processed, and the six step endpoints. `pnpm check` is green (481 tests).
+  Processed, and the six step endpoints. `pnpm check` is green (482 tests).
 - **Five things that are easy to undo by accident:**
   - **Nothing links a capture to a task, in either direction.** The association lives in an
     activity row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -184,14 +184,14 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   Close with the day-progress readout (#82) and steps during a session (#83). The release (#33)
   follows. The web issues opened before the rebuild (#60, #62, #64, #69, #70) have not been
   checked against the new flow.
-- **The restore token is now optional:** sent it must still match, which is what reversing a Clear
-  Processed does with the batch token; omitted it restores any deleted record, which is what the
-  Deleted view and a toast undo do. The routes still demand it, so #76 relaxes the body and the
-  web client drops the read-back it used to need to find a token it never saw.
-- **Nothing blocks the trash any more.** Restoring takes an optional token, and a standalone
-  session is removed through a permanent route of its own, which is the one way to drop a record
-  of time without dropping the work it belongs to. Both are decided and specified, and #76 builds
-  them.
+- **Deleting is two operations, and both are built.** `DELETE …/permanent` on a capture, a task or
+  a session removes it with everything that cascades from it, writes the one delete event, and
+  moves the resync marker, which only ever goes forward even when several removals land on the
+  same millisecond. It needs no prior soft delete, since making a user delete twice is the
+  slowness the split exists to remove. **The restore token is optional:** sent it must match,
+  which is what reversing a Clear Processed does with the batch token; omitted it restores any
+  deleted record, which is what the trash and a toast undo do. The web client no longer reads a
+  tombstone back to find a token it never saw, so an undo is always offered.
 - **Open questions, each an issue on the board.** Three decisions shape work: which step changes
   move a task's status (#98); whether a session records the step it opened on (#100); and whether
   `GET /v1/stats` stays in v0.1 (#101), where the spec says it is out and the code serves it,

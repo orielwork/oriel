@@ -1,4 +1,4 @@
-import { isJsonContentType, mediaType } from "@api/http/content-type";
+import { isJsonContentType, jsonBodyProblem, mediaType } from "@api/http/content-type";
 import type { AppEnv } from "@api/http/env";
 import { problemResponse } from "@api/http/problem";
 import { appendUrl, captureLinks, isHttpUrl } from "@api/links";
@@ -253,8 +253,24 @@ const deleteCaptureRoute = createRoute({
   },
 });
 
+const purgeCaptureRoute = createRoute({
+  method: "delete",
+  path: "/captures/{id}/permanent",
+  summary: "Delete a capture permanently, retaining nothing",
+  request: { params: CaptureParams },
+  responses: {
+    204: { description: "The capture was deleted permanently" },
+    400: problemResponse("An invalid capture id"),
+    401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
+    404: problemResponse("The capture does not exist"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
+  },
+});
+
 const RestoreCaptureJson = z
-  .strictObject({ deletion_token: z.string().min(1).max(200) })
+  .strictObject({ deletion_token: z.string().min(1).max(200).optional() })
   .openapi("RestoreCapture");
 
 const restoreCaptureRoute = createRoute({
@@ -263,7 +279,7 @@ const restoreCaptureRoute = createRoute({
   summary: "Restore a deleted capture",
   request: {
     params: CaptureParams,
-    body: { required: true, content: { "application/json": { schema: RestoreCaptureJson } } },
+    body: { required: false, content: { "application/json": { schema: RestoreCaptureJson } } },
   },
   responses: {
     200: captureResponse("The restored capture"),
@@ -448,14 +464,14 @@ export function capturesRoutes() {
   });
   routes.use("/captures/:id/restore", async (c, next) => {
     if (c.req.method === "POST") {
-      const type = mediaType(c.req.header("content-type"));
-      if (type !== "application/json") {
+      const problem = jsonBodyProblem(c.req.header("content-type"), c.req.raw.body !== null);
+      if (problem !== null) {
         throw new HTTPException(400, { message: "Send the restore as application/json" });
       }
       const current = c.req.header("content-type");
-      if (current !== undefined && current !== type) {
+      if (current !== undefined && current !== "application/json") {
         const headers = new Headers(c.req.raw.headers);
-        headers.set("content-type", type);
+        headers.set("content-type", "application/json");
         c.req.raw = new Request(c.req.raw, { headers });
       }
     }
@@ -595,6 +611,19 @@ export function capturesRoutes() {
       }
       return c.body(null, 204);
     })
+    .openapi(purgeCaptureRoute, async (c) => {
+      const { repo, clock } = c.var.adapters;
+      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      const result = await repo.deleteCapturePermanently(
+        workspace,
+        c.req.param("id").toLowerCase(),
+        clock.now(),
+      );
+      if (result.kind === "missing") {
+        throw new HTTPException(404, { message: "The capture does not exist" });
+      }
+      return c.body(null, 204);
+    })
     .openapi(restoreCaptureRoute, async (c) => {
       const body = c.req.valid("json");
       const { repo, clock } = c.var.adapters;
@@ -602,7 +631,7 @@ export function capturesRoutes() {
       const result = await repo.restoreCapture(
         workspace,
         c.req.param("id").toLowerCase(),
-        body.deletion_token,
+        body?.deletion_token ?? null,
         clock.now(),
       );
       if (result.kind === "missing") {

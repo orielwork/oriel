@@ -300,24 +300,27 @@ export interface Repository {
   ): Promise<DailyStats[]>;
   eraseActivity(workspaceId: string): Promise<void>;
   deleteCapture(workspace: Workspace, id: string, at: number): Promise<DeleteMutation>;
+  deleteCapturePermanently(workspace: Workspace, id: string, at: number): Promise<DeleteMutation>;
   restoreCapture(
     workspace: Workspace,
     id: string,
-    token: string,
+    token: string | null,
     at: number,
   ): Promise<RestoreMutation<Capture>>;
   deleteTask(workspace: Workspace, id: string, at: number): Promise<DeleteMutation>;
+  deleteTaskPermanently(workspace: Workspace, id: string, at: number): Promise<DeleteMutation>;
   restoreTask(
     workspace: Workspace,
     id: string,
-    token: string,
+    token: string | null,
     at: number,
   ): Promise<RestoreMutation<TaskDetails>>;
   deleteSession(workspace: Workspace, id: string, at: number): Promise<DeleteMutation>;
+  deleteSessionPermanently(workspace: Workspace, id: string, at: number): Promise<DeleteMutation>;
   restoreSession(
     workspace: Workspace,
     id: string,
-    token: string,
+    token: string | null,
     at: number,
   ): Promise<RestoreMutation<Session>>;
   cleanup(workspaceId: string, at: number): Promise<CleanupResult>;

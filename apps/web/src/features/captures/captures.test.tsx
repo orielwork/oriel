@@ -497,7 +497,7 @@ describe("processing", () => {
 });
 
 describe("deleting", () => {
-  it("offers an undo that restores the capture with its deletion token", async () => {
+  it("offers an undo that restores the capture without reading a token back", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
@@ -509,8 +509,11 @@ describe("deleting", () => {
         captures = [];
         return new HttpResponse(null, { status: 204 });
       }),
+      http.get("*/v1/captures/:id", () => {
+        throw new Error("The undo must not read the tombstone back for a token");
+      }),
       http.post("*/v1/captures/:id/restore", async ({ request, params }) => {
-        restored.push(await request.json());
+        restored.push(request.headers.get("content-type"));
         captures = [captureFixture({ id: String(params.id), text: "Buy milk" })];
         return HttpResponse.json(captureFixture({ id: String(params.id) }));
       }),
@@ -525,7 +528,8 @@ describe("deleting", () => {
 
     await user.click(screen.getByRole("button", { name: "Undo" }));
 
-    await waitFor(() => expect(restored).toEqual([{ deletion_token: "token-1" }]));
+    // Restoring needs no token, so the undo sends no body at all.
+    await waitFor(() => expect(restored).toEqual([null]));
     expect(await screen.findByText("Buy milk")).toBeInTheDocument();
   });
 });
@@ -709,29 +713,6 @@ describe("processing from the drawer", () => {
 });
 
 describe("what the API will not do", () => {
-  it("keeps a delete whose tombstone read fails, without offering an undo", async () => {
-    matchViewport(true);
-    const user = userEvent.setup();
-    rememberToken("test-token");
-    let captures = [captureFixture({ id: "a", text: "Buy milk" })];
-    server.use(
-      http.get("*/v1/captures", () => HttpResponse.json({ captures, next_cursor: null })),
-      http.delete("*/v1/captures/:id", () => {
-        captures = [];
-        return new HttpResponse(null, { status: 204 });
-      }),
-      http.get("*/v1/captures/:id", () => HttpResponse.error()),
-    );
-    renderApp(["/inbox"]);
-
-    await user.click(await screen.findByRole("button", { name: "Capture actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
-
-    expect(await screen.findByText("Capture deleted. Undo is not available.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText("Buy milk")).not.toBeInTheDocument());
-  });
-
   it("offers to reopen a processed capture and says nothing about any task", async () => {
     matchViewport(true);
     rememberToken("test-token");

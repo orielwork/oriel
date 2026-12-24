@@ -144,18 +144,15 @@ export function useReopenCapture() {
   });
 }
 
-async function restoreCapture(client: QueryClient, id: string, token: string): Promise<void> {
+async function restoreCapture(client: QueryClient, id: string): Promise<void> {
   try {
     await send(
-      api.POST("/v1/captures/{id}/restore", {
-        params: { path: { id } },
-        body: { deletion_token: token },
-      }),
+      api.POST("/v1/captures/{id}/restore", { params: { path: { id } } }),
       "The capture was not restored.",
     );
   } catch (reason) {
     toast.error((reason as Error).message, {
-      action: { label: "Try again", onClick: () => void restoreCapture(client, id, token) },
+      action: { label: "Try again", onClick: () => void restoreCapture(client, id) },
     });
   } finally {
     await client.invalidateQueries({ queryKey: ["captures"] });
@@ -166,28 +163,17 @@ export function useDeleteCapture(view: CaptureView) {
   const client = useQueryClient();
 
   return useMutation({
-    // A delete answers 204, so undo has to read the tombstone back for the token it needs.
-    mutationFn: async (id: string) => {
-      await send(
+    mutationFn: (id: string) =>
+      send(
         api.DELETE("/v1/captures/{id}", { params: { path: { id } } }),
         "The capture was not deleted.",
-      );
-      try {
-        const tombstone = await api.GET("/v1/captures/{id}", {
-          params: { path: { id }, query: { deleted: "true" } },
-        });
-        return tombstone.data?.deletion_token ?? null;
-      } catch {
-        return null;
-      }
-    },
+      ),
     onMutate: (id) => dropCapture(client, view, id),
-    onSuccess: (token, id) =>
-      token === null
-        ? toast("Capture deleted. Undo is not available.")
-        : toast("Capture deleted.", {
-            action: { label: "Undo", onClick: () => void restoreCapture(client, id, token) },
-          }),
+    // Restoring needs no token, so undo is the id the caller already holds.
+    onSuccess: (_result, id) =>
+      toast("Capture deleted.", {
+        action: { label: "Undo", onClick: () => void restoreCapture(client, id) },
+      }),
     onError: (reason: Error, _id, dropped) => {
       putBack(client, view, dropped);
       toast.error(reason.message);

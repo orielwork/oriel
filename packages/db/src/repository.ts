@@ -24,6 +24,7 @@ import {
   captureTransition,
   DAY_MS,
   type DailyStats,
+  type DeleteMutation,
   daysBetween,
   type IdGenerator,
   type ReplacedDescription,
@@ -150,6 +151,21 @@ async function taskDetailsForAll(
     byTask.get(step.taskId)?.push(step);
   }
   return rows.map((task) => ({ task, steps: byTask.get(task.id) ?? [] }));
+}
+
+// A client compares this against the last sync it finished, so it may only ever move forward,
+// even when two removals land on the same millisecond.
+async function movePurgeMarker(tx: Transaction, workspaceId: string, at: number): Promise<void> {
+  const [row] = await tx
+    .select({ lastPurgedAt: workspaces.lastPurgedAt })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
+    .limit(1);
+  const previous = row?.lastPurgedAt ?? null;
+  await tx
+    .update(workspaces)
+    .set({ lastPurgedAt: previous === null ? at : Math.max(at, previous + 1) })
+    .where(eq(workspaces.id, workspaceId));
 }
 
 async function hasOutstandingStep(
@@ -1700,6 +1716,28 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
       return rows.length === 0 ? { kind: "missing" } : { kind: "ok" };
     },
 
+    async deleteCapturePermanently(workspace, id, at) {
+      return db.transaction(async (tx): Promise<DeleteMutation> => {
+        const rows = await tx
+          .delete(captures)
+          .where(and(eq(captures.workspaceId, workspace.id), eq(captures.id, id)))
+          .returning({ id: captures.id });
+        if (rows.length === 0) {
+          return { kind: "missing" };
+        }
+        await tx.insert(activityEvents).values({
+          id: ids.next(),
+          workspaceId: workspace.id,
+          type: "capture_deleted",
+          day: workspaceDay(at, workspace),
+          at,
+          captureId: id,
+        });
+        await movePurgeMarker(tx, workspace.id, at);
+        return { kind: "ok" };
+      });
+    },
+
     async clearProcessedCaptures(workspace, before, at) {
       const conditions: SQL[] = [
         eq(captures.workspaceId, workspace.id),
@@ -1733,7 +1771,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         if (row.deletedAt === null) {
           return { kind: "not-deleted" };
         }
-        if (row.deletionToken !== token) {
+        if (token !== null && row.deletionToken !== token) {
           return { kind: "token-mismatch" };
         }
         const [updated] = await tx
@@ -1801,6 +1839,29 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
       });
     },
 
+    async deleteTaskPermanently(workspace, id, at) {
+      return db.transaction(async (tx): Promise<DeleteMutation> => {
+        // Steps, sessions and session events all cascade from the task, so nothing is retained.
+        const rows = await tx
+          .delete(tasks)
+          .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, id)))
+          .returning({ id: tasks.id });
+        if (rows.length === 0) {
+          return { kind: "missing" };
+        }
+        await tx.insert(activityEvents).values({
+          id: ids.next(),
+          workspaceId: workspace.id,
+          type: "task_deleted",
+          day: workspaceDay(at, workspace),
+          at,
+          taskId: id,
+        });
+        await movePurgeMarker(tx, workspace.id, at);
+        return { kind: "ok" };
+      });
+    },
+
     async restoreTask(workspace, id, token, at) {
       return db.transaction(async (tx) => {
         const [row] = await tx
@@ -1814,19 +1875,20 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         if (row.deletedAt === null) {
           return { kind: "not-deleted" };
         }
-        if (row.deletionToken !== token) {
+        if (token !== null && row.deletionToken !== token) {
           return { kind: "token-mismatch" };
         }
-        const cascaded = await tx
-          .select()
-          .from(sessions)
-          .where(
-            and(
-              eq(sessions.workspaceId, workspace.id),
-              eq(sessions.taskId, id),
-              eq(sessions.deletionToken, token),
-            ),
-          );
+        // The sessions to bring back are the ones hidden by this task's delete, which is the
+        // task's own token rather than whatever the caller sent, since it may have sent none.
+        const sharedToken = row.deletionToken;
+        const cascadedBy = and(
+          eq(sessions.workspaceId, workspace.id),
+          eq(sessions.taskId, id),
+          sharedToken === null
+            ? isNull(sessions.deletionToken)
+            : eq(sessions.deletionToken, sharedToken),
+        );
+        const cascaded = await tx.select().from(sessions).where(cascadedBy);
         if (cascaded.some((session) => session.endedAt === null)) {
           const [otherActive] = await tx
             .select({ id: sessions.id })
@@ -1854,13 +1916,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         await tx
           .update(sessions)
           .set({ deletedAt: null, deletionToken: null, updatedAt: at })
-          .where(
-            and(
-              eq(sessions.workspaceId, workspace.id),
-              eq(sessions.taskId, id),
-              eq(sessions.deletionToken, token),
-            ),
-          );
+          .where(cascadedBy);
         return { kind: "ok", record: await taskDetailsFor(tx, workspace.id, updated) };
       });
     },
@@ -1899,6 +1955,29 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
       });
     },
 
+    async deleteSessionPermanently(workspace, id, at) {
+      return db.transaction(async (tx): Promise<DeleteMutation> => {
+        // The events cascade from the session, which is the whole record of that time.
+        const rows = await tx
+          .delete(sessions)
+          .where(and(eq(sessions.workspaceId, workspace.id), eq(sessions.id, id)))
+          .returning({ id: sessions.id });
+        if (rows.length === 0) {
+          return { kind: "missing" };
+        }
+        await tx.insert(activityEvents).values({
+          id: ids.next(),
+          workspaceId: workspace.id,
+          type: "session_deleted",
+          day: workspaceDay(at, workspace),
+          at,
+          sessionId: id,
+        });
+        await movePurgeMarker(tx, workspace.id, at);
+        return { kind: "ok" };
+      });
+    },
+
     async restoreSession(workspace, id, token, at) {
       return db.transaction(async (tx) => {
         const [row] = await tx
@@ -1912,7 +1991,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         if (row.deletedAt === null) {
           return { kind: "not-deleted" };
         }
-        if (row.deletionToken !== token) {
+        if (token !== null && row.deletionToken !== token) {
           return { kind: "token-mismatch" };
         }
         const [task] = await tx
@@ -1997,12 +2076,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           purged = purgedCaptures.length + purgedTasks.length + purgedSessions.length > 0;
         }
         if (purged) {
-          const marker =
-            workspace.lastPurgedAt === null ? at : Math.max(at, workspace.lastPurgedAt + 1);
-          await tx
-            .update(workspaces)
-            .set({ lastPurgedAt: marker })
-            .where(eq(workspaces.id, workspaceId));
+          await movePurgeMarker(tx, workspaceId, at);
         }
         const payloadRows = await tx
           .select()
