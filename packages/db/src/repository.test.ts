@@ -607,6 +607,22 @@ describe("tasks", () => {
     expect(events.map((event) => event.type)).toEqual(["task_created"]);
   });
 
+  it("still plans an open task whose steps are all complete", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task"), NOW);
+    await db
+      .update(steps)
+      .set({ completedAt: NOW + 500 })
+      .where(eq(steps.taskId, "task"));
+
+    await expect(
+      repo.updateTask(ws, "task", { plannedFor: "2026-12-19" }, NOW + 1000),
+    ).resolves.toMatchObject({
+      kind: "ok",
+      details: { task: { status: "open", plannedFor: "2026-12-19" } },
+    });
+  });
+
   it("refuses to reopen a task whose steps are all complete", async () => {
     const ws = await workspace();
     await repo.createTask(ws, taskDraft("task"), NOW);

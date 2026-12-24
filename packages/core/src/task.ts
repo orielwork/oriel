@@ -45,13 +45,14 @@ const TASK_TRANSITIONS = {
 } as const satisfies TransitionTable<TaskStatus, TaskAction>;
 
 // "An open task has at least one incomplete step" spans two tables, which a SQLite check
-// constraint cannot, so every arrival at `open` is gated here instead.
+// constraint cannot, so entering `open` is gated here instead. Planning stays open to open,
+// and completing the last step is not meant to make a task unplannable.
 export function taskTransition(
   from: TaskStatus,
   action: TaskAction,
   hasIncompleteStep: boolean,
 ): Transition<TaskStatus> {
   const next = transition(TASK_TRANSITIONS, from, action);
-  if (!next.allowed || next.state !== "open") return next;
+  if (!next.allowed || next.state !== "open" || from === "open") return next;
   return hasIncompleteStep ? next : REJECTED;
 }

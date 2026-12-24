@@ -49,6 +49,11 @@ describe("taskTransition", () => {
     expect(taskTransition("dropped", "reopen", withoutStep)).toEqual({ allowed: false });
   });
 
+  it("still plans an open task whose steps are all complete", () => {
+    expect(taskTransition("open", "plan", withoutStep)).toEqual({ allowed: true, state: "open" });
+    expect(taskTransition("open", "unplan", withoutStep)).toEqual({ allowed: true, state: "open" });
+  });
+
   it("allows a task to leave open with no step outstanding", () => {
     expect(taskTransition("open", "complete", withoutStep)).toEqual({
       allowed: true,
