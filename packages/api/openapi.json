@@ -565,7 +565,7 @@
           },
           "first_step": {
             "type": "string",
-            "description": "The one field processing never pre-fills, because writing it is the plan"
+            "description": "The one field processing never pre-fills, because writing it is the plan. Required unless the task is already done, which has no plan to make"
           },
           "deadline": {
             "type": [
@@ -579,8 +579,7 @@
           }
         },
         "required": [
-          "title",
-          "first_step"
+          "title"
         ],
         "additionalProperties": false
       },
@@ -602,7 +601,7 @@
           },
           "first_step": {
             "type": "string",
-            "description": "Required unless the task is a draft"
+            "description": "Required only for a task created open; draft and done need none"
           },
           "trigger": {
             "type": [

@@ -530,6 +530,9 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           return { kind: "conflict" };
         }
         const drafts = processing.kind === "tasks" ? processing.tasks : [];
+        if (drafts.some((draft) => !draft.alreadyDone && draft.firstStep === null)) {
+          return { kind: "missing-step" };
+        }
         let replaced: ReplacedDescription | null = null;
         if (processing.kind === "task-text") {
           const [target] = await tx
@@ -596,23 +599,27 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           if (!task) {
             throw new Error("The task insert returned no row");
           }
-          const [step] = await tx
-            .insert(steps)
-            .values({
-              id: ids.next(),
-              workspaceId: workspace.id,
-              taskId: task.id,
-              content: draft.firstStep,
-              rank: rankBetween(null, null),
-              completedAt: draft.alreadyDone ? at : null,
-              createdAt: at,
-              updatedAt: at,
-            })
-            .returning();
-          if (!step) {
-            throw new Error("The step insert returned no row");
+          const draftSteps: StepRow[] = [];
+          if (draft.firstStep !== null) {
+            const [step] = await tx
+              .insert(steps)
+              .values({
+                id: ids.next(),
+                workspaceId: workspace.id,
+                taskId: task.id,
+                content: draft.firstStep,
+                rank: rankBetween(null, null),
+                completedAt: draft.alreadyDone ? at : null,
+                createdAt: at,
+                updatedAt: at,
+              })
+              .returning();
+            if (!step) {
+              throw new Error("The step insert returned no row");
+            }
+            draftSteps.push(step);
           }
-          created.push({ task, steps: [step] });
+          created.push({ task, steps: draftSteps });
           await tx.insert(activityEvents).values({
             id: ids.next(),
             workspaceId: workspace.id,
@@ -688,7 +695,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
             created: false,
           };
         }
-        if (task.status !== "draft" && task.firstStep === null) {
+        if (task.status === "open" && task.firstStep === null) {
           return { kind: "missing-step" };
         }
         // A draft belongs to no day, so letting one carry a plan would put it in the close's

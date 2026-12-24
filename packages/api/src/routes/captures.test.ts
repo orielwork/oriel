@@ -519,6 +519,32 @@ describe("POST /v1/captures/{id}/process", () => {
     });
   });
 
+  it("takes an already-done task with no first step, and refuses an open one without", async () => {
+    const captured = await captureJson({ text: "Took the bins out" });
+    const capture = (await captured.json()) as { id: string };
+
+    const refused = await processCapture(capture.id, {
+      tasks: [{ title: "Took the bins out" }],
+    });
+    expect(refused.status).toBe(400);
+
+    const res = await processCapture(capture.id, {
+      tasks: [{ title: "Took the bins out", already_done: true }],
+    });
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { tasks: Array<{ id: string }> };
+    expect(body.tasks[0]).toMatchObject({
+      status: "done",
+      completed_at: TEST_NOW,
+      next_action: null,
+    });
+
+    // next_action being null only says nothing is outstanding, so read the steps themselves.
+    const steps = await app.request(`/v1/tasks/${body.tasks[0]?.id}/steps`, authorized());
+    await expect(steps.json()).resolves.toEqual({ steps: [] });
+  });
+
   it("writes the text the user kept over a chosen task's description", async () => {
     const created = await app.request(
       "/v1/tasks",

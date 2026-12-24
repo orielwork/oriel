@@ -3508,8 +3508,8 @@ export interface components {
         TaskDraft: {
             title: string;
             description?: string | null;
-            /** @description The one field processing never pre-fills, because writing it is the plan */
-            first_step: string;
+            /** @description The one field processing never pre-fills, because writing it is the plan. Required unless the task is already done, which has no plan to make */
+            first_step?: string;
             /** Format: date */
             deadline?: string | null;
             already_done?: boolean;
@@ -3519,7 +3519,7 @@ export interface components {
             id?: string;
             title: string;
             description?: string | null;
-            /** @description Required unless the task is a draft */
+            /** @description Required only for a task created open; draft and done need none */
             first_step?: string;
             trigger?: string | null;
             /** Format: date */
