@@ -22,8 +22,11 @@ export function Markdown({ children }: { children: string }) {
           ul: ({ children: items }) => (
             <ul className="flex list-disc flex-col gap-1 pl-5">{items}</ul>
           ),
-          ol: ({ children: items }) => (
-            <ol className="flex list-decimal flex-col gap-1 pl-5">{items}</ol>
+          // A list written as "3." means to start at three, so the number has to survive.
+          ol: ({ children: items, start }) => (
+            <ol start={start} className="flex list-decimal flex-col gap-1 pl-5">
+              {items}
+            </ol>
           ),
           h1: ({ children: text }) => <h3 className="font-medium">{text}</h3>,
           h2: ({ children: text }) => <h3 className="font-medium">{text}</h3>,

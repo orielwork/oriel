@@ -147,7 +147,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   except health and OpenAPI. `apps/server` migrates, seeds `My Workspace`, cleans up, serves the
   web build at `/` with an SPA fallback, and drains on shutdown. **The capture and task surfaces
   are complete over HTTP**: all three processing shapes, the four capture views, clearing
-  Processed, and the six step endpoints. `pnpm check` is green (504 tests).
+  Processed, and the six step endpoints. `pnpm check` is green (501 tests).
 - **Five things that are easy to undo by accident:**
   - **Nothing links a capture to a task, in either direction.** The association lives in an
     activity row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -179,12 +179,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   incomplete one marked as the next action. Steps are added one at a time, from a field that asks
   for the next thing and never for a list, and can be edited in place, completed, uncompleted and
   deleted. The renderer emits no raw HTML, so a description carries no markup into the page and
-  needs no separate sanitiser. **Plan mode shows the chosen day and its candidates together**,
-  which is the whole point of it: the size of the day is visible before it is committed to.
-  Arranging sends position intent and the server generates the index, so no rank is ever typed
-  or sent, and the cue is laid out as the sentence it reads as. **The client cannot work out the
-  workspace's own day**, so planning starts from the browser's date in a field the user can see
-  and change rather than writing a day nobody saw (#126). Focus and Triage are
+  needs no separate sanitiser. Reordering is still to come. Focus and Triage are
   placeholders. **The sidebar still carries a Stats row
   the frontend decision log says to drop**, which is left alone because it is the visible half of
   the unsettled question about whether the stats endpoint stays in v0.1 (#101).

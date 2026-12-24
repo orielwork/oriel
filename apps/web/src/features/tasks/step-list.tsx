@@ -93,11 +93,15 @@ export function StepList({ taskId }: { taskId: string }) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const content = adding.trim();
-    if (content === "") {
+    if (content === "" || add.isPending) {
       return;
     }
-    add.mutate(content);
-    setAdding("");
+    // Cleared only once the step is actually written, and only if the field still holds what
+    // was sent, so a refused request leaves the line to retry and a success cannot wipe a
+    // sentence typed while it was in flight.
+    add.mutate(content, {
+      onSuccess: () => setAdding((current) => (current.trim() === content ? "" : current)),
+    });
   }
 
   if (query.isPending) {

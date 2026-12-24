@@ -105,6 +105,46 @@ describe("a task's description and steps", () => {
     await waitFor(() => expect(field).toHaveValue(""));
   });
 
+  it("keeps the typed step when the server refuses it", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      ...taskWith({ id: "t1", title: "Fix the tap" }, []),
+      http.post("*/v1/tasks/:id/steps", () =>
+        HttpResponse.json(
+          { title: "Conflict", status: 409, detail: "The task cannot take a step." },
+          { status: 409 },
+        ),
+      ),
+    );
+    renderApp(["/tasks"]);
+
+    const user = await openTask(/Fix the tap/);
+    const field = await screen.findByLabelText("Add a step");
+    await user.type(field, "Find the stopcock{Enter}");
+
+    expect(await screen.findByText("The task cannot take a step.")).toBeInTheDocument();
+    // Retyping a line the server never took is the one thing this must not ask for.
+    expect(field).toHaveValue("Find the stopcock");
+  });
+
+  it("keeps an ordered list starting where the description says", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      ...taskWith(
+        { id: "t1", title: "Fix the tap", description: "3. Check the valve\n4. Bleed it" },
+        [],
+      ),
+    );
+    renderApp(["/tasks"]);
+
+    await openTask(/Fix the tap/);
+
+    const list = within(await screen.findByRole("dialog")).getByRole("list");
+    expect(list).toHaveAttribute("start", "3");
+  });
+
   it("completes a step, uncompletes it, and deletes one", async () => {
     matchViewport(true);
     rememberToken("test-token");

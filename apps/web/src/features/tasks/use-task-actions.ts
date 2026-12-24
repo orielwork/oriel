@@ -61,6 +61,11 @@ export function useTaskStatus() {
       send(statusCall(action, id), refusals[action]),
     onSuccess: (_result, { action }) => toast(told[action]),
     onError: (reason: Error) => toast.error(reason.message),
-    onSettled: () => client.invalidateQueries({ queryKey: ["tasks"] }),
+    // The open task detail holds its own cache entry, which would otherwise keep showing the
+    // status the row has just changed until it went stale on its own.
+    onSettled: async (_result, _error, { id }) => {
+      await client.invalidateQueries({ queryKey: ["tasks"] });
+      await client.invalidateQueries({ queryKey: ["task", id] });
+    },
   });
 }
