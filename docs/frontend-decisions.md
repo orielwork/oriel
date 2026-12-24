@@ -32,7 +32,7 @@ These are owned by the backend log but shape the web client:
 - D16: cursor pagination drives list hooks.
 - D17: the single bearer token is the only auth.
 - D72 and D84: workspace settings and `last_purged_at` appear in Settings and sync.
-- D83 and D84: a delete answers `204` with no body, so the client reads the record back with `?deleted=true` for its `deletion_token` and offers that as an undo. Deleted items and tasks can be listed by asking a view for them, but a session deleted on its own cannot, so there is no Deleted screen.
+- D83, D84 and D108: a delete answers `204` with no body, and the restore's token is optional, so the undo restores by id and reads nothing back. Captures and tasks reach the trash through a view, so the Deleted screen restores them by picking a row; a session deleted on its own is in no list, so its toast is the only way back.
 
 ## Changes
 
