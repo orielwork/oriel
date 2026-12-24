@@ -147,7 +147,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   except health and OpenAPI. `apps/server` migrates, seeds `My Workspace`, cleans up, serves the
   web build at `/` with an SPA fallback, and drains on shutdown. **The capture and task surfaces
   are complete over HTTP**: all three processing shapes, the four capture views, clearing
-  Processed, and the six step endpoints. `pnpm check` is green (475 tests).
+  Processed, and the six step endpoints. `pnpm check` is green (479 tests).
 - **Five things that are easy to undo by accident:**
   - **Nothing links a capture to a task, in either direction.** The association lives in an
     activity row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -162,9 +162,11 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   - **Delete events are written on permanent deletion only**, never on a soft delete.
 - **Web:** login, sidebar, session bar, settings, theme and motion work. All three capture views
   read correctly: Inbox and Older oldest first, Processed newest first and saying when each was
-  dealt with, and Older stays out of the Inbox count. Processing asks for a first step it never
-  pre-fills, and stops asking once the capture is marked already done. Tasks, Focus and Triage
-  are placeholders. **The sidebar still carries a Stats row
+  dealt with, and Older stays out of the Inbox count. The processing form pre-fills the title and
+  description but never the first step, stops asking for one once the capture is marked already
+  done, and says "Not relevant" everywhere the API says `dismiss`. **Create more holds each task
+  client-side rather than sending it**, because a capture is processed once and every task it
+  became travels in that one request. Tasks, Focus and Triage are placeholders. **The sidebar still carries a Stats row
   the frontend decision log says to drop**, which is left alone because it is the visible half of
   the unsettled question about whether the stats endpoint stays in v0.1 (#101).
 - **Repo furniture:** CI runs the two-branch flow and fails when either generated file is stale,

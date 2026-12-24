@@ -108,7 +108,7 @@ export function CaptureRow({
               <>
                 <DropdownMenuItem onSelect={() => onDismiss(capture)}>
                   <CircleSlash />
-                  Dismiss
+                  Not relevant
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
               </>
