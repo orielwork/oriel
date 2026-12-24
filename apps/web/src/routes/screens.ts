@@ -13,7 +13,7 @@ import {
   Settings,
   Settings2,
   SlidersHorizontal,
-  Sunrise,
+  Sunset,
   Timer,
 } from "lucide-react";
 
@@ -121,13 +121,13 @@ export const focusScreen: Screen = {
   shortcut: "f",
 };
 
-export const triageScreen: Screen = {
+export const closeScreen: Screen = {
   path: "/close",
-  label: "Triage",
-  icon: Sunrise,
-  summary: "Carry what is left, return the rest, then review the day.",
+  label: "Close",
+  icon: Sunset,
+  summary: "Carry what is left, return the rest, then close the day.",
   parent: "/tasks",
-  shortcut: "r",
+  shortcut: "e",
 };
 
 export const settingsScreen: Screen = {
@@ -171,7 +171,7 @@ export const screens: Screen[] = [
   inboxScreen,
   tasksScreen,
   focusScreen,
-  triageScreen,
+  closeScreen,
   statsScreen,
   settingsScreen,
 ];
@@ -189,7 +189,7 @@ export const navViews: NavTarget[] = [
   ...viewTargets(inboxScreen),
   ...viewTargets(tasksScreen),
   { screen: focusScreen },
-  { screen: triageScreen },
+  { screen: closeScreen },
 ];
 
 export function screenView(screen: Screen, value: string | null): ScreenView | undefined {
@@ -246,3 +246,16 @@ export const sequenceTargets: { key: string; to: string }[] = [
   ...navViews.map((target) => ({ key: targetShortcut(target), to: targetPath(target) })),
   { key: settingsScreen.shortcut, to: settingsScreen.path },
 ].flatMap(({ key, to }) => (key === undefined ? [] : [{ key, to }]));
+
+// The sequence map is keyed by letter, so a repeat would silently cost one row its keyboard route.
+export function duplicateSequenceKeys(): string[] {
+  const seen = new Set<string>();
+  const repeated: string[] = [];
+  for (const { key } of sequenceTargets) {
+    if (seen.has(key)) {
+      repeated.push(key);
+    }
+    seen.add(key);
+  }
+  return repeated;
+}

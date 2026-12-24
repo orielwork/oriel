@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readSidebarPreference, SIDEBAR_STORAGE_KEY } from "@/lib/sidebar-preference";
 import { rememberToken } from "@/lib/token";
+import { duplicateSequenceKeys } from "@/routes/screens";
 import { matchViewport, renderApp } from "@/test/render";
 import { server } from "@/test/server";
 
@@ -103,10 +104,10 @@ describe("workspace layout", () => {
     const { router } = renderApp(["/tasks"]);
 
     const nav = await screen.findByRole("navigation", { name: "Screens" });
-    await user.click(within(nav).getByRole("link", { name: "Triage" }));
+    await user.click(within(nav).getByRole("link", { name: "Close" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/close"));
-    expect(within(nav).getByRole("link", { name: "Triage" })).toHaveAttribute(
+    expect(within(nav).getByRole("link", { name: "Close" })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -163,6 +164,24 @@ describe("workspace layout", () => {
     await user.keyboard("gi");
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/inbox"));
+  });
+
+  it("gives every row its own key, so none is shadowed by another", () => {
+    expect(duplicateSequenceKeys()).toEqual([]);
+  });
+
+  it("reaches both the drafts view and the close screen by key", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const { router } = renderApp(["/tasks"]);
+    await screen.findByRole("navigation", { name: "Screens" });
+
+    await user.keyboard("gr");
+    await waitFor(() => expect(router.state.location.search).toBe("?view=drafts"));
+
+    await user.keyboard("ge");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/close"));
   });
 
   it("names an icon button on hover", async () => {

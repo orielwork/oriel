@@ -179,14 +179,21 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   incomplete one marked as the next action. Steps are added one at a time, from a field that asks
   for the next thing and never for a list, and can be edited in place, completed, uncompleted and
   deleted. The renderer emits no raw HTML, so a description carries no markup into the page and
-  needs no separate sanitiser. Reordering is still to come. Focus and Triage are
-  placeholders. **The sidebar still carries a Stats row
+  needs no separate sanitiser. Reordering is still to come. **Triage is now Close**, named and
+  described for the one thing it does, and it no longer shares a key sequence with Drafts, which
+  had silently cost Drafts its keyboard route; a test now fails on any repeated key rather than
+  waiting for someone to notice a dead shortcut. Focus and Close are still placeholders. **The sidebar still carries a Stats row
   the frontend decision log says to drop**, which is left alone because it is the visible half of
   the unsettled question about whether the stats endpoint stays in v0.1 (#101).
 - **Repo furniture:** CI runs the two-branch flow and fails when either generated file is stale,
   `packages/api/openapi.json` or `apps/web/src/api/schema.d.ts`. Regenerate the second with
   `pnpm --filter @oriel/web api:types` after any route change. Deferred work lives on the project
   board, not in a file here. `pnpm branches:tidy` clears merged local branches.
+- **The day-progress readout has no data source.** "3 of 7 done" needs today's planned tasks and
+  how many are finished, and nothing serves that: the `planned` view is open tasks only, `done`
+  is every finished task with no day filter, and `CloseResult` counts planned, carried and
+  returned but never done. It also cannot come from `POST /v1/close`, which ends the day. So the
+  readout waits on an API decision (#131) while the rename ships without it.
 - **Next, in Step order:** a task's description and steps (#80), Plan mode and reordering (#81),
   Close with the day-progress readout (#82), steps during a session (#83), the Deleted view (#69)
   and capturing a task from the capture control (#70). The release (#33) follows. **The Tasks
