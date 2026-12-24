@@ -149,21 +149,27 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   a timer.
 - **Web:** login, sidebar, session bar, settings, theme and motion are unchanged. Inbox reads
   the four capture views, and processing asks for a first step it never pre-fills. Tasks,
-  Stats, Focus and Triage are still placeholders. `pnpm check` is green (410 tests).
+  Stats, Focus and Triage are still placeholders. `pnpm check` is green (430 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`) and
   fails when `packages/api/openapi.json` is stale. Deferred work and open questions live on the
   public Oriel project board; there is no to-do file in the repo. GitHub deletes branches
   merged in this repo, and `pnpm branches:tidy` clears local copies.
-- **In progress:** #73 lands the schema and the storage behind it. Its routes stop at the
-  capture views and the two processing shapes, so adding a capture's text to an existing task,
-  clearing Processed, permanent deletion and the step endpoints are still to come.
-- **Next:** the rest of the rebuild, in Step order: capture routes and the four views (#74),
-  step routes, drafts and the planning fields (#75), delete against delete-permanently with
-  the trash (#76), the activity log with the sweep derived (#77), then the web side, the Inbox,
-  Older and Processed views (#78), the processing form (#79), a task's description and steps
-  (#80), Plan mode (#81), Close with the day-progress readout (#82) and steps during a session
-  (#83). The release (#33) follows. The web issues opened before the rebuild (#60, #62, #64,
-  #69, #70) have not been checked against the new flow yet.
+- **In progress:** #74 finishes the capture surface. All three processing shapes are served:
+  making tasks, dismissing, and addressing a capture's text to an existing task, which writes
+  over that task's description and logs the association for analysis only. **The response names
+  the description it wrote over**, so an undo can put it back from the response alone, with no
+  stored state. Clearing Processed is a bulk delete to the trash under one shared deletion
+  token, with `before=` naming a workspace day, found by searching the day function rather than
+  computing a zone offset so a skipped or repeated start hour still has one boundary.
+  Permanent deletion and the step endpoints are still to come.
+- **Next:** the rest of the rebuild, in Step order: step routes, drafts and the planning fields
+  (#75), delete against delete-permanently with the trash (#76), the activity log with the
+  sweep derived (#77), then the web side, the Inbox, Older and Processed views (#78), the
+  processing form (#79), a task's description and steps (#80), Plan mode (#81), Close with the
+  day-progress readout (#82) and steps during a session (#83). The release (#33) follows. The
+  web issues opened before the rebuild (#60, #62, #64, #69, #70) have not been checked against
+  the new flow yet. The board's Step order still puts the release ahead of the whole rebuild
+  and leaves #69 and #70 with no Step, so it cannot be read literally until it is renumbered.
 - **Open questions:** each is an issue on the project board: how an undo is tied to the delete
   it acknowledges (#68), the inbox count (#61), whether a superseded decision row gets a
   pointer to the row that replaced it (#24), and the docs root (#7).

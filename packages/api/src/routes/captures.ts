@@ -9,9 +9,12 @@ import {
   CAPTURE_VIEWS,
   type Capture,
   type CaptureCursor,
+  type CaptureProcessing,
+  dayStartAt,
   type IdGenerator,
   type NewTaskDraft,
   olderCutoff,
+  type ReplacedDescription,
   resolveClientTime,
   type TaskDetails,
   type Workspace,
@@ -46,10 +49,21 @@ const CaptureListJson = z
   })
   .openapi("CaptureList");
 
+const ReplacedJson = z
+  .object({
+    task_id: z.string(),
+    previous_description: z.string().nullable(),
+  })
+  .openapi("CaptureReplacedDescription");
+
 const ProcessedJson = z
   .object({
     capture: CaptureJson,
     tasks: z.array(TaskJson),
+    replaced: ReplacedJson.nullable().openapi({
+      description:
+        "The description that adding the capture's text wrote over, for an undo to put back",
+    }),
   })
   .openapi("CaptureProcessed");
 
@@ -99,11 +113,22 @@ const TaskDraft = z
   })
   .openapi("TaskDraft");
 
-const ProcessCapture = z
+const MakeTasks = z
   .strictObject({
     tasks: z.array(TaskDraft).max(200).optional(),
   })
-  .openapi("CaptureProcessing");
+  .openapi("CaptureIntoTasks");
+
+const AddToTask = z
+  .strictObject({
+    task_id: z.uuid({ version: "v7" }),
+    description: FreeText.openapi({
+      description: "What the user kept of the capture's text, written over the task's description",
+    }),
+  })
+  .openapi("CaptureIntoTask");
+
+const ProcessCapture = z.union([AddToTask, MakeTasks]).openapi("CaptureProcessing");
 
 function toCapture(capture: Capture): z.infer<typeof CaptureJson> {
   return {
@@ -122,8 +147,19 @@ function toCapture(capture: Capture): z.infer<typeof CaptureJson> {
   };
 }
 
-function toProcessed(capture: Capture, tasks: TaskDetails[]): z.infer<typeof ProcessedJson> {
-  return { capture: toCapture(capture), tasks: tasks.map(toTask) };
+function toProcessed(
+  capture: Capture,
+  tasks: TaskDetails[],
+  replaced: ReplacedDescription | null,
+): z.infer<typeof ProcessedJson> {
+  return {
+    capture: toCapture(capture),
+    tasks: tasks.map(toTask),
+    replaced:
+      replaced === null
+        ? null
+        : { task_id: replaced.taskId, previous_description: replaced.previousDescription },
+  };
 }
 
 const captureResponse = (description: string) => ({
@@ -237,10 +273,40 @@ const restoreCaptureRoute = createRoute({
   },
 });
 
+const ClearProcessedQuery = z.object({
+  before: z.iso.date().optional(),
+});
+
+const ClearedJson = z
+  .object({
+    cleared: z.int(),
+    deletion_token: z.string().nullable(),
+  })
+  .openapi("CapturesCleared");
+
+const clearProcessedRoute = createRoute({
+  method: "post",
+  path: "/captures/clear-processed",
+  summary: "Delete processed captures to the trash",
+  request: { query: ClearProcessedQuery },
+  responses: {
+    200: {
+      description: "How many captures went to the trash, and the token that undoes the clear",
+      content: { "application/json": { schema: ClearedJson } },
+    },
+    400: problemResponse("An invalid before date"),
+    401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
+    404: problemResponse("The workspace no longer exists"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
+  },
+});
+
 const processRoute = createRoute({
   method: "post",
   path: "/captures/{id}/process",
-  summary: "Process a capture into tasks, or dismiss it",
+  summary: "Process a capture into tasks, add its text to a task, or dismiss it",
   request: {
     params: CaptureParams,
     body: {
@@ -253,7 +319,7 @@ const processRoute = createRoute({
     400: problemResponse("Invalid processing input"),
     401: problemResponse("Missing or invalid token"),
     403: problemResponse("Address not allowed"),
-    404: problemResponse("The capture does not exist"),
+    404: problemResponse("The capture, or the task its text was addressed to, does not exist"),
     409: problemResponse("The capture has already been processed"),
     413: problemResponse("Request body too large"),
     429: problemResponse("Too many requests"),
@@ -339,6 +405,12 @@ function toDrafts(tasks: z.infer<typeof TaskDraft>[], ids: IdGenerator): NewTask
     deadline: task.deadline ?? null,
     alreadyDone: task.already_done ?? false,
   }));
+}
+
+function toProcessing(body: z.infer<typeof ProcessCapture>, ids: IdGenerator): CaptureProcessing {
+  return "task_id" in body
+    ? { kind: "task-text", taskId: body.task_id.toLowerCase(), description: body.description }
+    : { kind: "tasks", tasks: toDrafts(body.tasks ?? [], ids) };
 }
 export function capturesRoutes() {
   const routes = new OpenAPIHono<AppEnv>();
@@ -484,6 +556,14 @@ export function capturesRoutes() {
           : null;
       return c.json({ captures: page.map(toCapture), next_cursor: nextCursor }, 200);
     })
+    .openapi(clearProcessedRoute, async (c) => {
+      const query = c.req.valid("query");
+      const { repo, clock } = c.var.adapters;
+      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      const before = query.before === undefined ? null : dayStartAt(query.before, workspace);
+      const result = await repo.clearProcessedCaptures(workspace, before, clock.now());
+      return c.json({ cleared: result.cleared, deletion_token: result.deletionToken }, 200);
+    })
     .openapi(getRoute, async (c) => {
       const query = c.req.valid("query");
       const { repo } = c.var.adapters;
@@ -541,16 +621,19 @@ export function capturesRoutes() {
       const result = await repo.processCapture(
         workspace,
         c.req.param("id").toLowerCase(),
-        toDrafts(body.tasks ?? [], ids),
+        toProcessing(body, ids),
         clock.now(),
       );
       if (result.kind === "missing") {
         throw new HTTPException(404, { message: "The capture does not exist" });
       }
+      if (result.kind === "missing-task") {
+        throw new HTTPException(404, { message: "The task does not exist" });
+      }
       if (result.kind === "conflict") {
         throw new HTTPException(409, { message: "The capture has already been processed" });
       }
-      return c.json(toProcessed(result.capture, result.tasks), 200);
+      return c.json(toProcessed(result.capture, result.tasks, result.replaced), 200);
     })
     .openapi(reopenRoute, async (c) => {
       const { repo, clock } = c.var.adapters;

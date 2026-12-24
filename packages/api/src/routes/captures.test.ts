@@ -283,6 +283,27 @@ describe("GET /v1/captures", () => {
     });
   });
 
+  it("reads Processed and the trash newest first, because neither is a queue to drain", async () => {
+    const ids: string[] = [];
+    for (const offset of [3000, 2000, 1000]) {
+      const captured = await captureJson({ text: `At ${offset}`, captured_at: TEST_NOW - offset });
+      ids.push(((await captured.json()) as { id: string }).id);
+    }
+    for (const id of ids) {
+      await processCapture(id, {});
+    }
+    await app.request(`/v1/captures/${ids[0]}`, authorized({ method: "DELETE" }));
+    await app.request(`/v1/captures/${ids[1]}`, authorized({ method: "DELETE" }));
+
+    const processed = await app.request("/v1/captures?view=processed", authorized());
+    const processedBody = (await processed.json()) as { captures: { text: string }[] };
+    expect(processedBody.captures.map((capture) => capture.text)).toEqual(["At 1000"]);
+
+    const deleted = await app.request("/v1/captures?view=deleted", authorized());
+    const deletedBody = (await deleted.json()) as { captures: { text: string }[] };
+    expect(deletedBody.captures.map((capture) => capture.text)).toEqual(["At 2000", "At 3000"]);
+  });
+
   it("moves unprocessed captures past the cutoff into the older list", async () => {
     await captureJson({ text: "Old", captured_at: TEST_NOW - 15 * DAY });
     await captureJson({ text: "At the cutoff", captured_at: TEST_NOW - 14 * DAY });
@@ -497,6 +518,91 @@ describe("POST /v1/captures/{id}/process", () => {
     });
   });
 
+  it("writes the text the user kept over a chosen task's description", async () => {
+    const created = await app.request(
+      "/v1/tasks",
+      authorized({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          title: "Reply to the landlord",
+          description: "The old context",
+          first_step: "Draft it",
+        }),
+      }),
+    );
+    const task = (await created.json()) as { id: string };
+    const captured = await captureJson({ text: "Also mention the broken tap, and the window" });
+    const capture = (await captured.json()) as { id: string };
+
+    now = TEST_NOW + 1000;
+    const res = await processCapture(capture.id, {
+      task_id: task.id,
+      description: "Also mention the broken tap",
+    });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      capture: { id: capture.id, processed_at: now },
+      tasks: [],
+      replaced: { task_id: task.id, previous_description: "The old context" },
+    });
+    const read = await app.request(`/v1/tasks/${task.id}`, authorized());
+    await expect(read.json()).resolves.toMatchObject({
+      description: "Also mention the broken tap",
+      next_action: "Draft it",
+    });
+  });
+
+  it("names a task that had no description so an undo can clear it again", async () => {
+    const created = await app.request(
+      "/v1/tasks",
+      authorized({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title: "Bare task", first_step: "Start" }),
+      }),
+    );
+    const task = (await created.json()) as { id: string };
+    const captured = await captureJson({ text: "Some context" });
+    const capture = (await captured.json()) as { id: string };
+
+    const res = await processCapture(capture.id, {
+      task_id: task.id,
+      description: "Some context",
+    });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      replaced: { task_id: task.id, previous_description: null },
+    });
+  });
+
+  it("names no replaced description when processing only makes tasks", async () => {
+    const captured = await captureJson({ text: "A project" });
+    const capture = (await captured.json()) as { id: string };
+
+    const res = await processCapture(capture.id, {
+      tasks: [{ title: "Do it", first_step: "Start" }],
+    });
+
+    await expect(res.json()).resolves.toMatchObject({ replaced: null });
+  });
+
+  it("answers 404 when the task the text was addressed to does not exist", async () => {
+    const captured = await captureJson({ text: "Where does this go" });
+    const capture = (await captured.json()) as { id: string };
+
+    const res = await processCapture(capture.id, {
+      task_id: "0193c0de-0000-7000-8000-000000000999",
+      description: "Anything",
+    });
+
+    expect(res.status).toBe(404);
+    const read = await app.request(`/v1/captures/${capture.id}`, authorized());
+    await expect(read.json()).resolves.toMatchObject({ processed_at: null });
+  });
+
   it("refuses reopening a capture that was never processed", async () => {
     const captured = await captureJson({ text: "Inbox capture" });
     const capture = (await captured.json()) as { id: string };
@@ -514,6 +620,16 @@ describe("POST /v1/captures/{id}/process", () => {
     [{ tasks: [{ title: "Okay", first_step: "Start", extra: true }] }],
     [{ outcome: "reference" }],
     [{ extra: true }],
+    [{ task_id: "0193c0de-0000-7000-8000-000000000001" }],
+    [{ task_id: "not-a-uuid", description: "Text" }],
+    [{ task_id: "0193c0de-0000-7000-8000-000000000001", description: "a\u0000b" }],
+    [
+      {
+        task_id: "0193c0de-0000-7000-8000-000000000001",
+        description: "Text",
+        tasks: [{ title: "Okay", first_step: "Start" }],
+      },
+    ],
   ])("refuses %j", async (body) => {
     const captured = await captureJson({ text: "A capture" });
     const capture = (await captured.json()) as { id: string };
@@ -538,6 +654,77 @@ describe("POST /v1/captures/{id}/process", () => {
   it("answers 404 for an unknown capture", async () => {
     const res = await processCapture("0193c0de-0000-7000-8000-000000000999", {});
     expect(res.status).toBe(404);
+  });
+});
+
+describe("POST /v1/captures/clear-processed", () => {
+  const clearProcessed = (query = "") =>
+    app.request(`/v1/captures/clear-processed${query}`, authorized({ method: "POST" }));
+
+  const processedCapture = async (text: string, at: number) => {
+    const captured = await captureJson({ text, captured_at: at });
+    const capture = (await captured.json()) as { id: string };
+    now = at;
+    await processCapture(capture.id, {});
+    now = TEST_NOW;
+    return capture.id;
+  };
+
+  it("moves every processed capture to the trash and answers with the undo token", async () => {
+    const cleared = await processedCapture("Dealt with", TEST_NOW - DAY);
+    const captured = await captureJson({ text: "Still waiting" });
+    const waiting = (await captured.json()) as { id: string };
+
+    const res = await clearProcessed();
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { cleared: number; deletion_token: string };
+    expect(body.cleared).toBe(1);
+
+    const processed = await app.request("/v1/captures?view=processed", authorized());
+    await expect(processed.json()).resolves.toMatchObject({ captures: [] });
+    const trash = await app.request("/v1/captures?view=deleted", authorized());
+    await expect(trash.json()).resolves.toMatchObject({ captures: [{ id: cleared }] });
+    const inbox = await app.request("/v1/captures", authorized());
+    await expect(inbox.json()).resolves.toMatchObject({ captures: [{ id: waiting.id }] });
+
+    const restored = await app.request(
+      `/v1/captures/${cleared}/restore`,
+      authorized({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ deletion_token: body.deletion_token }),
+      }),
+    );
+    expect(restored.status).toBe(200);
+  });
+
+  it("keeps the receipts of work just done when given a before date", async () => {
+    const old = await processedCapture("Dealt with last week", TEST_NOW - 7 * DAY);
+    const today = await processedCapture("Done just now", TEST_NOW);
+
+    const res = await clearProcessed("?before=2026-12-19");
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({ cleared: 1 });
+    const processed = await app.request("/v1/captures?view=processed", authorized());
+    await expect(processed.json()).resolves.toMatchObject({ captures: [{ id: today }] });
+    const trash = await app.request("/v1/captures?view=deleted", authorized());
+    await expect(trash.json()).resolves.toMatchObject({ captures: [{ id: old }] });
+  });
+
+  it("answers with nothing cleared and no token when Processed is empty", async () => {
+    const res = await clearProcessed();
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({ cleared: 0, deletion_token: null });
+  });
+
+  it("refuses a before value that is not a date", async () => {
+    const res = await clearProcessed("?before=last%20week");
+
+    expect(res.status).toBe(400);
+    expect(res.headers.get("content-type")).toContain("application/problem+json");
   });
 });
 

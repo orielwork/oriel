@@ -76,3 +76,21 @@ export function isTimeZone(value: string): boolean {
     return false;
   }
 }
+
+export function dayStartAt(date: CalendarDate, settings: DaySettings): number {
+  // Searched against workspaceDay rather than computed from a zone offset. The start hour can
+  // be a clock reading its zone skips or repeats, where no offset names the boundary: the day
+  // then begins at the shift itself, or at the first of two readings. Asking the function that
+  // decides which day an instant belongs to is the only way the answer cannot disagree with it.
+  let low = midnightUtc(date) - 2 * DAY_MS;
+  let high = midnightUtc(date) + 2 * DAY_MS;
+  while (low < high) {
+    const middle = low + Math.floor((high - low) / 2);
+    if (workspaceDay(middle, settings) < date) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  return low;
+}

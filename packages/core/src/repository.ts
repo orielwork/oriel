@@ -37,6 +37,10 @@ export interface NewTaskDraft {
   alreadyDone: boolean;
 }
 
+export type CaptureProcessing =
+  | { kind: "tasks"; tasks: NewTaskDraft[] }
+  | { kind: "task-text"; taskId: string; description: string };
+
 export type TaskPosition =
   { kind: "end" } | { kind: "before"; id: string } | { kind: "after"; id: string };
 
@@ -95,6 +99,17 @@ export type CaptureMutation =
   | { kind: "missing" }
   | { kind: "conflict" };
 
+export interface ReplacedDescription {
+  taskId: string;
+  previousDescription: string | null;
+}
+
+export type CaptureProcessed =
+  | { kind: "ok"; capture: Capture; tasks: TaskDetails[]; replaced: ReplacedDescription | null }
+  | { kind: "missing" }
+  | { kind: "missing-task" }
+  | { kind: "conflict" };
+
 export type TaskMutation =
   | { kind: "ok"; details: TaskDetails }
   | { kind: "missing" }
@@ -112,6 +127,11 @@ export type TaskCreate =
 export interface CaptureCreate {
   capture: Capture;
   created: boolean;
+}
+
+export interface ClearedCaptures {
+  cleared: number;
+  deletionToken: string | null;
 }
 
 export interface NewSession {
@@ -188,9 +208,14 @@ export interface Repository {
   processCapture(
     workspace: Workspace,
     id: string,
-    tasks: NewTaskDraft[],
+    processing: CaptureProcessing,
     at: number,
-  ): Promise<CaptureMutation>;
+  ): Promise<CaptureProcessed>;
+  clearProcessedCaptures(
+    workspace: Workspace,
+    before: number | null,
+    at: number,
+  ): Promise<ClearedCaptures>;
   reopenCapture(workspace: Workspace, id: string, at: number): Promise<CaptureMutation>;
   createTask(workspace: Workspace, task: NewTask, at: number): Promise<TaskCreate>;
   getTask(workspaceId: string, id: string, includeDeleted: boolean): Promise<TaskDetails | null>;

@@ -331,6 +331,24 @@
           "next_cursor"
         ]
       },
+      "CapturesCleared": {
+        "type": "object",
+        "properties": {
+          "cleared": {
+            "type": "integer"
+          },
+          "deletion_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "cleared",
+          "deletion_token"
+        ]
+      },
       "RestoreCapture": {
         "type": "object",
         "properties": {
@@ -356,11 +374,15 @@
             "items": {
               "$ref": "#/components/schemas/Task"
             }
+          },
+          "replaced": {
+            "$ref": "#/components/schemas/CaptureReplacedDescription"
           }
         },
         "required": [
           "capture",
-          "tasks"
+          "tasks",
+          "replaced"
         ]
       },
       "Task": {
@@ -466,7 +488,57 @@
           "updated_at"
         ]
       },
+      "CaptureReplacedDescription": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "task_id": {
+            "type": "string"
+          },
+          "previous_description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "task_id",
+          "previous_description"
+        ],
+        "description": "The description that adding the capture's text wrote over, for an undo to put back"
+      },
       "CaptureProcessing": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/CaptureIntoTask"
+          },
+          {
+            "$ref": "#/components/schemas/CaptureIntoTasks"
+          }
+        ]
+      },
+      "CaptureIntoTask": {
+        "type": "object",
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string",
+            "description": "What the user kept of the capture's text, written over the task's description"
+          }
+        },
+        "required": [
+          "task_id",
+          "description"
+        ],
+        "additionalProperties": false
+      },
+      "CaptureIntoTasks": {
         "type": "object",
         "properties": {
           "tasks": {
@@ -1485,6 +1557,94 @@
         }
       }
     },
+    "/v1/captures/clear-processed": {
+      "post": {
+        "summary": "Delete processed captures to the trash",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": false,
+            "name": "before",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "How many captures went to the trash, and the token that undoes the clear",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapturesCleared"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An invalid before date",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Address not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace no longer exists",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Request timed out",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/captures/{id}": {
       "get": {
         "summary": "Read a capture",
@@ -1784,7 +1944,7 @@
     },
     "/v1/captures/{id}/process": {
       "post": {
-        "summary": "Process a capture into tasks, or dismiss it",
+        "summary": "Process a capture into tasks, add its text to a task, or dismiss it",
         "parameters": [
           {
             "schema": {
@@ -1848,7 +2008,7 @@
             }
           },
           "404": {
-            "description": "The capture does not exist",
+            "description": "The capture, or the task its text was addressed to, does not exist",
             "content": {
               "application/problem+json": {
                 "schema": {
