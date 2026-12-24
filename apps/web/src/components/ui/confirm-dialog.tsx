@@ -42,7 +42,7 @@ export function ConfirmDialog({
             const opener = openedFrom.current;
             // Confirming can remove the row the opener lived on, and focusing a detached node
             // puts focus nowhere, so leave Radix to its own fallback in that case.
-            if (opener !== null && opener.isConnected) {
+            if (opener?.isConnected === true) {
               event.preventDefault();
               opener.focus();
             }

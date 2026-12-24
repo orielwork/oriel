@@ -81,7 +81,7 @@ function ListError({ message, onRetry }: { message: string; onRetry: () => void 
   );
 }
 
-export function TaskList({ view }: { view: TaskView }) {
+export function TaskList({ view, selected }: { view: TaskView; selected: string | null }) {
   const query = useTasks(view);
   const status = useTaskStatus();
 
@@ -118,6 +118,7 @@ export function TaskList({ view }: { view: TaskView }) {
             key={task.id}
             task={task}
             view={view}
+            selected={task.id === selected}
             onComplete={(subject) => status.mutate({ id: subject.id, action: "complete" })}
             onDrop={(subject) => status.mutate({ id: subject.id, action: "drop" })}
             onReopen={(subject) => status.mutate({ id: subject.id, action: "reopen" })}

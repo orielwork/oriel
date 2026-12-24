@@ -1,4 +1,5 @@
 import { Check, CircleSlash, Ellipsis, Undo2 } from "lucide-react";
+import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -8,11 +9,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { tasksHref } from "./task-detail";
 import type { Task, TaskView } from "./use-tasks";
 
 interface TaskRowProps {
   task: Task;
   view: TaskView;
+  selected: boolean;
   onComplete: (task: Task) => void;
   onDrop: (task: Task) => void;
   onReopen: (task: Task) => void;
@@ -25,13 +28,28 @@ const statusLabels: Record<string, string> = {
   draft: "Unfinished",
 };
 
-export function TaskRow({ task, view, onComplete, onDrop, onReopen, onPromote }: TaskRowProps) {
+export function TaskRow({
+  task,
+  view,
+  selected,
+  onComplete,
+  onDrop,
+  onReopen,
+  onPromote,
+}: TaskRowProps) {
   const open = task.status === "open";
   const label = statusLabels[task.status];
 
   return (
     <li className="group/row flex items-start gap-1">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg px-2 py-1.5">
+      <Link
+        to={tasksHref(view, task.id)}
+        aria-current={selected ? "page" : undefined}
+        className={cn(
+          "flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg px-2 py-1.5 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50",
+          selected && "bg-muted",
+        )}
+      >
         <span
           className={cn("line-clamp-2 text-[13px] break-words", !open && "text-muted-foreground")}
         >
@@ -56,7 +74,7 @@ export function TaskRow({ task, view, onComplete, onDrop, onReopen, onPromote }:
             </>
           )}
         </span>
-      </div>
+      </Link>
 
       <div className="flex shrink-0 items-center gap-0.5 py-1.5">
         {task.status === "draft" ? (

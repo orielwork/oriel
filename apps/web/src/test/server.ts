@@ -4,6 +4,7 @@ import type { components } from "@/api/schema";
 
 type Capture = components["schemas"]["Capture"];
 type Task = components["schemas"]["Task"];
+type Step = components["schemas"]["Step"];
 
 function authorized(request: Request): boolean {
   return request.headers.get("Authorization") === "Bearer test-token";
@@ -61,6 +62,20 @@ export function taskFixture(overrides: Partial<Task> = {}): Task {
 
 export function taskList(tasks: Partial<Task>[], next_cursor: string | null = null) {
   return { tasks: tasks.map((task) => taskFixture(task)), next_cursor };
+}
+
+const baseStep: Step = {
+  id: "step-1",
+  task_id: "task-1",
+  content: "Start",
+  rank: "a0",
+  completed_at: null,
+  created_at: 0,
+  updated_at: 0,
+};
+
+export function stepFixture(overrides: Partial<Step> = {}): Step {
+  return { ...baseStep, ...overrides };
 }
 
 export const handlers = [
