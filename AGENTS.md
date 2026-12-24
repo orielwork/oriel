@@ -136,7 +136,8 @@ and `main` stay in step. Shared toolchain setup lives in `.github/actions/setup`
 
 _Rewrite this section (don't append) at the end of each task. Keep it under one screen._
 
-- **Done:** every v0.1 decision is settled and both specs agree with them. `packages/core` holds
+- **Done:** every v0.1 decision is settled, and the specs, the decision log and the proposals no
+  longer direct anything that contradicts them. `packages/core` holds
   the ports, domain types, capture/task/session state machines, steps, day and older-list logic,
   session durations, the client-time rule, rank generation and activity types. `packages/db` has
   eight tables, five migrations and the repository. `packages/api` serves workspace, captures,
@@ -174,6 +175,8 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   the step it opened on (#100); and whether `GET /v1/stats` stays in v0.1 (#101), where the spec
   says it is out and the code serves it, tested. Smaller ones: the undo-to-delete tie (#68), the
   inbox count (#61), pointers on superseded decision rows (#24), the docs root (#7), and
-  ordering/research questions #43 to #46. Corrections needing no ruling: #96 and #104.
+  ordering/research questions #43 to #46. Two decision rows still name activity types the
+  rebuild renamed (#104), which waits on #24 settling whether a row is corrected in place or
+  replaced, and what a downgrade promises is unanswered (#105).
   Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` cannot push or
   open its pull request (#11).

@@ -1420,9 +1420,11 @@ One that does not block anything:
   deliberate deletion rather than a lapse while summarising.
 - **Finished and irrelevant tasks are `complete` and `drop`**, which D31 already defines. Deletion
   is for removing data, not for finishing work.
-- **One reversal pattern**, D83's operation token applied uniformly, with a toast in the moment and
-  state recovery after. Text editing is the only genuinely irreversible operation and stays so in
-  v0.1.
+- **One reversal pattern: the response is replayed, and there is no operation token** [D98]. The
+  response names everything a reversal needs, so undo is an ordinary request made with ids the
+  caller already holds: nothing is stored and nothing expires server-side. `deletion_token` keeps
+  its own narrower job of matching a restore to its delete [D83]. A toast in the moment, state
+  recovery after. Text editing is the only genuinely irreversible operation and stays so in v0.1.
 - **Processed is not a waiting room and not the trash**, and dismissing is not deleting (section 5).
   Clearing Processed is a bulk delete to the trash, optionally age-filtered, rather than a second
   way to destroy things.
