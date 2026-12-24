@@ -139,15 +139,15 @@ and `main` stay in step. Shared toolchain setup lives in `.github/actions/setup`
 _Rewrite this section (don't append) at the end of each task. Keep it under one screen._
 
 - **Done:** every v0.1 decision is settled, and the specs, the decision log and the proposals no
-  longer direct anything that contradicts them. `packages/core` holds
-  the ports, domain types, capture/task/session state machines, steps, day and older-list logic,
-  session durations, the client-time rule, rank generation and activity types. `packages/db` has
+  longer direct anything that contradicts them. `packages/core` holds the ports, domain types,
+  capture/task/session state machines, steps, day and older-list logic, session durations, the
+  client-time rule, rank generation and activity types. `packages/db` has
   eight tables, five migrations and the repository. `packages/api` serves workspace, captures,
   tasks, steps, sessions, close, stats, activity erase and delete/restore, with bearer auth
   except health and OpenAPI. `apps/server` migrates, seeds `My Workspace`, cleans up, serves the
   web build at `/` with an SPA fallback, and drains on shutdown. **The capture and task surfaces
   are complete over HTTP**: all three processing shapes, the four capture views, clearing
-  Processed, and the six step endpoints. `pnpm check` is green (470 tests).
+  Processed, and the six step endpoints. `pnpm check` is green (472 tests).
 - **Five things that are easy to undo by accident:**
   - **Nothing links a capture to a task, in either direction.** The association lives in an
     activity row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -158,18 +158,21 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   - **Two list orders, one rule:** a queue you must drain reads oldest first, a pool you search
     reads newest first. Every view asserts its order across several rows.
   - **Delete events are written on permanent deletion only**, never on a soft delete.
-- **Web:** login, sidebar, session bar, settings, theme and motion work. Inbox reads the four
-  capture views, and processing asks for a first step it never pre-fills. Tasks, Stats, Focus and
-  Triage are placeholders.
+- **Web:** login, sidebar, session bar, settings, theme and motion work. All three capture views
+  read correctly: Inbox and Older oldest first, Processed newest first and saying when each was
+  dealt with, and Older stays out of the Inbox count. Processing asks for a first step it never
+  pre-fills. Tasks, Focus and Triage are placeholders. **The sidebar still carries a Stats row
+  the frontend decision log says to drop**, which is left alone because it is the visible half of
+  the unsettled question about whether the stats endpoint stays in v0.1 (#101).
 - **Repo furniture:** CI runs the two-branch flow and fails when either generated file is stale,
   `packages/api/openapi.json` or `apps/web/src/api/schema.d.ts`. Regenerate the second with
   `pnpm --filter @oriel/web api:types` after any route change. Deferred work lives on the project
   board, not in a file here. `pnpm branches:tidy` clears merged local branches.
 - **Next, in Step order:** delete against delete-permanently with the trash (#76), blocked on two
-  rulings, then the web side: the capture views (#78), the processing form (#79), a task's
-  description and steps (#80), Plan mode (#81), Close with the day-progress readout (#82) and
-  steps during a session (#83). The release (#33) follows. The web issues opened before the
-  rebuild (#60, #62, #64, #69, #70) have not been checked against the new flow.
+  rulings, then the processing form (#79), a task's description and steps (#80), Plan mode (#81),
+  Close with the day-progress readout (#82) and steps during a session (#83). The release (#33)
+  follows. The web issues opened before the rebuild (#60, #62, #64, #69, #70) have not been
+  checked against the new flow.
 - **Open questions, each an issue on the board.** Five decisions block or shape work: the
   restore-token contract (#94) and permanently deleting a standalone session (#95), both
   blocking the trash; which step changes move a task's status (#98); whether a session records
