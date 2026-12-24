@@ -13,7 +13,7 @@ import {
 import type { ComponentProps } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useAuth } from "@/features/auth/auth-provider";
-import { useInboxCount } from "@/features/items/use-inbox-count";
+import { useInboxCount } from "@/features/captures/use-inbox-count";
 import { useActiveSession } from "@/features/sessions/use-active-session";
 import {
   CAPTURE_SHORTCUT,

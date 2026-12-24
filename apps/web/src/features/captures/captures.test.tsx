@@ -4,16 +4,16 @@ import { delay, HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { rememberToken } from "@/lib/token";
 import { matchViewport, renderApp } from "@/test/render";
-import { itemDetail, itemFixture, itemList, server } from "@/test/server";
+import { captureFixture, captureList, server } from "@/test/server";
 
 afterEach(() => vi.unstubAllGlobals());
 
 const HOUR = 3_600_000;
 
-function listOf(items: Parameters<typeof itemList>[0], next: string | null = null) {
-  return http.get("*/v1/items", ({ request }) => {
+function listOf(captures: Parameters<typeof captureList>[0], next: string | null = null) {
+  return http.get("*/v1/captures", ({ request }) => {
     const view = new URL(request.url).searchParams.get("view") ?? "inbox";
-    return HttpResponse.json(view === "inbox" ? itemList(items, next) : itemList([]));
+    return HttpResponse.json(view === "inbox" ? captureList(captures, next) : captureList([]));
   });
 }
 
@@ -57,14 +57,14 @@ describe("inbox list", () => {
     rememberToken("test-token");
     let failing = true;
     server.use(
-      http.get("*/v1/items", () => {
+      http.get("*/v1/captures", () => {
         if (failing) {
           return HttpResponse.json(
             { title: "Server error", status: 500, detail: "The database is busy." },
             { status: 500 },
           );
         }
-        return HttpResponse.json(itemList([{ id: "a", text: "Buy milk" }]));
+        return HttpResponse.json(captureList([{ id: "a", text: "Buy milk" }]));
       }),
     );
     renderApp(["/inbox"]);
@@ -83,12 +83,12 @@ describe("inbox list", () => {
     const user = userEvent.setup();
     rememberToken("test-token");
     server.use(
-      http.get("*/v1/items", ({ request }) => {
+      http.get("*/v1/captures", ({ request }) => {
         const cursor = new URL(request.url).searchParams.get("cursor");
         return HttpResponse.json(
           cursor === null
-            ? itemList([{ id: "a", text: "First page" }], "cursor-1")
-            : itemList([{ id: "b", text: "Second page" }]),
+            ? captureList([{ id: "a", text: "First page" }], "cursor-1")
+            : captureList([{ id: "b", text: "Second page" }]),
         );
       }),
     );
@@ -105,71 +105,74 @@ describe("inbox list", () => {
 });
 
 describe("processing", () => {
-  it("processes an item into a task with its next action", async () => {
+  it("processes a capture into a task with its first step", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
     const bodies: unknown[] = [];
-    let items = [itemFixture({ id: "a", text: "Buy milk" })];
+    let captures = [captureFixture({ id: "a", text: "Buy milk" })];
     server.use(
-      http.get("*/v1/items", () => HttpResponse.json({ items, next_cursor: null })),
-      http.post("*/v1/items/:id/process", async ({ request, params }) => {
+      http.get("*/v1/captures", () => HttpResponse.json({ captures, next_cursor: null })),
+      http.post("*/v1/captures/:id/process", async ({ request, params }) => {
         bodies.push(await request.json());
-        items = [];
-        return HttpResponse.json(itemDetail({ id: String(params.id), outcome: "task" }));
+        captures = [];
+        return HttpResponse.json({
+          capture: captureFixture({ id: String(params.id), processed_at: 1 }),
+          tasks: [],
+        });
       }),
     );
     renderApp(["/inbox"]);
 
     await user.click(await screen.findByRole("button", { name: "Process" }));
-    await user.type(await screen.findByLabelText("Next action"), "Walk to the corner shop");
+    await user.type(await screen.findByLabelText("First step"), "Walk to the corner shop");
     await user.click(screen.getByRole("button", { name: "Create task" }));
 
     await waitFor(() =>
       expect(bodies).toEqual([
-        {
-          outcome: "task",
-          tasks: [{ title: "Buy milk", next_action: "Walk to the corner shop" }],
-        },
+        { tasks: [{ title: "Buy milk", first_step: "Walk to the corner shop" }] },
       ]),
     );
     await waitFor(() => expect(screen.queryByText("Buy milk")).not.toBeInTheDocument());
     expect(await screen.findByText("Task created, in the backlog.")).toBeInTheDocument();
   });
 
-  it("keeps an item as a reference from the row menu", async () => {
+  it("dismisses a capture from the row menu", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
     const bodies: unknown[] = [];
-    let items = [itemFixture({ id: "a", text: "A good article" })];
+    let captures = [captureFixture({ id: "a", text: "A good article" })];
     server.use(
-      http.get("*/v1/items", ({ request }) => {
+      http.get("*/v1/captures", ({ request }) => {
         const view = new URL(request.url).searchParams.get("view") ?? "inbox";
-        return HttpResponse.json({ items: view === "inbox" ? items : [], next_cursor: null });
+        return HttpResponse.json({ captures: view === "inbox" ? captures : [], next_cursor: null });
       }),
-      http.post("*/v1/items/:id/process", async ({ request, params }) => {
+      http.post("*/v1/captures/:id/process", async ({ request, params }) => {
         bodies.push(await request.json());
-        items = [];
-        return HttpResponse.json(itemDetail({ id: String(params.id), outcome: "reference" }));
+        captures = [];
+        return HttpResponse.json({
+          capture: captureFixture({ id: String(params.id), processed_at: 1 }),
+          tasks: [],
+        });
       }),
     );
     renderApp(["/inbox"]);
 
-    await user.click(await screen.findByRole("button", { name: "Item actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Keep as a reference" }));
+    await user.click(await screen.findByRole("button", { name: "Capture actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Dismiss" }));
 
-    await waitFor(() => expect(bodies).toEqual([{ outcome: "reference" }]));
-    expect(await screen.findByText("Kept as a reference, in the Archive.")).toBeInTheDocument();
+    await waitFor(() => expect(bodies).toEqual([{ tasks: [] }]));
+    expect(await screen.findByText("Dismissed.")).toBeInTheDocument();
   });
 
-  it("puts the item back when the server rejects the processing", async () => {
+  it("puts the capture back when the server rejects the processing", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
     server.use(
       listOf([{ id: "a", text: "Buy milk" }]),
-      http.post("*/v1/items/:id/process", () =>
+      http.post("*/v1/captures/:id/process", () =>
         HttpResponse.json(
           { title: "Unprocessable", status: 422, detail: "The title is blank." },
           { status: 422 },
@@ -179,6 +182,7 @@ describe("processing", () => {
     renderApp(["/inbox"]);
 
     await user.click(await screen.findByRole("button", { name: "Process" }));
+    await user.type(await screen.findByLabelText("First step"), "Walk to the shop");
     await user.click(await screen.findByRole("button", { name: "Create task" }));
 
     expect(await screen.findByText("The title is blank.")).toBeInTheDocument();
@@ -187,30 +191,30 @@ describe("processing", () => {
 });
 
 describe("deleting", () => {
-  it("offers an undo that restores the item with its deletion token", async () => {
+  it("offers an undo that restores the capture with its deletion token", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
     const restored: unknown[] = [];
-    let items = [itemFixture({ id: "a", text: "Buy milk" })];
+    let captures = [captureFixture({ id: "a", text: "Buy milk" })];
     server.use(
-      http.get("*/v1/items", () => HttpResponse.json({ items, next_cursor: null })),
-      http.delete("*/v1/items/:id", () => {
-        items = [];
+      http.get("*/v1/captures", () => HttpResponse.json({ captures, next_cursor: null })),
+      http.delete("*/v1/captures/:id", () => {
+        captures = [];
         return new HttpResponse(null, { status: 204 });
       }),
-      http.post("*/v1/items/:id/restore", async ({ request, params }) => {
+      http.post("*/v1/captures/:id/restore", async ({ request, params }) => {
         restored.push(await request.json());
-        items = [itemFixture({ id: String(params.id), text: "Buy milk" })];
-        return HttpResponse.json(itemFixture({ id: String(params.id) }));
+        captures = [captureFixture({ id: String(params.id), text: "Buy milk" })];
+        return HttpResponse.json(captureFixture({ id: String(params.id) }));
       }),
     );
     renderApp(["/inbox"]);
 
-    await user.click(await screen.findByRole("button", { name: "Item actions" }));
+    await user.click(await screen.findByRole("button", { name: "Capture actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
 
-    expect(await screen.findByText("Item deleted.")).toBeInTheDocument();
+    expect(await screen.findByText("Capture deleted.")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("Buy milk")).not.toBeInTheDocument());
 
     await user.click(screen.getByRole("button", { name: "Undo" }));
@@ -227,24 +231,24 @@ describe("archive", () => {
     rememberToken("test-token");
     const reopened: string[] = [];
     server.use(
-      http.get("*/v1/items", ({ request }) => {
+      http.get("*/v1/captures", ({ request }) => {
         const view = new URL(request.url).searchParams.get("view") ?? "inbox";
         return HttpResponse.json(
-          view === "archive"
-            ? itemList([{ id: "a", text: "A good article", outcome: "reference", processed_at: 1 }])
-            : itemList([]),
+          view === "processed"
+            ? captureList([{ id: "a", text: "A good article", processed_at: 1 }])
+            : captureList([]),
         );
       }),
-      http.post("*/v1/items/:id/reopen", ({ params }) => {
+      http.post("*/v1/captures/:id/reopen", ({ params }) => {
         reopened.push(String(params.id));
-        return HttpResponse.json(itemDetail({ id: String(params.id) }));
+        return HttpResponse.json(captureFixture({ id: String(params.id) }));
       }),
     );
-    renderApp(["/inbox?view=archive"]);
+    renderApp(["/inbox?view=processed"]);
 
-    const list = await screen.findByRole("list", { name: "Archive" });
+    const list = await screen.findByRole("list", { name: "Processed" });
     expect(within(list).getByText("A good article")).toBeInTheDocument();
-    expect(within(list).getByText("Reference")).toBeInTheDocument();
+    expect(within(list).getByText("Processed")).toBeInTheDocument();
 
     await user.click(within(list).getByRole("button", { name: "Reopen" }));
 
@@ -253,16 +257,16 @@ describe("archive", () => {
   });
 });
 
-describe("item detail", () => {
-  it("opens an item in a drawer on desktop", async () => {
+describe("capture detail", () => {
+  it("opens a capture in a drawer on desktop", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
     server.use(
       listOf([{ id: "a", text: "Read https://example.com/post" }]),
-      http.get("*/v1/items/:id", ({ params }) =>
+      http.get("*/v1/captures/:id", ({ params }) =>
         HttpResponse.json(
-          itemDetail({
+          captureFixture({
             id: String(params.id),
             text: "Read https://example.com/post",
             links: ["https://example.com/post"],
@@ -274,7 +278,7 @@ describe("item detail", () => {
 
     await user.click(within(await inboxList()).getByRole("link", { name: /Read https/ }));
 
-    await waitFor(() => expect(router.state.location.search).toBe("?item=a"));
+    await waitFor(() => expect(router.state.location.search).toBe("?capture=a"));
     const drawer = await screen.findByRole("dialog");
     expect(within(drawer).getByRole("link", { name: "https://example.com/post" })).toHaveAttribute(
       "href",
@@ -285,7 +289,7 @@ describe("item detail", () => {
     await waitFor(() => expect(router.state.location.search).toBe(""));
   });
 
-  it("opens an item as a page on a phone", async () => {
+  it("opens a capture as a page on a phone", async () => {
     matchViewport(false);
     const user = userEvent.setup();
     rememberToken("test-token");
@@ -307,16 +311,19 @@ describe("processing from the drawer", () => {
     const user = userEvent.setup();
     rememberToken("test-token");
     const bodies: unknown[] = [];
-    let items = [itemFixture({ id: "a", text: "Buy milk" })];
+    let captures = [captureFixture({ id: "a", text: "Buy milk" })];
     server.use(
-      http.get("*/v1/items", () => HttpResponse.json({ items, next_cursor: null })),
-      http.get("*/v1/items/:id", ({ params }) =>
-        HttpResponse.json(itemDetail({ id: String(params.id), text: "Buy milk" })),
+      http.get("*/v1/captures", () => HttpResponse.json({ captures, next_cursor: null })),
+      http.get("*/v1/captures/:id", ({ params }) =>
+        HttpResponse.json(captureFixture({ id: String(params.id), text: "Buy milk" })),
       ),
-      http.post("*/v1/items/:id/process", async ({ request, params }) => {
+      http.post("*/v1/captures/:id/process", async ({ request, params }) => {
         bodies.push(await request.json());
-        items = [];
-        return HttpResponse.json(itemDetail({ id: String(params.id), outcome: "task" }));
+        captures = [];
+        return HttpResponse.json({
+          capture: captureFixture({ id: String(params.id), processed_at: 1 }),
+          tasks: [],
+        });
       }),
     );
     const { router } = renderApp(["/inbox"]);
@@ -325,13 +332,11 @@ describe("processing from the drawer", () => {
     const drawer = await screen.findByRole("dialog");
     await user.click(within(drawer).getByRole("button", { name: "Process" }));
 
-    await user.type(await screen.findByLabelText("Next action"), "Walk to the shop");
+    await user.type(await screen.findByLabelText("First step"), "Walk to the shop");
     await user.click(screen.getByRole("button", { name: "Create task" }));
 
     await waitFor(() =>
-      expect(bodies).toEqual([
-        { outcome: "task", tasks: [{ title: "Buy milk", next_action: "Walk to the shop" }] },
-      ]),
+      expect(bodies).toEqual([{ tasks: [{ title: "Buy milk", first_step: "Walk to the shop" }] }]),
     );
     await waitFor(() => expect(router.state.location.search).toBe(""));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -343,64 +348,41 @@ describe("what the API will not do", () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
-    let items = [itemFixture({ id: "a", text: "Buy milk" })];
+    let captures = [captureFixture({ id: "a", text: "Buy milk" })];
     server.use(
-      http.get("*/v1/items", () => HttpResponse.json({ items, next_cursor: null })),
-      http.delete("*/v1/items/:id", () => {
-        items = [];
+      http.get("*/v1/captures", () => HttpResponse.json({ captures, next_cursor: null })),
+      http.delete("*/v1/captures/:id", () => {
+        captures = [];
         return new HttpResponse(null, { status: 204 });
       }),
-      http.get("*/v1/items/:id", () => HttpResponse.error()),
+      http.get("*/v1/captures/:id", () => HttpResponse.error()),
     );
     renderApp(["/inbox"]);
 
-    await user.click(await screen.findByRole("button", { name: "Item actions" }));
+    await user.click(await screen.findByRole("button", { name: "Capture actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
 
-    expect(await screen.findByText("Item deleted. Undo is not available.")).toBeInTheDocument();
+    expect(await screen.findByText("Capture deleted. Undo is not available.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("Buy milk")).not.toBeInTheDocument());
   });
 
-  it("does not offer to reopen an item that became a task", async () => {
+  it("offers to reopen a processed capture and says nothing about any task", async () => {
     matchViewport(true);
     rememberToken("test-token");
     server.use(
-      http.get("*/v1/items/:id", ({ params }) =>
+      http.get("*/v1/captures/:id", ({ params }) =>
         HttpResponse.json(
-          itemDetail({
-            id: String(params.id),
-            outcome: "task",
-            processed_at: 1,
-            tasks: [
-              {
-                id: "task-1",
-                item_id: "a",
-                title: "Buy milk",
-                next_action: "Walk to the corner shop",
-                trigger: null,
-                deadline: null,
-                planned_for: null,
-                rank: null,
-                status: "open",
-                times_carried: 0,
-                completed_at: null,
-                deleted_at: null,
-                deletion_token: null,
-                created_at: 0,
-                updated_at: 0,
-              },
-            ],
-          }),
+          captureFixture({ id: String(params.id), text: "Buy milk", processed_at: 1 }),
         ),
       ),
     );
-    renderApp(["/inbox?item=a"]);
+    renderApp(["/inbox?capture=a"]);
 
     const drawer = await screen.findByRole("dialog");
-    expect(await within(drawer).findByText("Walk to the corner shop")).toBeInTheDocument();
-    expect(within(drawer).queryByRole("button", { name: "Reopen" })).not.toBeInTheDocument();
+    expect(await within(drawer).findByRole("button", { name: "Reopen" })).toBeInTheDocument();
     expect(within(drawer).queryByRole("button", { name: "Process" })).not.toBeInTheDocument();
+    expect(within(drawer).queryByText("Tasks")).not.toBeInTheDocument();
   });
 
   it("gives focus back to the row when the drawer closes", async () => {
@@ -421,31 +403,34 @@ describe("what the API will not do", () => {
 });
 
 describe("optimistic rollback", () => {
-  it("puts back only the item whose delete failed", async () => {
+  it("puts back only the capture whose delete failed", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
-    let items = [
-      itemFixture({ id: "a", text: "Keep me" }),
-      itemFixture({ id: "b", text: "File me away" }),
+    let captures = [
+      captureFixture({ id: "a", text: "Keep me" }),
+      captureFixture({ id: "b", text: "File me away" }),
     ];
     let listed = 0;
     server.use(
-      http.get("*/v1/items", async () => {
+      http.get("*/v1/captures", async () => {
         listed += 1;
         if (listed > 1) {
           await delay(400);
         }
-        return HttpResponse.json({ items, next_cursor: null });
+        return HttpResponse.json({ captures, next_cursor: null });
       }),
-      http.post("*/v1/items/:id/process", () => {
-        items = items.filter((item) => item.id !== "b");
-        return HttpResponse.json(itemDetail({ id: "b", outcome: "reference" }));
+      http.post("*/v1/captures/:id/process", () => {
+        captures = captures.filter((capture) => capture.id !== "b");
+        return HttpResponse.json({
+          capture: captureFixture({ id: "b", processed_at: 1 }),
+          tasks: [],
+        });
       }),
-      http.delete("*/v1/items/:id", async () => {
+      http.delete("*/v1/captures/:id", async () => {
         await delay(150);
         return HttpResponse.json(
-          { title: "Conflict", status: 409, detail: "The item is in a session." },
+          { title: "Conflict", status: 409, detail: "The capture is in a session." },
           { status: 409 },
         );
       }),
@@ -456,13 +441,13 @@ describe("optimistic rollback", () => {
     const rowOf = (text: string) =>
       within(within(list).getByText(text).closest("li") as HTMLElement);
 
-    await user.click(rowOf("Keep me").getByRole("button", { name: "Item actions" }));
+    await user.click(rowOf("Keep me").getByRole("button", { name: "Capture actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
 
-    await user.click(rowOf("File me away").getByRole("button", { name: "Item actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Keep as a reference" }));
+    await user.click(rowOf("File me away").getByRole("button", { name: "Capture actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Dismiss" }));
 
-    expect(await screen.findByText("The item is in a session.")).toBeInTheDocument();
+    expect(await screen.findByText("The capture is in a session.")).toBeInTheDocument();
     const after = within(await inboxList());
     expect(after.getByText("Keep me")).toBeInTheDocument();
     expect(after.queryByText("File me away")).not.toBeInTheDocument();
@@ -474,21 +459,21 @@ describe("optimistic rollback", () => {
     rememberToken("test-token");
     let reopens = 0;
     server.use(
-      http.get("*/v1/items", ({ request }) => {
+      http.get("*/v1/captures", ({ request }) => {
         const view = new URL(request.url).searchParams.get("view") ?? "inbox";
         return HttpResponse.json(
-          view === "archive"
-            ? itemList([{ id: "a", text: "A good article", outcome: "reference" }])
-            : itemList([]),
+          view === "processed"
+            ? captureList([{ id: "a", text: "A good article", processed_at: 1 }])
+            : captureList([]),
         );
       }),
-      http.post("*/v1/items/:id/reopen", async () => {
+      http.post("*/v1/captures/:id/reopen", async () => {
         reopens += 1;
         await delay(200);
-        return HttpResponse.json(itemDetail({ id: "a" }));
+        return HttpResponse.json(captureFixture({ id: "a" }));
       }),
     );
-    renderApp(["/inbox?view=archive"]);
+    renderApp(["/inbox?view=processed"]);
 
     const reopen = await screen.findByRole("button", { name: "Reopen" });
     await user.click(reopen);

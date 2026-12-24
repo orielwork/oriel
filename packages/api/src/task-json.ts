@@ -1,12 +1,15 @@
 import { z } from "@hono/zod-openapi";
-import { TASK_STATUSES, type Task } from "@oriel/core";
+import { nextAction, TASK_STATUSES, type TaskDetails } from "@oriel/core";
 
 export const TaskJson = z
   .object({
     id: z.string(),
-    item_id: z.string().nullable(),
     title: z.string(),
-    next_action: z.string(),
+    description: z.string().nullable(),
+    next_action: z
+      .string()
+      .nullable()
+      .openapi({ description: "The first incomplete step, or null when none is outstanding" }),
     trigger: z.string().nullable(),
     deadline: z.iso.date().nullable(),
     planned_for: z.iso.date().nullable(),
@@ -28,12 +31,12 @@ export const TaskText = z
 
 export const FreeText = z.string().refine((value) => !value.includes("\0"), "must not contain NUL");
 
-export function toTask(task: Task): z.infer<typeof TaskJson> {
+export function toTask({ task, steps }: TaskDetails): z.infer<typeof TaskJson> {
   return {
     id: task.id,
-    item_id: task.itemId,
     title: task.title,
-    next_action: task.nextAction,
+    description: task.description,
+    next_action: nextAction(steps)?.content ?? null,
     trigger: task.trigger,
     deadline: task.deadline,
     planned_for: task.plannedFor,

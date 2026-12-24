@@ -28,8 +28,8 @@ describe("GET /v1/workspace", () => {
       name: "My Workspace",
       time_zone: "UTC",
       day_start_hour: 4,
-      archive_after_days: 14,
-      purge_after_days: 30,
+      older_after_days: 14,
+      purge_after_days: null,
       payload_retention_days: 30,
       last_purged_at: null,
       created_at: TEST_NOW,
@@ -46,7 +46,7 @@ describe("PATCH /v1/workspace", () => {
     await expect(res.json()).resolves.toMatchObject({
       time_zone: "Africa/Accra",
       day_start_hour: 5,
-      archive_after_days: 14,
+      older_after_days: 14,
     });
     expect(await (await app.request("/v1/workspace", authorized())).json()).toMatchObject({
       time_zone: "Africa/Accra",
@@ -77,7 +77,7 @@ describe("PATCH /v1/workspace", () => {
     [{ name: "x".repeat(101) }, "name"],
     [{ time_zone: "Mars/Olympus_Mons" }, "time_zone"],
     [{ day_start_hour: 24 }, "day_start_hour"],
-    [{ archive_after_days: 0 }, "archive_after_days"],
+    [{ older_after_days: 0 }, "older_after_days"],
     [{ purge_after_days: 1.5 }, "purge_after_days"],
     [{ admin: true }, "admin"],
   ])("refuses %j", async (body, field) => {

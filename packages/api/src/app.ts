@@ -6,8 +6,8 @@ import { errorHandler, notFoundHandler, problem, titleFor } from "@api/http/prob
 import { rateLimit } from "@api/http/rate-limit";
 import { BEARER, OPENAPI_PATH, openApiConfig, openApiDocumentRoute } from "@api/openapi";
 import { activityRoutes } from "@api/routes/activity";
+import { capturesRoutes } from "@api/routes/captures";
 import { healthRoute } from "@api/routes/health";
-import { itemsRoutes } from "@api/routes/items";
 import { sessionsRoutes } from "@api/routes/sessions";
 import { tasksRoutes } from "@api/routes/tasks";
 import { workspaceRoutes } from "@api/routes/workspace";
@@ -140,7 +140,7 @@ export function createApp(adapters: Adapters, options: HttpOptions = {}) {
   app.openAPIRegistry.registerPath(openApiDocumentRoute);
   app.route("/v1", healthRoute());
   app.route("/v1", workspaceRoutes());
-  app.route("/v1", itemsRoutes());
+  app.route("/v1", capturesRoutes());
   app.route("/v1", tasksRoutes());
   app.route("/v1", sessionsRoutes());
   app.route("/v1", activityRoutes());

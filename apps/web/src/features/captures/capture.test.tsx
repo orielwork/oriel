@@ -7,16 +7,16 @@ import { matchViewport, renderApp } from "@/test/render";
 import { server } from "@/test/server";
 
 describe("capture", () => {
-  it("captures an item from the sidebar and from the shortcut", async () => {
+  it("captures a capture from the sidebar and from the shortcut", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     const captured: string[] = [];
     rememberToken("test-token");
     server.use(
-      http.post("*/v1/items", async ({ request }) => {
+      http.post("*/v1/captures", async ({ request }) => {
         const body = (await request.json()) as { text: string };
         captured.push(body.text);
-        return HttpResponse.json({ id: "item-1", text: body.text }, { status: 201 });
+        return HttpResponse.json({ id: "capture-1", text: body.text }, { status: 201 });
       }),
     );
     renderApp(["/tasks"]);
@@ -40,7 +40,7 @@ describe("capture", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     rememberToken("test-token");
     server.use(
-      http.post("*/v1/items", () =>
+      http.post("*/v1/captures", () =>
         HttpResponse.json(
           { title: "Too long", status: 422, detail: "The text is too long." },
           { status: 422 },

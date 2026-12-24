@@ -1,7 +1,8 @@
 import type { ActivityEvent, DailyStats, ManualActivityType } from "@core/activity";
+import type { Capture, CaptureView } from "@core/capture";
 import type { CalendarDate } from "@core/day";
-import type { Item, ItemOutcome, ItemView } from "@core/item";
 import type { Session, SessionEvent } from "@core/session";
+import type { Step } from "@core/step";
 import type { Task, TaskStatusAction, TaskView } from "@core/task";
 import type { Workspace } from "@core/workspace";
 
@@ -11,14 +12,15 @@ export type WorkspaceChanges = Partial<
     | "name"
     | "timeZone"
     | "dayStartHour"
-    | "archiveAfterDays"
+    | "olderAfterDays"
     | "purgeAfterDays"
     | "payloadRetentionDays"
   >
 >;
 
-export interface NewItem {
+export interface NewCapture {
   id: string;
+  title: string | null;
   text: string;
   source: string;
   payload: unknown;
@@ -29,10 +31,10 @@ export interface NewItem {
 export interface NewTaskDraft {
   id: string;
   title: string;
-  nextAction: string;
-  trigger: string | null;
+  description: string | null;
+  firstStep: string;
   deadline: CalendarDate | null;
-  plannedFor: CalendarDate | null;
+  alreadyDone: boolean;
 }
 
 export type TaskPosition =
@@ -41,23 +43,25 @@ export type TaskPosition =
 export interface NewTask {
   id: string;
   title: string;
-  nextAction: string;
+  description: string | null;
+  firstStep: string | null;
   trigger: string | null;
   deadline: CalendarDate | null;
   plannedFor: CalendarDate | null;
+  status: Extract<Task["status"], "draft" | "open" | "done">;
   position?: TaskPosition;
 }
 
 export interface TaskChanges {
   title?: string;
-  nextAction?: string;
+  description?: string | null;
   trigger?: string | null;
   deadline?: CalendarDate | null;
   plannedFor?: CalendarDate | null;
   position?: TaskPosition;
 }
 
-export interface ItemCursor {
+export interface CaptureCursor {
   createdAt: number;
   id: string;
 }
@@ -65,12 +69,12 @@ export interface ItemCursor {
 export type TaskCursor =
   { kind: "rank"; rank: string | null; id: string } | { kind: "time"; at: number; id: string };
 
-export interface ItemListQuery {
-  view: ItemView;
+export interface CaptureListQuery {
+  view: CaptureView;
   cutoff: number;
   includeDeleted: boolean;
   limit: number;
-  after?: ItemCursor;
+  after?: CaptureCursor;
 }
 
 export interface TaskListQuery {
@@ -81,28 +85,31 @@ export interface TaskListQuery {
   after?: TaskCursor;
 }
 
-export interface ItemDetails {
-  item: Item;
-  tasks: Task[];
+export interface TaskDetails {
+  task: Task;
+  steps: Step[];
 }
 
-export type ItemMutation =
-  { kind: "ok"; item: Item; tasks: Task[] } | { kind: "missing" } | { kind: "conflict" };
+export type CaptureMutation =
+  | { kind: "ok"; capture: Capture; tasks: TaskDetails[] }
+  | { kind: "missing" }
+  | { kind: "conflict" };
 
 export type TaskMutation =
-  | { kind: "ok"; task: Task }
+  | { kind: "ok"; details: TaskDetails }
   | { kind: "missing" }
   | { kind: "conflict" }
   | { kind: "missing-reference" }
   | { kind: "invalid-position" };
 
 export type TaskCreate =
-  | { kind: "ok"; task: Task; created: boolean }
+  | { kind: "ok"; details: TaskDetails; created: boolean }
+  | { kind: "missing-step" }
   | { kind: "missing-reference" }
   | { kind: "invalid-position" };
 
-export interface ItemCapture {
-  item: Item;
+export interface CaptureCreate {
+  capture: Capture;
   created: boolean;
 }
 
@@ -174,20 +181,19 @@ export interface CleanupResult {
 export interface Repository {
   workspace(id: string): Promise<Workspace | null>;
   updateWorkspace(id: string, changes: WorkspaceChanges, at: number): Promise<Workspace | null>;
-  createItem(workspace: Workspace, item: NewItem): Promise<ItemCapture>;
-  getItem(workspaceId: string, id: string, includeDeleted: boolean): Promise<ItemDetails | null>;
-  listItems(workspaceId: string, query: ItemListQuery): Promise<Item[]>;
-  processItem(
+  createCapture(workspace: Workspace, capture: NewCapture): Promise<CaptureCreate>;
+  getCapture(workspaceId: string, id: string, includeDeleted: boolean): Promise<Capture | null>;
+  listCaptures(workspaceId: string, query: CaptureListQuery): Promise<Capture[]>;
+  processCapture(
     workspace: Workspace,
     id: string,
-    outcome: ItemOutcome,
     tasks: NewTaskDraft[],
     at: number,
-  ): Promise<ItemMutation>;
-  reopenItem(workspace: Workspace, id: string, at: number): Promise<ItemMutation>;
+  ): Promise<CaptureMutation>;
+  reopenCapture(workspace: Workspace, id: string, at: number): Promise<CaptureMutation>;
   createTask(workspace: Workspace, task: NewTask, at: number): Promise<TaskCreate>;
-  getTask(workspaceId: string, id: string, includeDeleted: boolean): Promise<Task | null>;
-  listTasks(workspaceId: string, query: TaskListQuery): Promise<Task[]>;
+  getTask(workspaceId: string, id: string, includeDeleted: boolean): Promise<TaskDetails | null>;
+  listTasks(workspaceId: string, query: TaskListQuery): Promise<TaskDetails[]>;
   updateTask(
     workspace: Workspace,
     id: string,
@@ -226,20 +232,20 @@ export interface Repository {
     at: number,
   ): Promise<DailyStats[]>;
   eraseActivity(workspaceId: string): Promise<void>;
-  deleteItem(workspace: Workspace, id: string, at: number): Promise<DeleteMutation>;
-  restoreItem(
+  deleteCapture(workspace: Workspace, id: string, at: number): Promise<DeleteMutation>;
+  restoreCapture(
     workspace: Workspace,
     id: string,
     token: string,
     at: number,
-  ): Promise<RestoreMutation<Item>>;
+  ): Promise<RestoreMutation<Capture>>;
   deleteTask(workspace: Workspace, id: string, at: number): Promise<DeleteMutation>;
   restoreTask(
     workspace: Workspace,
     id: string,
     token: string,
     at: number,
-  ): Promise<RestoreMutation<Task>>;
+  ): Promise<RestoreMutation<TaskDetails>>;
   deleteSession(workspace: Workspace, id: string, at: number): Promise<DeleteMutation>;
   restoreSession(
     workspace: Workspace,

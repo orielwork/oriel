@@ -1,25 +1,24 @@
 import type { CalendarDate } from "@core/day";
-import { type Transition, type TransitionTable, transition } from "@core/transition";
-import { generateKeyBetween } from "fractional-indexing";
+import { REJECTED, type Transition, type TransitionTable, transition } from "@core/transition";
 
-export const TASK_STATUSES = ["open", "done", "dropped"] as const;
+export const TASK_STATUSES = ["draft", "open", "done", "dropped"] as const;
 
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
-export type TaskAction = "complete" | "drop" | "reopen" | "plan" | "unplan";
+export type TaskAction =
+  "promote" | "complete" | "drop" | "reopen" | "add_step" | "plan" | "unplan";
 
-export type TaskStatusAction = "complete" | "drop" | "reopen";
+export type TaskStatusAction = "promote" | "complete" | "drop" | "reopen";
 
-export const TASK_VIEWS = ["today", "backlog", "done"] as const;
+export const TASK_VIEWS = ["today", "backlog", "done", "drafts", "deleted"] as const;
 
 export type TaskView = (typeof TASK_VIEWS)[number];
 
 export interface Task {
   id: string;
   workspaceId: string;
-  itemId: string | null;
   title: string;
-  nextAction: string;
+  description: string | null;
   trigger: string | null;
   deadline: CalendarDate | null;
   plannedFor: CalendarDate | null;
@@ -34,20 +33,25 @@ export interface Task {
 }
 
 const TASK_TRANSITIONS = {
+  draft: { promote: "open" },
   open: {
     complete: "done",
     drop: "dropped",
     plan: "open",
     unplan: "open",
   },
-  done: { reopen: "open" },
+  done: { reopen: "open", add_step: "open" },
   dropped: { reopen: "open" },
 } as const satisfies TransitionTable<TaskStatus, TaskAction>;
 
-export function taskTransition(from: TaskStatus, action: TaskAction): Transition<TaskStatus> {
-  return transition(TASK_TRANSITIONS, from, action);
-}
-
-export function rankBetween(before: string | null, after: string | null): string {
-  return generateKeyBetween(before, after);
+// "An open task has at least one incomplete step" spans two tables, which a SQLite check
+// constraint cannot, so every arrival at `open` is gated here instead.
+export function taskTransition(
+  from: TaskStatus,
+  action: TaskAction,
+  hasIncompleteStep: boolean,
+): Transition<TaskStatus> {
+  const next = transition(TASK_TRANSITIONS, from, action);
+  if (!next.allowed || next.state !== "open") return next;
+  return hasIncompleteStep ? next : REJECTED;
 }

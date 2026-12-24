@@ -184,18 +184,18 @@ export interface paths {
         };
         trace?: never;
     };
-    "/v1/items": {
+    "/v1/captures": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List items in the inbox or archive */
+        /** List captures in the inbox, the older list, Processed or the trash */
         get: {
             parameters: {
                 query?: {
-                    view?: "inbox" | "archive";
+                    view?: "inbox" | "older" | "processed" | "deleted";
                     cursor?: string;
                     limit?: number;
                     deleted?: "true" | "false";
@@ -206,13 +206,13 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Items oldest first, with a cursor for the next page */
+                /** @description Captures, oldest first to drain and newest first to search */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ItemList"];
+                        "application/json": components["schemas"]["CaptureList"];
                     };
                 };
                 /** @description An invalid cursor or query */
@@ -272,7 +272,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Capture an item */
+        /** Capture something */
         post: {
             parameters: {
                 query?: never;
@@ -282,28 +282,28 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["Capture"];
+                    "application/json": components["schemas"]["CaptureInput"];
                     "application/x-www-form-urlencoded": components["schemas"]["CaptureForm"];
                     "text/plain": string;
                 };
             };
             responses: {
-                /** @description The item with that id already exists */
+                /** @description The capture with that id already exists */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Item"];
+                        "application/json": components["schemas"]["Capture"];
                     };
                 };
-                /** @description The captured item */
+                /** @description The new capture */
                 201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Item"];
+                        "application/json": components["schemas"]["Capture"];
                     };
                 };
                 /** @description Missing text and url, invalid url or timestamp, or unsupported content type */
@@ -341,14 +341,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/items/{id}": {
+    "/v1/captures/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Read an item with its tasks */
+        /** Read a capture */
         get: {
             parameters: {
                 query?: {
@@ -362,16 +362,16 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description The item and its tasks */
+                /** @description The capture */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ItemDetail"];
+                        "application/json": components["schemas"]["Capture"];
                     };
                 };
-                /** @description An invalid item id */
+                /** @description An invalid capture id */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -398,7 +398,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The item does not exist */
+                /** @description The capture does not exist */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -429,7 +429,7 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** Delete an item */
+        /** Delete a capture to the trash */
         delete: {
             parameters: {
                 query?: never;
@@ -441,14 +441,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description The item was deleted */
+                /** @description The capture was deleted */
                 204: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description An invalid item id */
+                /** @description An invalid capture id */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -475,7 +475,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The item does not exist */
+                /** @description The capture does not exist */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -509,7 +509,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/items/{id}/restore": {
+    "/v1/captures/{id}/restore": {
         parameters: {
             query?: never;
             header?: never;
@@ -518,7 +518,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Restore a deleted item */
+        /** Restore a deleted capture */
         post: {
             parameters: {
                 query?: never;
@@ -530,20 +530,20 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["RestoreItem"];
+                    "application/json": components["schemas"]["RestoreCapture"];
                 };
             };
             responses: {
-                /** @description The restored item */
+                /** @description The restored capture */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Item"];
+                        "application/json": components["schemas"]["Capture"];
                     };
                 };
-                /** @description An invalid item id or restore input */
+                /** @description An invalid capture id or restore input */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -570,7 +570,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The item does not exist */
+                /** @description The capture does not exist */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -579,7 +579,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The item is not deleted or the deletion token does not match */
+                /** @description The capture is not deleted or the deletion token does not match */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -623,7 +623,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/items/{id}/process": {
+    "/v1/captures/{id}/process": {
         parameters: {
             query?: never;
             header?: never;
@@ -632,7 +632,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Process an item */
+        /** Process a capture into tasks, or dismiss it */
         post: {
             parameters: {
                 query?: never;
@@ -644,17 +644,17 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["ItemProcessing"];
+                    "application/json": components["schemas"]["CaptureProcessing"];
                 };
             };
             responses: {
-                /** @description The processed item and any tasks it created */
+                /** @description The processed capture and every task it created */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ItemDetail"];
+                        "application/json": components["schemas"]["CaptureProcessed"];
                     };
                 };
                 /** @description Invalid processing input */
@@ -684,7 +684,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The item does not exist */
+                /** @description The capture does not exist */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -693,7 +693,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The item is not in the inbox */
+                /** @description The capture has already been processed */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -737,7 +737,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/items/{id}/reopen": {
+    "/v1/captures/{id}/reopen": {
         parameters: {
             query?: never;
             header?: never;
@@ -746,7 +746,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reopen a processed item */
+        /** Reopen a processed capture */
         post: {
             parameters: {
                 query?: never;
@@ -758,16 +758,16 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description The reopened item */
+                /** @description The reopened capture */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ItemDetail"];
+                        "application/json": components["schemas"]["Capture"];
                     };
                 };
-                /** @description An invalid item id */
+                /** @description An invalid capture id */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -794,7 +794,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The item does not exist */
+                /** @description The capture does not exist */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -803,7 +803,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The item cannot be reopened from its current outcome */
+                /** @description The capture was never processed */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -849,7 +849,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    view?: "today" | "backlog" | "done";
+                    view?: "today" | "backlog" | "done" | "drafts" | "deleted";
                     cursor?: string;
                     limit?: number;
                     deleted?: "true" | "false";
@@ -1573,6 +1573,107 @@ export interface paths {
                     };
                 };
                 /** @description The task cannot be reopened from its current status */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Too many requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Request timed out */
+                504: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tasks/{id}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take a draft to open */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The promoted task */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Task"];
+                    };
+                };
+                /** @description An invalid task id */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or invalid token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Address not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description The task does not exist */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description The task is not a draft, or has no step to start on */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2784,11 +2885,11 @@ export interface components {
             time_zone: string;
             /** @description Hours before this still belong to the previous day */
             day_start_hour: number;
-            /** @description Unprocessed items older than this move from the inbox to the archive */
-            archive_after_days: number;
-            /** @description How long a deleted record can be restored before it is purged */
-            purge_after_days: number;
-            /** @description How long an item's raw payload is kept */
+            /** @description Unprocessed captures older than this move from the inbox to the older list */
+            older_after_days: number;
+            /** @description How long the trash keeps a record before emptying it, or null for never */
+            purge_after_days: number | null;
+            /** @description How long a capture's raw payload is kept */
             payload_retention_days: number;
             /** @description When a purge last removed rows, or null if none has */
             last_purged_at: number | null;
@@ -2809,18 +2910,17 @@ export interface components {
             name?: string;
             time_zone?: string;
             day_start_hour?: number;
-            archive_after_days?: number;
-            purge_after_days?: number;
+            older_after_days?: number;
+            purge_after_days?: number | null;
             payload_retention_days?: number;
         };
-        Item: {
+        Capture: {
             id: string;
+            title: string | null;
             text: string;
             source: string;
             payload?: unknown;
             payload_expires_at: number | null;
-            /** @enum {string|null} */
-            outcome: "task" | "reference" | "discarded" | "done_now" | null;
             processed_at: number | null;
             deleted_at: number | null;
             deletion_token: string | null;
@@ -2828,9 +2928,10 @@ export interface components {
             updated_at: number;
             links: string[];
         };
-        Capture: {
+        CaptureInput: {
             /** Format: uuid */
             id?: string;
+            title?: string;
             text?: string;
             url?: string;
             captured_at?: number;
@@ -2843,37 +2944,30 @@ export interface components {
         };
         CaptureForm: {
             id?: string;
+            title?: string;
             text?: string;
             url?: string;
             captured_at?: string;
             /** @enum {string} */
             source?: "http" | "share" | "interruption";
         };
-        ItemList: {
-            items: components["schemas"]["Item"][];
+        CaptureList: {
+            captures: components["schemas"]["Capture"][];
             next_cursor: string | null;
         };
-        ItemDetail: {
-            id: string;
-            text: string;
-            source: string;
-            payload?: unknown;
-            payload_expires_at: number | null;
-            /** @enum {string|null} */
-            outcome: "task" | "reference" | "discarded" | "done_now" | null;
-            processed_at: number | null;
-            deleted_at: number | null;
-            deletion_token: string | null;
-            created_at: number;
-            updated_at: number;
-            links: string[];
+        RestoreCapture: {
+            deletion_token: string;
+        };
+        CaptureProcessed: {
+            capture: components["schemas"]["Capture"];
             tasks: components["schemas"]["Task"][];
         };
         Task: {
             id: string;
-            item_id: string | null;
             title: string;
-            next_action: string;
+            description: string | null;
+            /** @description The first incomplete step, or null when none is outstanding */
+            next_action: string | null;
             trigger: string | null;
             /** Format: date */
             deadline: string | null;
@@ -2881,7 +2975,7 @@ export interface components {
             planned_for: string | null;
             rank: string | null;
             /** @enum {string} */
-            status: "open" | "done" | "dropped";
+            status: "draft" | "open" | "done" | "dropped";
             times_carried: number;
             completed_at: number | null;
             deleted_at: number | null;
@@ -2889,39 +2983,35 @@ export interface components {
             created_at: number;
             updated_at: number;
         };
-        RestoreItem: {
-            deletion_token: string;
-        };
-        ItemProcessing: components["schemas"]["ProcessTaskItem"] | components["schemas"]["ProcessNonTaskItem"];
-        ProcessTaskItem: {
-            /** @enum {string} */
-            outcome: "task";
-            tasks: components["schemas"]["TaskDraft"][];
+        CaptureProcessing: {
+            tasks?: components["schemas"]["TaskDraft"][];
         };
         TaskDraft: {
             title: string;
-            next_action?: string;
-            trigger?: string | null;
+            description?: string | null;
+            /** @description The one field processing never pre-fills, because writing it is the plan */
+            first_step: string;
             /** Format: date */
             deadline?: string | null;
-            /** Format: date */
-            planned_for?: string | null;
-        };
-        ProcessNonTaskItem: {
-            /** @enum {string} */
-            outcome: "reference" | "discarded" | "done_now";
-            tasks?: components["schemas"]["TaskDraft"][];
+            already_done?: boolean;
         };
         NewTask: {
             /** Format: uuid */
             id?: string;
             title: string;
-            next_action?: string;
+            description?: string | null;
+            /** @description Required unless the task is a draft */
+            first_step?: string;
             trigger?: string | null;
             /** Format: date */
             deadline?: string | null;
             /** Format: date */
             planned_for?: string | null;
+            /**
+             * @default open
+             * @enum {string}
+             */
+            status: "draft" | "open" | "done";
             position?: components["schemas"]["TaskPosition"];
         };
         TaskPosition: "end" | {
@@ -2937,7 +3027,7 @@ export interface components {
         };
         TaskChanges: {
             title?: string;
-            next_action?: string;
+            description?: string | null;
             trigger?: string | null;
             /** Format: date */
             deadline?: string | null;
@@ -2990,7 +3080,7 @@ export interface components {
             /** @enum {string} */
             type: "start" | "interrupt" | "break" | "resume" | "end";
             at: number;
-            item_id: string | null;
+            capture_id: string | null;
             created_at: number;
         };
         SessionDurations: {
@@ -3043,8 +3133,8 @@ export interface components {
         DailyStats: {
             /** Format: date */
             day: string;
-            items_captured: number;
-            items_processed: number;
+            captures_captured: number;
+            captures_processed: number;
             tasks_created: number;
             tasks_planned: number | null;
             tasks_completed: number;

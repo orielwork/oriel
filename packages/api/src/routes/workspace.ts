@@ -15,14 +15,14 @@ const WorkspaceJson = z
     day_start_hour: z.int().min(0).max(23).openapi({
       description: "Hours before this still belong to the previous day",
     }),
-    archive_after_days: Days.openapi({
-      description: "Unprocessed items older than this move from the inbox to the archive",
+    older_after_days: Days.openapi({
+      description: "Unprocessed captures older than this move from the inbox to the older list",
     }),
-    purge_after_days: Days.openapi({
-      description: "How long a deleted record can be restored before it is purged",
+    purge_after_days: Days.nullable().openapi({
+      description: "How long the trash keeps a record before emptying it, or null for never",
     }),
     payload_retention_days: Days.openapi({
-      description: "How long an item's raw payload is kept",
+      description: "How long a capture's raw payload is kept",
     }),
     last_purged_at: z
       .int()
@@ -38,8 +38,8 @@ const WorkspacePatch = z
     name: z.string().trim().min(1).max(100).optional(),
     time_zone: z.string().refine(isTimeZone, "must be an IANA time zone").optional(),
     day_start_hour: z.int().min(0).max(23).optional(),
-    archive_after_days: Days.optional(),
-    purge_after_days: Days.optional(),
+    older_after_days: Days.optional(),
+    purge_after_days: Days.nullable().optional(),
     payload_retention_days: Days.optional(),
   })
   .openapi("WorkspaceChanges");
@@ -50,7 +50,7 @@ function toJson(workspace: Workspace): z.infer<typeof WorkspaceJson> {
     name: workspace.name,
     time_zone: workspace.timeZone,
     day_start_hour: workspace.dayStartHour,
-    archive_after_days: workspace.archiveAfterDays,
+    older_after_days: workspace.olderAfterDays,
     purge_after_days: workspace.purgeAfterDays,
     payload_retention_days: workspace.payloadRetentionDays,
     last_purged_at: workspace.lastPurgedAt,
@@ -64,7 +64,7 @@ function toChanges(patch: z.infer<typeof WorkspacePatch>): WorkspaceChanges {
   if (patch.name !== undefined) changes.name = patch.name;
   if (patch.time_zone !== undefined) changes.timeZone = patch.time_zone;
   if (patch.day_start_hour !== undefined) changes.dayStartHour = patch.day_start_hour;
-  if (patch.archive_after_days !== undefined) changes.archiveAfterDays = patch.archive_after_days;
+  if (patch.older_after_days !== undefined) changes.olderAfterDays = patch.older_after_days;
   if (patch.purge_after_days !== undefined) changes.purgeAfterDays = patch.purge_after_days;
   if (patch.payload_retention_days !== undefined) {
     changes.payloadRetentionDays = patch.payload_retention_days;

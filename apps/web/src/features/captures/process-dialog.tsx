@@ -2,30 +2,33 @@ import { type FormEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import type { Processing } from "./use-item-actions";
-import type { Item } from "./use-items";
+import type { Processing } from "./use-capture-actions";
+import type { Capture } from "./use-captures";
 
 interface ProcessFormProps {
-  item: Item;
+  capture: Capture;
   onProcess: (processing: Processing) => void;
   onCancel: () => void;
 }
 
-function ProcessForm({ item, onProcess, onCancel }: ProcessFormProps) {
-  const [title, setTitle] = useState(() => item.text.trim().split("\n")[0] ?? "");
-  const [nextAction, setNextAction] = useState("");
+function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
+  const [title, setTitle] = useState(
+    () => capture.title ?? capture.text.trim().split("\n")[0] ?? "",
+  );
+  const [firstStep, setFirstStep] = useState("");
+  const [alreadyDone, setAlreadyDone] = useState(false);
+
+  const name = title.trim();
+  const step = firstStep.trim();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const name = title.trim();
-    if (name === "") {
+    if (name === "" || step === "") {
       return;
     }
 
-    const step = nextAction.trim();
     onProcess({
-      outcome: "task",
-      tasks: [{ title: name, ...(step === "" ? {} : { next_action: step }) }],
+      tasks: [{ title: name, first_step: step, ...(alreadyDone ? { already_done: true } : {}) }],
     });
   }
 
@@ -34,21 +37,21 @@ function ProcessForm({ item, onProcess, onCancel }: ProcessFormProps) {
       <div className="flex flex-col gap-1">
         <DialogTitle>Process</DialogTitle>
         <DialogDescription className="max-h-28 overflow-y-auto whitespace-pre-wrap">
-          {item.text}
+          {capture.text}
         </DialogDescription>
       </div>
 
       <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="process-next-action" className="text-[13px] font-medium">
-            Next action
+          <label htmlFor="process-first-step" className="text-[13px] font-medium">
+            First step
           </label>
           <Input
-            id="process-next-action"
+            id="process-first-step"
             autoFocus
-            value={nextAction}
+            value={firstStep}
             placeholder="The very next step you can take"
-            onChange={(event) => setNextAction(event.target.value)}
+            onChange={(event) => setFirstStep(event.target.value)}
           />
         </div>
 
@@ -63,50 +66,51 @@ function ProcessForm({ item, onProcess, onCancel }: ProcessFormProps) {
           />
         </div>
 
+        <label className="flex items-center gap-2 text-[13px]">
+          <input
+            type="checkbox"
+            checked={alreadyDone}
+            onChange={(event) => setAlreadyDone(event.target.checked)}
+          />
+          Already done
+        </label>
+
         <div className="flex items-center justify-end gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
             Cancel
           </Button>
-          <Button type="submit" size="sm" disabled={title.trim() === ""}>
-            Create task
+          <Button type="submit" size="sm" disabled={name === "" || step === ""}>
+            {alreadyDone ? "Record it" : "Create task"}
           </Button>
         </div>
       </form>
 
       <div className="flex flex-col gap-2 border-t pt-3">
-        <p className="text-xs text-muted-foreground">Not a task?</p>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={() => onProcess({ outcome: "reference" })}>
-            Keep as a reference
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => onProcess({ outcome: "done_now" })}>
-            Done already
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => onProcess({ outcome: "discarded" })}>
-            Discard
-          </Button>
-        </div>
+        <p className="text-xs text-muted-foreground">Nothing to do?</p>
+        <Button variant="outline" size="sm" onClick={() => onProcess({ tasks: [] })}>
+          Dismiss
+        </Button>
       </div>
     </>
   );
 }
 
 interface ProcessDialogProps {
-  item: Item | null;
-  onProcess: (item: Item, processing: Processing) => void;
+  capture: Capture | null;
+  onProcess: (capture: Capture, processing: Processing) => void;
   onClose: () => void;
 }
 
-export function ProcessDialog({ item, onProcess, onClose }: ProcessDialogProps) {
-  const shown = useRef<Item | null>(null);
-  if (item !== null) {
-    shown.current = item;
+export function ProcessDialog({ capture, onProcess, onClose }: ProcessDialogProps) {
+  const shown = useRef<Capture | null>(null);
+  if (capture !== null) {
+    shown.current = capture;
   }
   const subject = shown.current;
 
   return (
     <Dialog
-      open={item !== null}
+      open={capture !== null}
       onOpenChange={(open) => {
         if (!open) {
           onClose();
@@ -116,7 +120,7 @@ export function ProcessDialog({ item, onProcess, onClose }: ProcessDialogProps) 
       {subject === null ? null : (
         <DialogContent key={subject.id} className="max-w-xl">
           <ProcessForm
-            item={subject}
+            capture={subject}
             onCancel={onClose}
             onProcess={(processing) => {
               onClose();

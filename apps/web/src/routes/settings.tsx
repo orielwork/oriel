@@ -146,8 +146,11 @@ function WorkspaceSettings() {
         <Field label="Name" value={data.name} />
         <Field label="Time zone" value={data.time_zone} />
         <Field label="Day starts at" value={`${String(data.day_start_hour).padStart(2, "0")}:00`} />
-        <Field label="Inbox archives after" value={days(data.archive_after_days)} />
-        <Field label="Deleted records purge after" value={days(data.purge_after_days)} />
+        <Field label="Inbox ages out after" value={days(data.older_after_days)} />
+        <Field
+          label="Trash empties after"
+          value={data.purge_after_days === null ? "Never" : days(data.purge_after_days)}
+        />
         <Field label="Captured payloads kept for" value={days(data.payload_retention_days)} />
         <Field
           label="Last purge"

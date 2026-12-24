@@ -6,12 +6,18 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useWorkspace } from "@/features/workspace/use-workspace";
 import { formatMoment, timeAgo } from "@/lib/time";
-import { inboxHref } from "./item-href";
-import { outcomeLabels } from "./item-row";
+import { inboxHref } from "./capture-href";
 import { ProcessDialog } from "./process-dialog";
-import { useItem } from "./use-item";
-import { useDeleteItem, useProcessItem, useReopenItem } from "./use-item-actions";
-import { canReopen, type Item, type ItemView } from "./use-items";
+import { useCapture } from "./use-capture";
+import { useDeleteCapture, useProcessCapture, useReopenCapture } from "./use-capture-actions";
+import { type Capture, type CaptureView, canReopen } from "./use-captures";
+
+const viewLabels: Record<CaptureView, string> = {
+  inbox: "Inbox",
+  older: "Older",
+  processed: "Processed",
+  deleted: "Deleted",
+};
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -22,18 +28,18 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function ItemBody({ id, view, onGone }: { id: string; view: ItemView; onGone: () => void }) {
-  const query = useItem(id);
+function CaptureBody({ id, view, onGone }: { id: string; view: CaptureView; onGone: () => void }) {
+  const query = useCapture(id);
   const timeZone = useWorkspace().data?.time_zone;
-  const process = useProcessItem(view);
-  const reopen = useReopenItem();
-  const remove = useDeleteItem(view);
-  const [processing, setProcessing] = useState<Item | null>(null);
+  const process = useProcessCapture(view);
+  const reopen = useReopenCapture();
+  const remove = useDeleteCapture(view);
+  const [processing, setProcessing] = useState<Capture | null>(null);
 
   if (query.isPending) {
     return (
       <div aria-busy className="flex flex-col gap-2">
-        <span className="sr-only">Loading the item</span>
+        <span className="sr-only">Loading the capture</span>
         <span aria-hidden className="h-3 w-3/4 animate-pulse rounded-sm bg-muted" />
         <span aria-hidden className="h-3 w-1/2 animate-pulse rounded-sm bg-muted" />
       </div>
@@ -51,26 +57,27 @@ function ItemBody({ id, view, onGone }: { id: string; view: ItemView; onGone: ()
     );
   }
 
-  const item = query.data;
+  const capture = query.data;
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm break-words whitespace-pre-wrap">{item.text}</p>
+      {capture.title === null ? null : <h2 className="text-sm font-medium">{capture.title}</h2>}
+      <p className="text-sm break-words whitespace-pre-wrap">{capture.text}</p>
 
       <div className="flex flex-wrap gap-2">
-        {item.outcome === null ? (
-          <Button variant="outline" size="sm" onClick={() => setProcessing(item)}>
+        {capture.processed_at === null ? (
+          <Button variant="outline" size="sm" onClick={() => setProcessing(capture)}>
             Process
           </Button>
         ) : null}
-        {canReopen(item) ? (
+        {canReopen(capture) ? (
           <Button
             variant="outline"
             size="sm"
             aria-busy={reopen.isPending}
             disabled={reopen.isPending}
             onClick={() => {
-              reopen.mutate(item.id);
+              reopen.mutate(capture.id);
               onGone();
             }}
           >
@@ -82,7 +89,7 @@ function ItemBody({ id, view, onGone }: { id: string; view: ItemView; onGone: ()
           variant="ghost"
           size="sm"
           onClick={() => {
-            remove.mutate(item.id);
+            remove.mutate(capture.id);
             onGone();
           }}
         >
@@ -93,21 +100,21 @@ function ItemBody({ id, view, onGone }: { id: string; view: ItemView; onGone: ()
 
       <dl className="flex flex-col">
         <Field label="Captured">
-          <span title={formatMoment(item.created_at, timeZone)}>{timeAgo(item.created_at)}</span>
+          <span title={formatMoment(capture.created_at, timeZone)}>
+            {timeAgo(capture.created_at)}
+          </span>
         </Field>
-        <Field label="Source">{item.source}</Field>
-        {item.outcome === null || item.processed_at === null ? null : (
-          <Field label="Processed">
-            {outcomeLabels[item.outcome]}, {timeAgo(item.processed_at)}
-          </Field>
+        <Field label="Source">{capture.source}</Field>
+        {capture.processed_at === null ? null : (
+          <Field label="Processed">{timeAgo(capture.processed_at)}</Field>
         )}
       </dl>
 
-      {item.links.length > 0 ? (
+      {capture.links.length > 0 ? (
         <div className="flex flex-col gap-1">
           <h3 className="text-xs text-muted-foreground">Links</h3>
           <ul className="flex flex-col gap-1">
-            {item.links.map((link) => (
+            {capture.links.map((link) => (
               <li key={link}>
                 <a
                   href={link}
@@ -123,24 +130,8 @@ function ItemBody({ id, view, onGone }: { id: string; view: ItemView; onGone: ()
         </div>
       ) : null}
 
-      {item.tasks.length > 0 ? (
-        <div className="flex flex-col gap-1">
-          <h3 className="text-xs text-muted-foreground">Tasks</h3>
-          <ul className="flex flex-col gap-1">
-            {item.tasks.map((task) => (
-              <li key={task.id} className="rounded-lg border px-2 py-1.5">
-                <p className="text-[13px]">{task.title}</p>
-                {task.next_action === "" ? null : (
-                  <p className="text-xs text-muted-foreground">{task.next_action}</p>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
       <ProcessDialog
-        item={processing}
+        capture={processing}
         onClose={() => setProcessing(null)}
         onProcess={(subject, body) => {
           process.mutate({ id: subject.id, processing: body });
@@ -151,7 +142,7 @@ function ItemBody({ id, view, onGone }: { id: string; view: ItemView; onGone: ()
   );
 }
 
-export function ItemSheet({ id, view }: { id: string | null; view: ItemView }) {
+export function CaptureSheet({ id, view }: { id: string | null; view: CaptureView }) {
   const navigate = useNavigate();
   const shown = useRef<string | null>(null);
   const openedFrom = useRef<HTMLElement | null>(null);
@@ -196,7 +187,7 @@ export function ItemSheet({ id, view }: { id: string | null; view: ItemView }) {
           }}
         >
           <div className="flex items-center justify-between gap-2">
-            <DialogTitle>Item</DialogTitle>
+            <DialogTitle>Capture</DialogTitle>
             <Tooltip>
               <TooltipTrigger asChild>
                 <DialogClose asChild>
@@ -208,14 +199,14 @@ export function ItemSheet({ id, view }: { id: string | null; view: ItemView }) {
               <TooltipContent>Close</TooltipContent>
             </Tooltip>
           </div>
-          <ItemBody id={subject} view={view} onGone={close} />
+          <CaptureBody id={subject} view={view} onGone={close} />
         </DialogContent>
       )}
     </Dialog>
   );
 }
 
-export function ItemPage({ id, view }: { id: string; view: ItemView }) {
+export function CapturePage({ id, view }: { id: string; view: CaptureView }) {
   const navigate = useNavigate();
 
   return (
@@ -224,11 +215,15 @@ export function ItemPage({ id, view }: { id: string; view: ItemView }) {
         <Button variant="ghost" size="sm" asChild>
           <Link to={inboxHref(view)}>
             <ArrowLeft />
-            {view === "archive" ? "Archive" : "Inbox"}
+            {viewLabels[view]}
           </Link>
         </Button>
       </div>
-      <ItemBody id={id} view={view} onGone={() => navigate(inboxHref(view), { replace: true })} />
+      <CaptureBody
+        id={id}
+        view={view}
+        onGone={() => navigate(inboxHref(view), { replace: true })}
+      />
     </div>
   );
 }

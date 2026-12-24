@@ -38,7 +38,7 @@ const SessionEventJson = z
     session_id: z.string(),
     type: z.enum(SESSION_EVENT_TYPES),
     at: z.int(),
-    item_id: z.string().nullable(),
+    capture_id: z.string().nullable(),
     created_at: z.int(),
   })
   .openapi("SessionEvent");
@@ -129,7 +129,7 @@ function toSessionEvent(event: SessionEvent): z.infer<typeof SessionEventJson> {
     session_id: event.sessionId,
     type: event.type,
     at: event.at,
-    item_id: event.itemId,
+    capture_id: event.captureId,
     created_at: event.createdAt,
   };
 }

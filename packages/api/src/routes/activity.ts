@@ -42,8 +42,8 @@ const StatsQuery = z.object({
 const DailyStatsJson = z
   .object({
     day: z.iso.date(),
-    items_captured: z.int(),
-    items_processed: z.int(),
+    captures_captured: z.int(),
+    captures_processed: z.int(),
     tasks_created: z.int(),
     tasks_planned: z.int().nullable(),
     tasks_completed: z.int(),
@@ -73,8 +73,8 @@ function workspaceOrThrow(workspace: Workspace | null): Workspace {
 function toDailyStats(stats: DailyStats): z.infer<typeof DailyStatsJson> {
   return {
     day: stats.day,
-    items_captured: stats.itemsCaptured,
-    items_processed: stats.itemsProcessed,
+    captures_captured: stats.capturesCaptured,
+    captures_processed: stats.capturesProcessed,
     tasks_created: stats.tasksCreated,
     tasks_planned: stats.tasksPlanned,
     tasks_completed: stats.tasksCompleted,
