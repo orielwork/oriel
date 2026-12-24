@@ -147,7 +147,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   except health and OpenAPI. `apps/server` migrates, seeds `My Workspace`, cleans up, serves the
   web build at `/` with an SPA fallback, and drains on shutdown. **The capture and task surfaces
   are complete over HTTP**: all three processing shapes, the four capture views, clearing
-  Processed, and the six step endpoints. `pnpm check` is green (482 tests).
+  Processed, and the six step endpoints. `pnpm check` is green (484 tests).
 - **Five things that are easy to undo by accident:**
   - **Nothing links a capture to a task, in either direction.** The association lives in an
     activity row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -187,15 +187,20 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
 - **Deleting is two operations, and both are built.** `DELETE …/permanent` on a capture, a task or
   a session removes it with everything that cascades from it, writes the one delete event, and
   moves the resync marker, which only ever goes forward even when several removals land on the
-  same millisecond. It needs no prior soft delete, since making a user delete twice is the
-  slowness the split exists to remove. **The restore token is optional:** sent it must match,
+  same millisecond. **It takes a live row or a tombstoned one**, with no prior soft delete: a
+  precondition would add a round trip to the same decision rather than a second one, and would
+  leave a row in the trash the user believes is gone if the client died between the two writes.
+  Removing a live task ends its active session first, which is the log's only chance to record
+  the time that session measured before the row goes. Confirming is the client's job, and the
+  confirmation names what goes. **The restore token is optional:** sent it must match,
   which is what reversing a Clear Processed does with the batch token; omitted it restores any
   deleted record, which is what the trash and a toast undo do. The web client no longer reads a
   tombstone back to find a token it never saw, so an undo is always offered.
-- **Open questions, each an issue on the board.** Three decisions shape work: which step changes
-  move a task's status (#98); whether a session records the step it opened on (#100); and whether
+- **Open questions, each an issue on the board.** Four decisions shape work: which step changes
+  move a task's status (#98); whether a session records the step it opened on (#100); whether
   `GET /v1/stats` stays in v0.1 (#101), where the spec says it is out and the code serves it,
-  tested. Smaller ones: the undo-to-delete tie (#68), the inbox count (#61), pointers on
+  tested; and whether a session removed inside a task's cascade writes its own delete event
+  (#121), which only the named record gets today. Smaller ones: the undo-to-delete tie (#68), the inbox count (#61), pointers on
   superseded decision rows (#24), the docs root (#7), and
   ordering/research questions #43 to #46. Two decision rows still name activity types the
   rebuild renamed (#104), which waits on #24 settling whether a row is corrected in place or

@@ -134,6 +134,10 @@ is carried in the URL beside the view, as `?item=`, so a detail can be reloaded 
   the exception: it is in no list, so it is reversible only while its toast is up. Reversing
   a Clear Processed is the one restore that sends a token, the batch token the clear
   returned, and it restores the trash rows carrying it one by one.
+- **Deleting permanently always confirms, and the confirmation names what goes.** The API takes
+  a live row as readily as a tombstoned one and keeps no undo, so nothing but the client stands
+  between the action and the data [D110]. A task names its steps and sessions, since those go
+  with it, and a running session is ended by the removal rather than left behind.
 - **Undoing a processing replays from the response**, which names the capture and every task
   it created. There is no operation token to hold [D98].
 - The Focus screen hides everything that is not the session [F08]. Adding a step mid-session

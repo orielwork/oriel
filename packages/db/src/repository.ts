@@ -1841,23 +1841,53 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
 
     async deleteTaskPermanently(workspace, id, at) {
       return db.transaction(async (tx): Promise<DeleteMutation> => {
-        // Steps, sessions and session events all cascade from the task, so nothing is retained.
+        const [row] = await tx
+          .select({ id: tasks.id })
+          .from(tasks)
+          .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, id)))
+          .limit(1);
+        if (!row) {
+          return { kind: "missing" };
+        }
+        let effectiveAt = at;
+        // The session row is about to go, so ending it first is the only chance the log gets
+        // to record the time it measured. A tombstoned task has already been through this.
+        const [active] = await tx
+          .select()
+          .from(sessions)
+          .where(
+            and(
+              eq(sessions.workspaceId, workspace.id),
+              eq(sessions.taskId, id),
+              isNull(sessions.endedAt),
+            ),
+          )
+          .limit(1);
+        if (active) {
+          const lastAt = await lastSessionEventAt(tx, workspace.id, active.id);
+          if (lastAt !== null && effectiveAt < lastAt) {
+            effectiveAt = lastAt;
+          }
+          await endSession(tx, workspace, active, effectiveAt, effectiveAt);
+        }
+        // Steps, sessions and session events all cascade from the task, so nothing is retained,
+        // and the cascade reaches live sessions as well as tombstoned ones.
         const rows = await tx
           .delete(tasks)
           .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, id)))
           .returning({ id: tasks.id });
         if (rows.length === 0) {
-          return { kind: "missing" };
+          throw new Error("The task disappeared after its permanent delete");
         }
         await tx.insert(activityEvents).values({
           id: ids.next(),
           workspaceId: workspace.id,
           type: "task_deleted",
-          day: workspaceDay(at, workspace),
-          at,
+          day: workspaceDay(effectiveAt, workspace),
+          at: effectiveAt,
           taskId: id,
         });
-        await movePurgeMarker(tx, workspace.id, at);
+        await movePurgeMarker(tx, workspace.id, effectiveAt);
         return { kind: "ok" };
       });
     },
@@ -1957,23 +1987,39 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
 
     async deleteSessionPermanently(workspace, id, at) {
       return db.transaction(async (tx): Promise<DeleteMutation> => {
+        const [row] = await tx
+          .select()
+          .from(sessions)
+          .where(and(eq(sessions.workspaceId, workspace.id), eq(sessions.id, id)))
+          .limit(1);
+        if (!row) {
+          return { kind: "missing" };
+        }
+        let effectiveAt = at;
+        if (row.endedAt === null) {
+          const lastAt = await lastSessionEventAt(tx, workspace.id, id);
+          if (lastAt !== null && effectiveAt < lastAt) {
+            effectiveAt = lastAt;
+          }
+          await endSession(tx, workspace, row, effectiveAt, effectiveAt);
+        }
         // The events cascade from the session, which is the whole record of that time.
         const rows = await tx
           .delete(sessions)
           .where(and(eq(sessions.workspaceId, workspace.id), eq(sessions.id, id)))
           .returning({ id: sessions.id });
         if (rows.length === 0) {
-          return { kind: "missing" };
+          throw new Error("The session disappeared after its permanent delete");
         }
         await tx.insert(activityEvents).values({
           id: ids.next(),
           workspaceId: workspace.id,
           type: "session_deleted",
-          day: workspaceDay(at, workspace),
-          at,
+          day: workspaceDay(effectiveAt, workspace),
+          at: effectiveAt,
           sessionId: id,
         });
-        await movePurgeMarker(tx, workspace.id, at);
+        await movePurgeMarker(tx, workspace.id, effectiveAt);
         return { kind: "ok" };
       });
     },

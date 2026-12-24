@@ -233,6 +233,46 @@ describe("deleting and restoring", () => {
     await expect(workspace.json()).resolves.toMatchObject({ last_purged_at: TEST_NOW + 2 });
   });
 
+  it("takes a live task with a running session, ending it so the log keeps the time", async () => {
+    const task = await created("/v1/tasks", { title: "Running", first_step: "Start" });
+    const session = await created("/v1/sessions", { task_id: task.id });
+
+    // No soft delete first: the route removes a live row, which is the whole point of it.
+    const res = await app.request(
+      `/v1/tasks/${task.id}/permanent`,
+      authorized({ method: "DELETE" }),
+    );
+    expect(res.status).toBe(204);
+
+    expect((await app.request(`/v1/tasks/${task.id}?deleted=true`, authorized())).status).toBe(404);
+    expect(
+      (await app.request(`/v1/sessions/${session.id}?deleted=true`, authorized())).status,
+    ).toBe(404);
+    await expect(app.request("/v1/sessions/active", authorized())).resolves.toMatchObject({
+      status: 404,
+    });
+
+    // The session row is gone, so session_ended is the only record that it ran at all.
+    const types = (await adapters.db.select().from(activityEvents)).map((event) => event.type);
+    expect(types).toContain("session_ended");
+    expect(types).toContain("task_deleted");
+  });
+
+  it("takes a tombstoned row as an ordinary target rather than refusing it", async () => {
+    const capture = await created("/v1/captures", { text: "Already in the trash" });
+    await app.request(`/v1/captures/${capture.id}`, authorized({ method: "DELETE" }));
+
+    const res = await app.request(
+      `/v1/captures/${capture.id}/permanent`,
+      authorized({ method: "DELETE" }),
+    );
+
+    expect(res.status).toBe(204);
+    expect(
+      (await app.request(`/v1/captures/${capture.id}?deleted=true`, authorized())).status,
+    ).toBe(404);
+  });
+
   it("runs clean-up on a request and exposes the purge marker", async () => {
     const ws = await adapters.repo.workspace(TEST_WORKSPACE);
     if (!ws) {
