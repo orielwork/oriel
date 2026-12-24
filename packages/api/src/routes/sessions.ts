@@ -1,5 +1,5 @@
-import { jsonBodyProblem } from "@api/http/content-type";
 import type { AppEnv } from "@api/http/env";
+import { requireJsonBody } from "@api/http/json-body";
 import { problemResponse } from "@api/http/problem";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
@@ -14,7 +14,6 @@ import {
   sessionDurations,
   type Workspace,
 } from "@oriel/core";
-import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 
 const SessionFields = {
@@ -309,37 +308,23 @@ const restoreSessionRoute = createRoute({
   },
 });
 
-function normalizeJsonRequest(c: Context<AppEnv>, message: string, optional = false): void {
-  const hasBody = c.req.raw.body !== null;
-  const problem = jsonBodyProblem(c.req.header("content-type"), optional ? hasBody : true);
-  if (problem !== null) {
-    throw new HTTPException(400, { message });
-  }
-  const current = c.req.header("content-type");
-  if (current !== undefined && current !== "application/json") {
-    const headers = new Headers(c.req.raw.headers);
-    headers.set("content-type", "application/json");
-    c.req.raw = new Request(c.req.raw, { headers });
-  }
-}
-
 export function sessionsRoutes() {
   const routes = new OpenAPIHono<AppEnv>();
   routes.use("/sessions", async (c, next) => {
     if (c.req.method === "POST") {
-      normalizeJsonRequest(c, "Send the session as application/json");
+      requireJsonBody(c, "Send the session as application/json");
     }
     await next();
   });
   routes.use("/sessions/:id/events", async (c, next) => {
     if (c.req.method === "POST") {
-      normalizeJsonRequest(c, "Send the event as application/json");
+      requireJsonBody(c, "Send the event as application/json");
     }
     await next();
   });
   routes.use("/sessions/:id/restore", async (c, next) => {
     if (c.req.method === "POST") {
-      normalizeJsonRequest(c, "Send the restore as application/json", true);
+      requireJsonBody(c, "Send the restore as application/json", { optional: true });
     }
     await next();
   });

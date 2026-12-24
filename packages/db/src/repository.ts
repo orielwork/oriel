@@ -1910,12 +1910,15 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         }
         // The sessions to bring back are the ones hidden by this task's delete, which is the
         // task's own token rather than whatever the caller sent, since it may have sent none.
+        // A row deleted before the token column existed carries none, and an independently
+        // deleted session would match that emptiness too, so fall back to the delete's own
+        // timestamp, which a cascade writes to both rows.
         const sharedToken = row.deletionToken;
         const cascadedBy = and(
           eq(sessions.workspaceId, workspace.id),
           eq(sessions.taskId, id),
           sharedToken === null
-            ? isNull(sessions.deletionToken)
+            ? and(isNull(sessions.deletionToken), eq(sessions.deletedAt, row.deletedAt))
             : eq(sessions.deletionToken, sharedToken),
         );
         const cascaded = await tx.select().from(sessions).where(cascadedBy);

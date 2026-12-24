@@ -1,5 +1,6 @@
-import { isJsonContentType, jsonBodyProblem, mediaType } from "@api/http/content-type";
+import { isJsonContentType, mediaType } from "@api/http/content-type";
 import type { AppEnv } from "@api/http/env";
+import { requireJsonBody } from "@api/http/json-body";
 import { problemResponse } from "@api/http/problem";
 import { appendUrl, captureLinks, isHttpUrl } from "@api/links";
 import { FreeText, StepText, TaskJson, TaskText, toTask } from "@api/task-json";
@@ -464,16 +465,7 @@ export function capturesRoutes() {
   });
   routes.use("/captures/:id/restore", async (c, next) => {
     if (c.req.method === "POST") {
-      const problem = jsonBodyProblem(c.req.header("content-type"), c.req.raw.body !== null);
-      if (problem !== null) {
-        throw new HTTPException(400, { message: "Send the restore as application/json" });
-      }
-      const current = c.req.header("content-type");
-      if (current !== undefined && current !== "application/json") {
-        const headers = new Headers(c.req.raw.headers);
-        headers.set("content-type", "application/json");
-        c.req.raw = new Request(c.req.raw, { headers });
-      }
+      requireJsonBody(c, "Send the restore as application/json", { optional: true });
     }
     await next();
   });

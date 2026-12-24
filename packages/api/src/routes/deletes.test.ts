@@ -202,6 +202,37 @@ describe("deleting and restoring", () => {
     });
   });
 
+  it("restores with no body whether or not the request claims to be JSON", async () => {
+    const capture = await created("/v1/captures", { text: "No body either way" });
+    await app.request(`/v1/captures/${capture.id}`, authorized({ method: "DELETE" }));
+
+    // Sending no body is the same request whether the header is set or not, so it cannot be
+    // the difference between restoring and a 400 about malformed JSON.
+    const claimed = await app.request(
+      `/v1/captures/${capture.id}/restore`,
+      authorized({ method: "POST", headers: { "content-type": "application/json" } }),
+    );
+    expect(claimed.status).toBe(200);
+
+    await app.request(`/v1/captures/${capture.id}`, authorized({ method: "DELETE" }));
+    const bare = await app.request(
+      `/v1/captures/${capture.id}/restore`,
+      authorized({ method: "POST" }),
+    );
+    expect(bare.status).toBe(200);
+
+    // A body that is there is still a body, so broken JSON is still refused.
+    const broken = await app.request(
+      `/v1/captures/${capture.id}/restore`,
+      authorized({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{not json",
+      }),
+    );
+    expect(broken.status).toBe(400);
+  });
+
   it("deletes a capture, a task and a session permanently, and logs each one", async () => {
     const capture = await created("/v1/captures", { text: "Gone for good" });
     const task = await created("/v1/tasks", { title: "Gone too", first_step: "Start" });

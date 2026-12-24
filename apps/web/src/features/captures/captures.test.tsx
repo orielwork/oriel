@@ -794,7 +794,7 @@ describe("deleting permanently", () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    renderApp(["/inbox"]);
+    const { router } = renderApp(["/inbox"]);
 
     await user.click(within(await inboxList()).getByRole("link", { name: /Open me first/ }));
     const drawer = await screen.findByRole("dialog");
@@ -806,6 +806,11 @@ describe("deleting permanently", () => {
 
     await waitFor(() => expect(removed).toEqual(["a"]));
     expect(await screen.findByText("Capture deleted permanently.")).toBeInTheDocument();
+
+    // The name of this test is the closing, so assert it rather than the request alone.
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(router.state.location.search).toBe("");
   });
 
   it("puts the capture back when the server refuses the removal", async () => {
