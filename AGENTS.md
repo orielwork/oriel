@@ -207,6 +207,13 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   which is what reversing a Clear Processed does with the batch token; omitted it restores any
   deleted record, which is what the trash and a toast undo do. The web client no longer reads a
   tombstone back to find a token it never saw, so an undo is always offered.
+- **A day is a query context, not an entity.** The workspace owns what today is and reports it as
+  a computed `current_day`; a client owns which day it asks about, through an optional `date` on
+  the task views that defaults to it. The view once called `today` is `planned`, and the backlog
+  is measured against the requested date rather than the real one, which is what makes planning a
+  chosen day possible at all. The close takes no date and stays on the server's own day, because
+  it is a lifecycle operation and closing tomorrow has no undo. Decided and specified; #126 is
+  the implementation, and #81 cannot be rebuilt before it.
 - **Open questions, each an issue on the board.** Four decisions shape work: which step changes
   move a task's status (#98); whether a session records the step it opened on (#100); whether
   `GET /v1/stats` stays in v0.1 (#101), where the spec says it is out and the code serves it,

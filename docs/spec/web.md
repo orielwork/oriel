@@ -104,7 +104,7 @@ offers, not something the composer collects [D93].
 | Inbox, Deleted view | Sidebar, Inbox | The trash: deleted captures and tasks, restorable indefinitely, with delete-permanently and empty-trash |
 | Tasks | Sidebar | The day's list, create and edit tasks, reorder, complete, drop, start a session. Drafts live here too, quietly |
 | Tasks, Plan mode | Action on Tasks | The chosen day's list and the candidate pool together. Writes the day, the order and the if-then cue, laid out as a sentence [F13, F15] |
-| Tasks, Backlog view | Sidebar, Tasks | Every open task that is unplanned or planned for a past day, **newest first**, deadlines shown but not sorted on, with a plan-to-today action. A task planned for a later day is deferred rather than unplanned, so it is not here [D90] |
+| Tasks, Backlog view | Sidebar, Tasks | Every open task that is unplanned or planned before the day being looked at, **newest first**, deadlines shown but not sorted on, with a plan-to-today action. A task planned for a later day is deferred rather than unplanned, so it is not here [D90, D111] |
 | Tasks, Done view | Sidebar, Tasks | Tasks already finished or dropped |
 | Task detail | Inbox, Tasks | Title, markdown description, and the ordered **steps**. The first incomplete step is the next action. Steps are added as the work reveals them; the form never asks you to enumerate them |
 | Focus | Sidebar, session bar | Active session on the task's current step, elapsed time, interrupt with a note, break, resume, end, complete the task, and add a step as it is discovered |
@@ -138,6 +138,12 @@ is carried in the URL beside the view, as `?item=`, so a detail can be reloaded 
   a live row as readily as a tombstoned one and keeps no undo, so nothing but the client stands
   between the action and the data [D110]. A task names its steps and sessions, since those go
   with it, and a running session is ended by the removal rather than left behind.
+- **"Today" is what the screen says; `planned` is what the query asks for** [D111]. The API view
+  was renamed once a date could be supplied, and the sidebar keeps its own words. The client
+  reads the day from the workspace's `current_day` rather than the device's clock, and a cached
+  task list is keyed by the date it was asked for, or one day's list would be served under
+  another. A tab left open past the day boundary refetches the workspace rather than planning
+  into yesterday.
 - **Undoing a processing replays from the response**, which names the capture and every task
   it created. There is no operation token to hold [D98].
 - The Focus screen hides everything that is not the session [F08]. Adding a step mid-session
