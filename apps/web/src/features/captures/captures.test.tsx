@@ -178,6 +178,67 @@ describe("processing", () => {
     );
   });
 
+  it("sends a single held task when nothing else is entered", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const bodies: unknown[] = [];
+    server.use(
+      listOf([{ id: "a", text: "Sort the kitchen" }]),
+      http.post("*/v1/captures/:id/process", async ({ request, params }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({
+          capture: captureFixture({ id: String(params.id), processed_at: 1 }),
+          tasks: [],
+        });
+      }),
+    );
+    renderApp(["/inbox"]);
+
+    await user.click(await screen.findByRole("button", { name: "Process" }));
+    await user.click(screen.getByLabelText("Create more"));
+    await user.type(screen.getByLabelText("First step"), "Clear the counter");
+    await user.click(screen.getByRole("button", { name: "Save and add another" }));
+
+    await user.click(screen.getByLabelText("Create more"));
+    await user.click(screen.getByRole("button", { name: "Create task" }));
+
+    await waitFor(() =>
+      expect(bodies).toEqual([
+        { tasks: [{ title: "Sort the kitchen", first_step: "Clear the counter" }] },
+      ]),
+    );
+  });
+
+  it("will not dismiss a capture while tasks are held, or drop a half-written one", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const bodies: unknown[] = [];
+    server.use(
+      listOf([{ id: "a", text: "Sort the kitchen" }]),
+      http.post("*/v1/captures/:id/process", async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ capture: captureFixture({ id: "a" }), tasks: [] });
+      }),
+    );
+    renderApp(["/inbox"]);
+
+    await user.click(await screen.findByRole("button", { name: "Process" }));
+    await user.click(screen.getByLabelText("Create more"));
+    await user.type(screen.getByLabelText("First step"), "Clear the counter");
+    await user.click(screen.getByRole("button", { name: "Save and add another" }));
+
+    // Dismissing creates nothing, so it must not quietly throw the held task away.
+    expect(screen.getByRole("button", { name: "Not relevant" })).toBeDisabled();
+
+    // A step typed without a title is a task being written, not an empty form to submit past.
+    await user.type(screen.getByLabelText("First step"), "Empty the freezer");
+    await user.click(screen.getByLabelText("Create more"));
+    expect(screen.getByRole("button", { name: "Create task" })).toBeDisabled();
+    expect(bodies).toEqual([]);
+  });
+
   it("collects several tasks behind create more and sends them in one request", async () => {
     matchViewport(true);
     const user = userEvent.setup();

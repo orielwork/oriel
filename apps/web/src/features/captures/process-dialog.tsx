@@ -9,6 +9,9 @@ import type { Capture } from "./use-captures";
 
 type TaskDraft = components["schemas"]["TaskDraft"];
 
+// The processing route caps one capture's tasks, and the whole batch is refused past it.
+const MAX_TASKS = 200;
+
 interface ProcessFormProps {
   capture: Capture;
   onProcess: (processing: Processing) => void;
@@ -44,7 +47,14 @@ function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
   const body = description.trim();
   // Finished work has no plan to make, so the tick is the one case that needs no step.
   const ready = name !== "" && (alreadyDone || step !== "");
-  const pending = queued.length + (ready ? 1 : 0);
+  const started = name !== "" || step !== "" || body !== "";
+  const full = queued.length >= MAX_TASKS;
+  const pending = queued.length + (ready && !full ? 1 : 0);
+  // An emptied form after "save and add another" is not a task being written, so the browser
+  // must stop demanding a first step or it blocks the submit that sends what is already held.
+  const writing = queued.length === 0 || started;
+  // Submitting past a half-written task would drop it without saying so.
+  const blocked = pending === 0 || (started && (!ready || full));
 
   function current(): TaskDraft {
     return {
@@ -65,13 +75,13 @@ function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!ready && queued.length === 0) {
+    if (blocked) {
       return;
     }
 
     // One capture is processed once, so every task it became goes in the same request and
     // "create more" collects them rather than sending each on its own.
-    if (createMore && ready) {
+    if (createMore && ready && !full) {
       nextKey.current += 1;
       setQueued([...queued, { key: nextKey.current, draft: current() }]);
       clear();
@@ -79,7 +89,7 @@ function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
     }
 
     const held = queued.map((entry) => entry.draft);
-    onProcess({ tasks: ready ? [...held, current()] : held });
+    onProcess({ tasks: ready && !full ? [...held, current()] : held });
   }
 
   return (
@@ -92,7 +102,10 @@ function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
       </div>
 
       {queued.length === 0 ? null : (
-        <ul aria-label="Tasks to create" className="flex flex-col gap-1 border-t pt-3">
+        <ul
+          aria-label="Tasks to create"
+          className="flex max-h-28 flex-col gap-1 overflow-y-auto border-t pt-3"
+        >
           {queued.map((entry) => (
             <li key={entry.key} className="flex items-center justify-between gap-2 text-[13px]">
               <span className="truncate">{entry.draft.title}</span>
@@ -119,7 +132,7 @@ function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
             id="process-first-step"
             ref={stepInput}
             autoFocus
-            required={!alreadyDone}
+            required={!alreadyDone && writing}
             value={firstStep}
             placeholder={alreadyDone ? "Nothing left to do" : "The very next step you can take"}
             onChange={(event) => setFirstStep(event.target.value)}
@@ -172,7 +185,7 @@ function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
           <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
             Cancel
           </Button>
-          <Button type="submit" size="sm" disabled={pending === 0}>
+          <Button type="submit" size="sm" disabled={blocked}>
             {createMore && ready
               ? "Save and add another"
               : alreadyDone && pending === 1
@@ -185,8 +198,16 @@ function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
       </form>
 
       <div className="flex flex-col gap-2 border-t pt-3">
-        <p className="text-xs text-muted-foreground">Nothing to do?</p>
-        <Button variant="outline" size="sm" onClick={() => onProcess({ tasks: [] })}>
+        <p className="text-xs text-muted-foreground">
+          {queued.length === 0 ? "Nothing to do?" : "Remove the held tasks to dismiss this."}
+        </p>
+        {/* Dismissing creates nothing, so it would throw the held tasks away without saying so. */}
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={queued.length > 0}
+          onClick={() => onProcess({ tasks: [] })}
+        >
           Not relevant
         </Button>
       </div>
