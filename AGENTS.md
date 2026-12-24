@@ -147,7 +147,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   except health and OpenAPI. `apps/server` migrates, seeds `My Workspace`, cleans up, serves the
   web build at `/` with an SPA fallback, and drains on shutdown. **The capture and task surfaces
   are complete over HTTP**: all three processing shapes, the four capture views, clearing
-  Processed, and the six step endpoints. `pnpm check` is green (507 tests).
+  Processed, and the six step endpoints. `pnpm check` is green (515 tests).
 - **Five things that are easy to undo by accident:**
   - **Nothing links a capture to a task, in either direction.** The association lives in an
     activity row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -179,7 +179,12 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   incomplete one marked as the next action. Steps are added one at a time, from a field that asks
   for the next thing and never for a list, and can be edited in place, completed, uncompleted and
   deleted. The renderer emits no raw HTML, so a description carries no markup into the page and
-  needs no separate sanitiser. Reordering is still to come. Focus and Triage are
+  needs no separate sanitiser. **Plan mode shows the day being planned and its candidates
+  together**, both read for that date, so the backlog of tomorrow holds today's tasks and the
+  size of a day is visible before it is committed to. Arranging sends position intent and the
+  server generates the index, so no rank is typed or sent. Writes for one task are serialised,
+  because the cue saves on Enter and on blur and two quick edits would otherwise land out of
+  order with nothing to catch it. Focus and Triage are
   placeholders. **The sidebar still carries a Stats row
   the frontend decision log says to drop**, which is left alone because it is the visible half of
   the unsettled question about whether the stats endpoint stays in v0.1 (#101).

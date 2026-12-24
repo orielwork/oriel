@@ -87,6 +87,7 @@ export const handlers = [
       id: "workspace-1",
       name: "My Workspace",
       time_zone: "UTC",
+      current_day: "2026-12-19",
       day_start_hour: 0,
       older_after_days: 30,
       purge_after_days: null,
