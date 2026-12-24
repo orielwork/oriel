@@ -4,7 +4,7 @@ import { delay, HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { rememberToken } from "@/lib/token";
 import { matchViewport, Providers, renderApp } from "@/test/render";
-import { captureFixture, captureList, server } from "@/test/server";
+import { captureFixture, captureList, server, taskList } from "@/test/server";
 import { useProcessCapture } from "./use-capture-actions";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -237,6 +237,74 @@ describe("processing", () => {
     await user.click(screen.getByLabelText("Create more"));
     expect(screen.getByRole("button", { name: "Create task" })).toBeDisabled();
     expect(bodies).toEqual([]);
+  });
+
+  it("adds a capture to a task chosen from the picker, newest first and filterable", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const bodies: unknown[] = [];
+    server.use(
+      listOf([{ id: "a", text: "Also mention the broken tap" }]),
+      http.get("*/v1/tasks", ({ request }) => {
+        const view = new URL(request.url).searchParams.get("view");
+        return HttpResponse.json(
+          view === "today"
+            ? taskList([{ id: "t-old", title: "Reply to the landlord", created_at: 1 }])
+            : taskList([{ id: "t-new", title: "Book the dentist", created_at: 2 }]),
+        );
+      }),
+      http.post("*/v1/captures/:id/process", async ({ request, params }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({
+          capture: captureFixture({ id: String(params.id), processed_at: 1 }),
+          tasks: [],
+          replaced: { task_id: "t-old", previous_description: null },
+        });
+      }),
+    );
+    renderApp(["/inbox"]);
+
+    await user.click(await screen.findByRole("button", { name: "Process" }));
+    await user.click(screen.getByRole("button", { name: "Add to a task" }));
+
+    const listed = within(await screen.findByRole("list", { name: "Tasks" })).getAllByRole(
+      "listitem",
+    );
+    expect(listed).toHaveLength(2);
+    expect(listed[0]).toHaveTextContent("Book the dentist");
+    expect(listed[1]).toHaveTextContent("Reply to the landlord");
+
+    await user.type(screen.getByLabelText("Add to a task"), "landlord");
+    const narrowed = within(screen.getByRole("list", { name: "Tasks" })).getAllByRole("listitem");
+    expect(narrowed).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: "Reply to the landlord" }));
+
+    // The capture's full text is offered for the user to keep or trim, never appended silently.
+    const written = await screen.findByLabelText("Reply to the landlord");
+    expect(written).toHaveValue("Also mention the broken tap");
+    await user.clear(written);
+    await user.type(written, "The tap drips");
+    await user.click(screen.getByRole("button", { name: "Add to task" }));
+
+    await waitFor(() =>
+      expect(bodies).toEqual([{ task_id: "t-old", description: "The tap drips" }]),
+    );
+    expect(await screen.findByText("Added to the task.")).toBeInTheDocument();
+  });
+
+  it("says so when there is no open task to add to", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    server.use(listOf([{ id: "a", text: "Also mention the broken tap" }]));
+    renderApp(["/inbox"]);
+
+    await user.click(await screen.findByRole("button", { name: "Process" }));
+    await user.click(screen.getByRole("button", { name: "Add to a task" }));
+
+    expect(await screen.findByText("There is no open task to add to.")).toBeInTheDocument();
   });
 
   it("collects several tasks behind create more and sends them in one request", async () => {

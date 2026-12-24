@@ -3,6 +3,7 @@ import { setupServer } from "msw/node";
 import type { components } from "@/api/schema";
 
 type Capture = components["schemas"]["Capture"];
+type Task = components["schemas"]["Task"];
 
 function authorized(request: Request): boolean {
   return request.headers.get("Authorization") === "Bearer test-token";
@@ -36,6 +37,32 @@ export function captureList(captures: Partial<Capture>[], next_cursor: string | 
   return { captures: captures.map((capture) => captureFixture(capture)), next_cursor };
 }
 
+const baseTask: Task = {
+  id: "task-1",
+  title: "Reply to the landlord",
+  description: null,
+  next_action: "Draft it",
+  trigger: null,
+  deadline: null,
+  planned_for: null,
+  rank: null,
+  status: "open",
+  times_carried: 0,
+  completed_at: null,
+  deleted_at: null,
+  deletion_token: null,
+  created_at: 0,
+  updated_at: 0,
+};
+
+export function taskFixture(overrides: Partial<Task> = {}): Task {
+  return { ...baseTask, ...overrides };
+}
+
+export function taskList(tasks: Partial<Task>[], next_cursor: string | null = null) {
+  return { tasks: tasks.map((task) => taskFixture(task)), next_cursor };
+}
+
 export const handlers = [
   http.get("*/v1/workspace", ({ request }) => {
     if (!authorized(request)) {
@@ -60,6 +87,13 @@ export const handlers = [
       return unauthorized;
     }
     return HttpResponse.json({ captures: [], next_cursor: null });
+  }),
+
+  http.get("*/v1/tasks", ({ request }) => {
+    if (!authorized(request)) {
+      return unauthorized;
+    }
+    return HttpResponse.json({ tasks: [], next_cursor: null });
   }),
 
   http.post("*/v1/captures", async ({ request }) => {
