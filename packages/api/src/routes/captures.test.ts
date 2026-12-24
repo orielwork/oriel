@@ -285,7 +285,7 @@ describe("GET /v1/captures", () => {
 
   it("reads Processed and the trash newest first, because neither is a queue to drain", async () => {
     const ids: string[] = [];
-    for (const offset of [3000, 2000, 1000]) {
+    for (const offset of [4000, 3000, 2000, 1000]) {
       const captured = await captureJson({ text: `At ${offset}`, captured_at: TEST_NOW - offset });
       ids.push(((await captured.json()) as { id: string }).id);
     }
@@ -297,22 +297,23 @@ describe("GET /v1/captures", () => {
 
     const processed = await app.request("/v1/captures?view=processed", authorized());
     const processedBody = (await processed.json()) as { captures: { text: string }[] };
-    expect(processedBody.captures.map((capture) => capture.text)).toEqual(["At 1000"]);
+    expect(processedBody.captures.map((capture) => capture.text)).toEqual(["At 1000", "At 2000"]);
 
     const deleted = await app.request("/v1/captures?view=deleted", authorized());
     const deletedBody = (await deleted.json()) as { captures: { text: string }[] };
-    expect(deletedBody.captures.map((capture) => capture.text)).toEqual(["At 2000", "At 3000"]);
+    expect(deletedBody.captures.map((capture) => capture.text)).toEqual(["At 3000", "At 4000"]);
   });
 
   it("moves unprocessed captures past the cutoff into the older list", async () => {
+    await captureJson({ text: "Older still", captured_at: TEST_NOW - 20 * DAY });
     await captureJson({ text: "Old", captured_at: TEST_NOW - 15 * DAY });
     await captureJson({ text: "At the cutoff", captured_at: TEST_NOW - 14 * DAY });
     await captureJson({ text: "Recent" });
     const old = await app.request("/v1/captures?view=older", authorized());
 
-    await expect(old.json()).resolves.toMatchObject({
-      captures: [{ text: "Old", processed_at: null, links: [] }],
-    });
+    const oldBody = (await old.json()) as { captures: { text: string; processed_at: null }[] };
+    expect(oldBody.captures.map((capture) => capture.text)).toEqual(["Older still", "Old"]);
+    expect(oldBody.captures.every((capture) => capture.processed_at === null)).toBe(true);
     const inbox = await app.request("/v1/captures?view=inbox", authorized());
     const body = (await inbox.json()) as { captures: { text: string }[] };
     expect(body.captures.map((capture) => capture.text)).toEqual(["At the cutoff", "Recent"]);
