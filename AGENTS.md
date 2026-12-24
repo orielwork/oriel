@@ -153,7 +153,9 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
     activity row, for analysis only. A foreign key would undo the point of the rebuild.
   - **The first-step rule gates entry into `open`**, and nothing else. A task already open may
     have no incomplete step, which is exactly what completing its last one leaves, and it can
-    still be planned. `next_action` is read from the first incomplete step, never stored.
+    still be planned. Draft, done and dropped are exempt by that same rule, so an already-done
+    task is created with no step at all. `next_action` is read from the first incomplete step,
+    never stored.
   - **A step is one line at all three doors**, the step routes and both `first_step` doors.
   - **Two list orders, one rule:** a queue you must drain reads oldest first, a pool you search
     reads newest first. Every view asserts its order across several rows.
