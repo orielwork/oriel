@@ -1,10 +1,11 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { rememberToken } from "@/lib/token";
-import { matchViewport, renderApp } from "@/test/render";
+import { matchViewport, Providers, renderApp } from "@/test/render";
 import { captureFixture, captureList, server } from "@/test/server";
+import { useProcessCapture } from "./use-capture-actions";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -223,6 +224,28 @@ describe("processing", () => {
 
     expect(await screen.findByText("The title is blank.")).toBeInTheDocument();
     expect(within(await inboxList()).getByText("Buy milk")).toBeInTheDocument();
+  });
+
+  // No control sends this shape yet, so the message is driven through the mutation itself.
+  it("says the capture was added to a task, not that it was dismissed", async () => {
+    rememberToken("test-token");
+    server.use(
+      http.post("*/v1/captures/:id/process", ({ params }) =>
+        HttpResponse.json({
+          capture: captureFixture({ id: String(params.id), processed_at: 1 }),
+          tasks: [],
+          replaced: { task_id: "task-1", previous_description: "What was there before" },
+        }),
+      ),
+    );
+
+    const { result } = renderHook(() => useProcessCapture("inbox"), { wrapper: Providers });
+    result.current.mutate({
+      id: "a",
+      processing: { task_id: "task-1", description: "A good article" },
+    });
+
+    expect(await screen.findByText("Added to the task.")).toBeInTheDocument();
   });
 });
 

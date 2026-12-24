@@ -9,6 +9,9 @@ export type Processing = components["schemas"]["CaptureProcessing"];
 const UNREACHABLE = "Could not reach the server. The list will refresh in a moment.";
 
 function processedMessage(processing: Processing): string {
+  if ("task_id" in processing) {
+    return "Added to the task.";
+  }
   const tasks = processing.tasks ?? [];
   if (tasks.length === 0) {
     return "Dismissed.";

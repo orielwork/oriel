@@ -1,5 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
+import { type ReactNode, useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { vi } from "vitest";
 import { MotionProvider } from "@/components/motion-provider";
@@ -27,6 +28,18 @@ export function renderApp(initialEntries: string[] = ["/"]) {
   );
 
   return { router, ...result };
+}
+
+// For a hook whose effect is a toast, with no screen that reaches it yet.
+export function Providers({ children }: { children: ReactNode }) {
+  const [queryClient] = useState(createQueryClient);
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      {children}
+      <Toaster />
+    </QueryClientProvider>
+  );
 }
 
 export function matchViewport(matches: boolean): void {
