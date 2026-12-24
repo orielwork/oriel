@@ -1,7 +1,7 @@
 import { mediaType } from "@api/http/content-type";
 import type { AppEnv } from "@api/http/env";
 import { problemResponse } from "@api/http/problem";
-import { TaskJson, TaskText, toTask } from "@api/task-json";
+import { StepText, TaskJson, toTask } from "@api/task-json";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Step, StepChanges, StepMutation, StepPosition, Workspace } from "@oriel/core";
 import type { MiddlewareHandler } from "hono";
@@ -40,14 +40,14 @@ const StepListJson = z.object({ steps: z.array(StepJson) }).openapi("StepList");
 
 const NewStepJson = z
   .strictObject({
-    content: TaskText,
+    content: StepText,
     position: StepPositionJson.optional(),
   })
   .openapi("NewStep");
 
 const StepChangesJson = z
   .strictObject({
-    content: TaskText.optional(),
+    content: StepText.optional(),
     position: StepPositionJson.optional(),
   })
   .openapi("StepChanges");

@@ -149,7 +149,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   `purge_after_days` is null by default, meaning the trash never empties on a timer.
 - **Web:** login, sidebar, session bar, settings, theme and motion are unchanged. Inbox reads
   the four capture views, and processing asks for a first step it never pre-fills. Tasks,
-  Stats, Focus and Triage are still placeholders. `pnpm check` is green (465 tests).
+  Stats, Focus and Triage are still placeholders. `pnpm check` is green (466 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`) and
   fails when `packages/api/openapi.json` is stale. Deferred work and open questions live on the
   public Oriel project board; there is no to-do file in the repo. GitHub deletes branches
@@ -170,7 +170,8 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   task and completing one moves `next_action`. The transition table alone decides what a new
   step revives: only a done task, while a draft stays a draft and a dropped task stays dropped.
   Completing a step never completes its task. Completion writes the one activity type it needs,
-  which the enum was missing; the renames in that enum are still untouched.
+  which the enum was missing; the renames in that enum are still untouched. A step is one line
+  wherever one is written, the step routes and both `first_step` doors alike.
 - **Next:** the rest of the rebuild, in Step order: delete against delete-permanently with the
   trash (#76), the activity log with the sweep derived (#77), then the web side, the Inbox,
   Older and Processed views (#78), the processing form (#79), a task's description and steps
@@ -183,10 +184,11 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   Later ordering/research questions are tracked as #43 to #46.
   Both contradictions in `docs/spec/v0.1.md` are now settled: the first-step rule gates entry
   into `open` rather than standing over an open task, and processing requires a title and a
-  first step on every task it creates, an already-done one included. Three decisions are still
+  first step on every task it creates, an already-done one included. Four decisions are still
   open: the restore-token contract (#94) and permanently deleting a standalone session (#95),
-  both belonging to the trash, and which step changes other than adding one move a task's
-  status (#98). #96 collects five stale statements across the proposals, specs and decision log
-  that need correcting but no ruling.
+  both belonging to the trash, which step changes other than adding one move a task's status
+  (#98), and whether a session records the step it opened on (#100), which decides what the
+  Focus screen follows. #96 collects five stale statements across the proposals, specs and
+  decision log that need correcting but no ruling.
   Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` can't
   push or open its pull request (#11).

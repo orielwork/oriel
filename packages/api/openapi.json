@@ -815,7 +815,8 @@
         "type": "object",
         "properties": {
           "content": {
-            "type": "string"
+            "type": "string",
+            "description": "One line: a step has no body of its own"
           },
           "position": {
             "$ref": "#/components/schemas/StepPosition"
@@ -880,7 +881,8 @@
         "type": "object",
         "properties": {
           "content": {
-            "type": "string"
+            "type": "string",
+            "description": "One line: a step has no body of its own"
           },
           "position": {
             "$ref": "#/components/schemas/StepPosition"

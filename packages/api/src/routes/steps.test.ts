@@ -115,6 +115,27 @@ describe("POST /v1/tasks/{id}/steps", () => {
     expect(blank.status).toBe(400);
   });
 
+  it("refuses content spanning more than one line, wherever a step is written", async () => {
+    const task = await createTask();
+    const step = (await listSteps(task.id))[0] as Json;
+
+    const added = await jsonRequest(`/v1/tasks/${task.id}/steps`, "POST", {
+      content: "First\nSecond",
+    });
+    expect(added.status).toBe(400);
+
+    const edited = await jsonRequest(`/v1/tasks/${task.id}/steps/${step.id}`, "PATCH", {
+      content: "First\r\nSecond",
+    });
+    expect(edited.status).toBe(400);
+
+    const viaTask = await jsonRequest("/v1/tasks", "POST", {
+      title: "Task",
+      first_step: "First\nSecond",
+    });
+    expect(viaTask.status).toBe(400);
+  });
+
   it("answers 404 or 409 for a missing or ineligible position target", async () => {
     const task = await createTask();
     const other = await createTask();
