@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import type { Task } from "@/features/tasks/use-tasks";
+import { TaskDescription, TaskPicker } from "./task-picker";
 import type { Processing } from "./use-capture-actions";
 import type { Capture } from "./use-captures";
 
@@ -39,6 +41,8 @@ function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
   const [alreadyDone, setAlreadyDone] = useState(false);
   const [createMore, setCreateMore] = useState(false);
   const [queued, setQueued] = useState<{ key: number; draft: TaskDraft }[]>([]);
+  const [picking, setPicking] = useState(false);
+  const [chosen, setChosen] = useState<Task | null>(null);
   const stepInput = useRef<HTMLInputElement>(null);
   const nextKey = useRef(0);
 
@@ -92,14 +96,41 @@ function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
     onProcess({ tasks: ready && !full ? [...held, current()] : held });
   }
 
+  const heading = (
+    <div className="flex flex-col gap-1">
+      <DialogTitle>Process</DialogTitle>
+      <DialogDescription className="max-h-28 overflow-y-auto whitespace-pre-wrap">
+        {capture.text}
+      </DialogDescription>
+    </div>
+  );
+
+  if (chosen !== null) {
+    return (
+      <>
+        {heading}
+        <TaskDescription
+          task={chosen}
+          text={capture.text}
+          onBack={() => setChosen(null)}
+          onSave={(written) => onProcess({ task_id: chosen.id, description: written })}
+        />
+      </>
+    );
+  }
+
+  if (picking) {
+    return (
+      <>
+        {heading}
+        <TaskPicker onPick={setChosen} onCancel={() => setPicking(false)} />
+      </>
+    );
+  }
+
   return (
     <>
-      <div className="flex flex-col gap-1">
-        <DialogTitle>Process</DialogTitle>
-        <DialogDescription className="max-h-28 overflow-y-auto whitespace-pre-wrap">
-          {capture.text}
-        </DialogDescription>
-      </div>
+      {heading}
 
       {queued.length === 0 ? null : (
         <ul
@@ -199,17 +230,29 @@ function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
 
       <div className="flex flex-col gap-2 border-t pt-3">
         <p className="text-xs text-muted-foreground">
-          {queued.length === 0 ? "Nothing to do?" : "Remove the held tasks to dismiss this."}
+          {queued.length === 0
+            ? "Belongs to something already, or nothing to do?"
+            : "Remove the held tasks to take either of these."}
         </p>
-        {/* Dismissing creates nothing, so it would throw the held tasks away without saying so. */}
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={queued.length > 0}
-          onClick={() => onProcess({ tasks: [] })}
-        >
-          Not relevant
-        </Button>
+        {/* Both of these create no task, so they would throw held work away without saying so. */}
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={queued.length > 0}
+            onClick={() => setPicking(true)}
+          >
+            Add to a task
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={queued.length > 0}
+            onClick={() => onProcess({ tasks: [] })}
+          >
+            Not relevant
+          </Button>
+        </div>
       </div>
     </>
   );
