@@ -1,4 +1,4 @@
-import { addDays, daysBetween, isTimeZone, workspaceDay } from "@core/day";
+import { addDays, dayStartAt, daysBetween, isTimeZone, workspaceDay } from "@core/day";
 import { describe, expect, it } from "vitest";
 
 const at = (iso: string) => Date.parse(iso);
@@ -60,6 +60,52 @@ describe("daysBetween", () => {
 
   it("keeps a year below 100 as written", () => {
     expect(daysBetween("0099-12-31", "0100-01-01")).toBe(1);
+  });
+});
+
+describe("dayStartAt", () => {
+  const zones = [
+    { timeZone: "UTC", dayStartHour: 4 },
+    { timeZone: "America/New_York", dayStartHour: 4 },
+    { timeZone: "Asia/Kolkata", dayStartHour: 4 },
+    { timeZone: "Australia/Eucla", dayStartHour: 4 },
+    { timeZone: "Pacific/Chatham", dayStartHour: 0 },
+    { timeZone: "Africa/Accra", dayStartHour: 0 },
+  ];
+
+  it("lands on the first instant of that workspace day", () => {
+    for (const settings of zones) {
+      for (const date of ["2026-03-29", "2026-10-25", "2026-12-19", "2026-07-01"]) {
+        const start = dayStartAt(date, settings);
+        expect(workspaceDay(start, settings)).toBe(date);
+        expect(workspaceDay(start - 1, settings)).toBe(addDays(date, -1));
+      }
+    }
+  });
+
+  it("reads the start hour in the workspace's own zone", () => {
+    expect(dayStartAt("2026-12-19", { timeZone: "UTC", dayStartHour: 4 })).toBe(
+      at("2026-12-19T04:00:00Z"),
+    );
+    expect(dayStartAt("2026-12-19", { timeZone: "America/New_York", dayStartHour: 4 })).toBe(
+      at("2026-12-19T09:00:00Z"),
+    );
+    expect(dayStartAt("2026-12-19", { timeZone: "Asia/Kolkata", dayStartHour: 4 })).toBe(
+      at("2026-12-18T22:30:00Z"),
+    );
+  });
+
+  it("follows the zone across a daylight saving shift", () => {
+    const newYork = { timeZone: "America/New_York", dayStartHour: 4 };
+    expect(dayStartAt("2026-03-07", newYork)).toBe(at("2026-03-07T09:00:00Z"));
+    expect(dayStartAt("2026-03-08", newYork)).toBe(at("2026-03-08T08:00:00Z"));
+  });
+
+  it("still bounds the day when the start hour is the one the clocks skip", () => {
+    const newYork = { timeZone: "America/New_York", dayStartHour: 2 };
+    const start = dayStartAt("2026-03-08", newYork);
+    expect(workspaceDay(start, newYork)).toBe("2026-03-08");
+    expect(workspaceDay(start - 1, newYork)).toBe("2026-03-07");
   });
 });
 

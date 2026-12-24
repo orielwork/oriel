@@ -19,6 +19,7 @@ import {
   addDays,
   type CalendarDate,
   type CaptureMutation,
+  type CaptureProcessed,
   type CloseMutation,
   captureState,
   captureTransition,
@@ -470,8 +471,8 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         .limit(query.limit);
     },
 
-    async processCapture(workspace, id, drafts, at) {
-      return db.transaction(async (tx): Promise<CaptureMutation> => {
+    async processCapture(workspace, id, processing, at) {
+      return db.transaction(async (tx): Promise<CaptureProcessed> => {
         const [row] = await tx
           .select()
           .from(captures)
@@ -482,6 +483,23 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         }
         if (!captureTransition(captureState(row), "process").allowed) {
           return { kind: "conflict" };
+        }
+        const drafts = processing.kind === "tasks" ? processing.tasks : [];
+        if (processing.kind === "task-text") {
+          const changed = await tx
+            .update(tasks)
+            .set({ description: processing.description, updatedAt: at })
+            .where(
+              and(
+                eq(tasks.workspaceId, workspace.id),
+                eq(tasks.id, processing.taskId),
+                isNull(tasks.deletedAt),
+              ),
+            )
+            .returning({ id: tasks.id });
+          if (changed.length === 0) {
+            return { kind: "missing-task" };
+          }
         }
         const [updated] = await tx
           .update(captures)
@@ -503,6 +521,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           day,
           at,
           captureId: id,
+          ...(processing.kind === "task-text" ? { taskId: processing.taskId } : {}),
           source: row.source,
           ageMs: at - row.createdAt,
           count: drafts.length,
@@ -1457,6 +1476,26 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         )
         .returning({ id: captures.id });
       return rows.length === 0 ? { kind: "missing" } : { kind: "ok" };
+    },
+
+    async clearProcessedCaptures(workspace, before, at) {
+      const conditions: SQL[] = [
+        eq(captures.workspaceId, workspace.id),
+        isNotNull(captures.processedAt),
+        isNull(captures.deletedAt),
+      ];
+      if (before !== null) {
+        conditions.push(lt(captures.processedAt, before));
+      }
+      // One token for the whole batch, so undoing the clear takes the token it was answered
+      // with rather than one per row the client never saw.
+      const token = ids.next();
+      const rows = await db
+        .update(captures)
+        .set({ deletedAt: at, deletionToken: token, updatedAt: at })
+        .where(and(...conditions))
+        .returning({ id: captures.id });
+      return { cleared: rows.length, deletionToken: rows.length === 0 ? null : token };
     },
 
     async restoreCapture(workspace, id, token, at) {

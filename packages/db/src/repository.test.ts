@@ -12,8 +12,11 @@ import {
 import { ensureWorkspace, MIGRATIONS_FOLDER, migrateDatabase } from "@db/setup";
 import { createClient } from "@libsql/client";
 import {
+  type CaptureProcessing,
   DAY_MS,
+  dayStartAt,
   type IdGenerator,
+  type NewTaskDraft,
   type Repository,
   type TaskDetails,
   type Workspace,
@@ -23,6 +26,8 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 
 const NOW = Date.parse("2026-12-19T09:00:00Z");
+
+const intoTasks = (tasks: NewTaskDraft[] = []): CaptureProcessing => ({ kind: "tasks", tasks });
 
 let db: Database;
 let repo: Repository;
@@ -139,7 +144,7 @@ describe("captures", () => {
     const result = await repo.processCapture(
       ws,
       "capture-1",
-      [
+      intoTasks([
         {
           id: "task-1",
           title: "Do it",
@@ -148,7 +153,7 @@ describe("captures", () => {
           deadline: "2026-12-20",
           alreadyDone: false,
         },
-      ],
+      ]),
       NOW,
     );
 
@@ -201,7 +206,7 @@ describe("captures", () => {
       ]),
     );
     expect(events).toHaveLength(3);
-    await expect(repo.processCapture(ws, "capture-1", [], NOW)).resolves.toEqual({
+    await expect(repo.processCapture(ws, "capture-1", intoTasks(), NOW)).resolves.toEqual({
       kind: "conflict",
     });
     await expect(repo.getCapture("ws-1", "capture-1", false)).resolves.toMatchObject({
@@ -225,7 +230,7 @@ describe("captures", () => {
     const result = await repo.processCapture(
       ws,
       "capture-1",
-      [
+      intoTasks([
         {
           id: "task-1",
           title: "Reply to the landlord",
@@ -234,7 +239,7 @@ describe("captures", () => {
           deadline: null,
           alreadyDone: true,
         },
-      ],
+      ]),
       NOW + 1000,
     );
 
@@ -264,7 +269,7 @@ describe("captures", () => {
       updatedAt: NOW,
     });
 
-    const result = await repo.processCapture(ws, "capture-1", [], NOW + 1000);
+    const result = await repo.processCapture(ws, "capture-1", intoTasks(), NOW + 1000);
 
     expect(result).toMatchObject({ kind: "ok", tasks: [] });
     await expect(db.select().from(tasks)).resolves.toHaveLength(0);
@@ -273,6 +278,79 @@ describe("captures", () => {
       .from(activityEvents)
       .where(eq(activityEvents.type, "item_processed"));
     expect(processed).toEqual([expect.objectContaining({ count: 0, taskId: null })]);
+  });
+
+  it("writes the capture's text over a chosen task's description", async () => {
+    const ws = await workspace();
+    await repo.createCapture(ws, {
+      id: "capture-1",
+      title: null,
+      text: "Also mention the broken tap",
+      source: "http",
+      payload: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    const created = await repo.createTask(
+      ws,
+      taskDraft("task-1", { title: "Reply to the landlord", description: "The old context" }),
+      NOW,
+    );
+    expect(created.kind).toBe("ok");
+
+    const result = await repo.processCapture(
+      ws,
+      "capture-1",
+      { kind: "task-text", taskId: "task-1", description: "Also mention the broken tap" },
+      NOW + 1000,
+    );
+
+    expect(result).toMatchObject({ kind: "ok", tasks: [] });
+    const [task] = await db.select().from(tasks).where(eq(tasks.id, "task-1"));
+    expect(task).toMatchObject({
+      description: "Also mention the broken tap",
+      updatedAt: NOW + 1000,
+    });
+    const processed = await db
+      .select()
+      .from(activityEvents)
+      .where(eq(activityEvents.type, "item_processed"));
+    expect(processed).toEqual([expect.objectContaining({ count: 0, taskId: "task-1" })]);
+  });
+
+  it("refuses to add text to a task that is missing or in the trash", async () => {
+    const ws = await workspace();
+    await repo.createCapture(ws, {
+      id: "capture-1",
+      title: null,
+      text: "Where does this go",
+      source: "http",
+      payload: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    await repo.createTask(ws, taskDraft("task-1", { title: "Thrown away" }), NOW);
+    await repo.deleteTask(ws, "task-1", NOW + 500);
+
+    await expect(
+      repo.processCapture(
+        ws,
+        "capture-1",
+        { kind: "task-text", taskId: "task-missing", description: "Anything" },
+        NOW + 1000,
+      ),
+    ).resolves.toEqual({ kind: "missing-task" });
+    await expect(
+      repo.processCapture(
+        ws,
+        "capture-1",
+        { kind: "task-text", taskId: "task-1", description: "Anything" },
+        NOW + 1000,
+      ),
+    ).resolves.toEqual({ kind: "missing-task" });
+
+    const [capture] = await db.select().from(captures).where(eq(captures.id, "capture-1"));
+    expect(capture?.processedAt).toBeNull();
   });
 
   it("reopens processed captures and logs what changed", async () => {
@@ -286,7 +364,7 @@ describe("captures", () => {
       createdAt: NOW,
       updatedAt: NOW,
     });
-    await repo.processCapture(ws, "capture-2", [], NOW + 1000);
+    await repo.processCapture(ws, "capture-2", intoTasks(), NOW + 1000);
 
     const reopened = await repo.reopenCapture(ws, "capture-2", NOW + 2000);
     expect(reopened).toEqual({
@@ -335,7 +413,7 @@ describe("captures", () => {
     });
 
     await expect(
-      failingRepo.processCapture(ws, "capture-rollback", [], NOW + 1000),
+      failingRepo.processCapture(ws, "capture-rollback", intoTasks(), NOW + 1000),
     ).rejects.toThrow();
 
     const stored = await db.select().from(captures).where(eq(captures.id, "capture-rollback"));
@@ -402,8 +480,8 @@ describe("captures", () => {
     const older = await repo.listCaptures("ws-1", { ...query, view: "older" });
     expect(older.map((capture) => capture.id)).toEqual(["old-1", "old-2"]);
 
-    await repo.processCapture(ws, "recent-1", [], NOW);
-    await repo.processCapture(ws, "old-1", [], NOW);
+    await repo.processCapture(ws, "recent-1", intoTasks(), NOW);
+    await repo.processCapture(ws, "old-1", intoTasks(), NOW);
     const processed = await repo.listCaptures("ws-1", { ...query, view: "processed" });
     expect(processed.map((capture) => capture.id)).toEqual(["recent-1", "old-1"]);
   });
@@ -434,7 +512,7 @@ describe("captures", () => {
     expect(second.map((capture) => capture.id)).toEqual(["capture-1"]);
 
     for (const offset of [3, 2, 1]) {
-      await repo.processCapture(ws, `capture-${offset}`, [], NOW);
+      await repo.processCapture(ws, `capture-${offset}`, intoTasks(), NOW);
     }
     const newest = await repo.listCaptures("ws-1", { ...query, view: "processed" });
     expect(newest.map((capture) => capture.id)).toEqual(["capture-1", "capture-2"]);
@@ -444,6 +522,71 @@ describe("captures", () => {
       after: { createdAt: NOW - 2 * DAY_MS, id: "capture-2" },
     });
     expect(next.map((capture) => capture.id)).toEqual(["capture-3"]);
+  });
+
+  it("clears processed captures to the trash under one token, leaving the unprocessed alone", async () => {
+    const ws = await workspace();
+    for (const id of ["kept", "cleared-1", "cleared-2"]) {
+      await repo.createCapture(ws, {
+        id,
+        title: null,
+        text: id,
+        source: "http",
+        payload: null,
+        createdAt: NOW,
+        updatedAt: NOW,
+      });
+    }
+    await repo.processCapture(ws, "cleared-1", intoTasks(), NOW + 1000);
+    await repo.processCapture(ws, "cleared-2", intoTasks(), NOW + 2000);
+
+    const result = await repo.clearProcessedCaptures(ws, null, NOW + 3000);
+
+    expect(result.cleared).toBe(2);
+    expect(result.deletionToken).not.toBeNull();
+    const rows = await db.select().from(captures);
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    expect(byId.get("kept")?.deletedAt).toBeNull();
+    expect(byId.get("cleared-1")?.deletedAt).toBe(NOW + 3000);
+    expect(byId.get("cleared-2")?.deletionToken).toBe(result.deletionToken);
+    await expect(
+      repo.restoreCapture(ws, "cleared-1", result.deletionToken ?? "", NOW + 4000),
+    ).resolves.toMatchObject({ kind: "ok" });
+  });
+
+  it("keeps captures processed on or after the before day out of the clear", async () => {
+    const ws = await workspace();
+    for (const id of ["old", "recent"]) {
+      await repo.createCapture(ws, {
+        id,
+        title: null,
+        text: id,
+        source: "http",
+        payload: null,
+        createdAt: NOW - 5 * DAY_MS,
+        updatedAt: NOW - 5 * DAY_MS,
+      });
+    }
+    await repo.processCapture(ws, "old", intoTasks(), NOW - 3 * DAY_MS);
+    await repo.processCapture(ws, "recent", intoTasks(), NOW);
+    const before = dayStartAt(workspaceDay(NOW, ws), ws);
+
+    const result = await repo.clearProcessedCaptures(ws, before, NOW + 1000);
+
+    expect(result.cleared).toBe(1);
+    const rows = await db.select().from(captures);
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    expect(byId.get("old")?.deletedAt).toBe(NOW + 1000);
+    expect(byId.get("recent")?.deletedAt).toBeNull();
+  });
+
+  it("reports nothing cleared and no token when Processed is already empty", async () => {
+    const ws = await workspace();
+
+    await expect(repo.clearProcessedCaptures(ws, null, NOW)).resolves.toEqual({
+      cleared: 0,
+      deletionToken: null,
+    });
   });
 });
 
@@ -1580,7 +1723,7 @@ describe("the daily close and stats", () => {
     await repo.processCapture(
       ws,
       "capture-1",
-      [
+      intoTasks([
         {
           id: "task-1",
           title: "Plan",
@@ -1589,7 +1732,7 @@ describe("the daily close and stats", () => {
           deadline: null,
           alreadyDone: false,
         },
-      ],
+      ]),
       NOW + 1000,
     );
     await repo.updateTask(ws, "task-1", { plannedFor: "2026-12-19" }, NOW + 1100);
@@ -1868,7 +2011,9 @@ describe("deleting, restoring and clean-up", () => {
       createdAt: NOW,
       updatedAt: NOW,
     });
-    await expect(repo.processCapture(ws, "capture-1", [], NOW + 1000)).resolves.toMatchObject({
+    await expect(
+      repo.processCapture(ws, "capture-1", intoTasks(), NOW + 1000),
+    ).resolves.toMatchObject({
       kind: "ok",
     });
     const processed = await repo.getCapture("ws-1", "capture-1", false);
