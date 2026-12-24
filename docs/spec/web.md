@@ -128,7 +128,7 @@ is carried in the URL beside the view, as `?item=`, so a detail can be reloaded 
 - Task actions update optimistically and roll back with a toast on failure [F08].
 - Lists show empty, loading and error states. A retry is always available after an error.
 - Deleting shows an undo in the toast. The delete answers `204` with no body, and the
-  restore's token is optional, so the undo restores by id and reads nothing back [D107].
+  restore's token is optional, so the undo restores by id and reads nothing back [D108].
   **Past the toast, the Deleted view is how anything is restored**, indefinitely and
   without a token, since picking a row identifies it [F13]. A session deleted on its own is
   the exception: it is in no list, so it is reversible only while its toast is up. Reversing

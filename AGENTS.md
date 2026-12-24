@@ -163,8 +163,10 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
 - **Web:** login, sidebar, session bar, settings, theme and motion work. All three capture views
   read correctly: Inbox and Older oldest first, Processed newest first and saying when each was
   dealt with, and Older stays out of the Inbox count. The processing form pre-fills the title and
-  description but never the first step, stops asking for one once the capture is marked already
-  done, and says "Not relevant" everywhere the API says `dismiss`. **Create more holds each task
+  description and nothing else, never the first step, stops asking for one once the capture is
+  marked already done, and says "Not relevant" everywhere the API says `dismiss`. **It offers no
+  deadline field**: a capture carries none to copy, and where urgency should come from is held
+  open as research rather than guessed (#116). **Create more holds each task
   client-side rather than sending it**, because a capture is processed once and every task it
   became travels in that one request. Adding to a task picks from a filter over titles and then
   offers the capture's full text to keep or trim, since that write replaces a description rather
