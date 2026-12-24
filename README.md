@@ -18,8 +18,9 @@ session.
 
 [Spec](docs/spec/v0.1.md) · [Web spec](docs/spec/web.md) · [Decisions](docs/decisions.md) · [Frontend decisions](docs/frontend-decisions.md) · [API contract](packages/api/openapi.json) · [Research](docs/research.md) · [Security](SECURITY.md)
 
-> **Early.** The spec and the decisions behind it are settled and the monorepo is
-> scaffolded; the domain logic is being written. There is no release to run yet.
+> **Early.** The API serves the whole v0.1 contract, and the web client's shell and
+> inbox work. The capture-to-done flow has since been rebuilt in the spec, so the code
+> is being brought back in line with it. There is no release to run yet.
 
 ## Getting started
 
@@ -41,7 +42,7 @@ container image and a hosted docs site also come
 
 ## Contributing
 
-Issues and pull requests are welcome;
+Issues and pull requests are welcome:
 
 - Read [CONTRIBUTING.md](./CONTRIBUTING.md) for guidelines on issues, pull
   requests, and what to do before you open a PR.
@@ -50,7 +51,7 @@ Issues and pull requests are welcome;
 - Browse issues tagged [`good first issue`](https://github.com/orielwork/oriel/labels/good%20first%20issue)
   if you're looking for a place to start.
 
-Thank you to everyone who has contributed to oriel. Every contribution moves
+Thank you to everyone who has contributed to Oriel. Every contribution moves
 the project forward and is genuinely appreciated.
 
 <a href="https://github.com/orielwork/oriel/graphs/contributors">
