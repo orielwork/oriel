@@ -138,6 +138,90 @@ describe("processing", () => {
     expect(await screen.findByText("Task created, in the backlog.")).toBeInTheDocument();
   });
 
+  it("pre-fills the title from the first line and the description from the rest", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const bodies: unknown[] = [];
+    server.use(
+      listOf([{ id: "a", text: "Fix the tap\nIt drips overnight, worse when cold" }]),
+      http.post("*/v1/captures/:id/process", async ({ request, params }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({
+          capture: captureFixture({ id: String(params.id), processed_at: 1 }),
+          tasks: [],
+        });
+      }),
+    );
+    renderApp(["/inbox"]);
+
+    await user.click(await screen.findByRole("button", { name: "Process" }));
+
+    expect(await screen.findByLabelText("Task")).toHaveValue("Fix the tap");
+    expect(screen.getByLabelText("Description")).toHaveValue("It drips overnight, worse when cold");
+
+    await user.type(screen.getByLabelText("First step"), "Find the stopcock");
+    await user.click(screen.getByRole("button", { name: "Create task" }));
+
+    await waitFor(() =>
+      expect(bodies).toEqual([
+        {
+          tasks: [
+            {
+              title: "Fix the tap",
+              description: "It drips overnight, worse when cold",
+              first_step: "Find the stopcock",
+            },
+          ],
+        },
+      ]),
+    );
+  });
+
+  it("collects several tasks behind create more and sends them in one request", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const bodies: unknown[] = [];
+    server.use(
+      listOf([{ id: "a", text: "Sort the kitchen" }]),
+      http.post("*/v1/captures/:id/process", async ({ request, params }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({
+          capture: captureFixture({ id: String(params.id), processed_at: 1 }),
+          tasks: [],
+        });
+      }),
+    );
+    renderApp(["/inbox"]);
+
+    await user.click(await screen.findByRole("button", { name: "Process" }));
+    await user.click(screen.getByLabelText("Create more"));
+    await user.type(screen.getByLabelText("First step"), "Clear the counter");
+    await user.click(screen.getByRole("button", { name: "Save and add another" }));
+
+    // The first task is held, not sent, because a capture is only processed once.
+    expect(bodies).toEqual([]);
+    const held = within(screen.getByRole("list", { name: "Tasks to create" })).getAllByRole(
+      "listitem",
+    );
+    expect(held).toHaveLength(1);
+    expect(held[0]).toHaveTextContent("Sort the kitchen");
+
+    await user.type(screen.getByLabelText("Task"), "Defrost the freezer");
+    await user.type(screen.getByLabelText("First step"), "Empty it");
+    await user.click(screen.getByLabelText("Create more"));
+    await user.click(screen.getByRole("button", { name: "Create 2 tasks" }));
+
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toEqual({
+      tasks: [
+        { title: "Sort the kitchen", first_step: "Clear the counter" },
+        { title: "Defrost the freezer", first_step: "Empty it" },
+      ],
+    });
+  });
+
   it("says a job already done was recorded, not put in the backlog", async () => {
     matchViewport(true);
     const user = userEvent.setup();
@@ -231,10 +315,10 @@ describe("processing", () => {
     renderApp(["/inbox"]);
 
     await user.click(await screen.findByRole("button", { name: "Capture actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Dismiss" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Not relevant" }));
 
     await waitFor(() => expect(bodies).toEqual([{ tasks: [] }]));
-    expect(await screen.findByText("Dismissed.")).toBeInTheDocument();
+    expect(await screen.findByText("Marked not relevant.")).toBeInTheDocument();
   });
 
   it("puts the capture back when the server rejects the processing", async () => {
@@ -597,7 +681,7 @@ describe("optimistic rollback", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
 
     await user.click(rowOf("File me away").getByRole("button", { name: "Capture actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Dismiss" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Not relevant" }));
 
     expect(await screen.findByText("The capture is in a session.")).toBeInTheDocument();
     const after = within(await inboxList());

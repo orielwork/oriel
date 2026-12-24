@@ -14,7 +14,7 @@ function processedMessage(processing: Processing): string {
   }
   const tasks = processing.tasks ?? [];
   if (tasks.length === 0) {
-    return "Dismissed.";
+    return "Marked not relevant.";
   }
   const done = tasks.filter((task) => task.already_done === true).length;
   const open = tasks.length - done;
