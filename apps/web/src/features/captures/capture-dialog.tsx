@@ -54,7 +54,6 @@ export function CaptureDialog({
           </label>
           <textarea
             id="capture-text"
-            // biome-ignore lint/a11y/noAutofocus: a capture box exists to be typed into the moment it opens
             autoFocus
             rows={3}
             placeholder="What is on your mind?"

@@ -189,6 +189,8 @@
 }
 
 @layer base {
+  /* biome-ignore-start lint/complexity/noImportantStyles: beating every animation a component
+     declared for itself, inline styles included, is the whole point of a motion override */
   @media (prefers-reduced-motion: reduce) {
     :root:not([data-motion="full"]) *,
     :root:not([data-motion="full"]) *::before,
@@ -207,6 +209,7 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  /* biome-ignore-end lint/complexity/noImportantStyles: the motion override ends here */
   * {
     @apply border-border outline-ring/50;
   }

@@ -186,7 +186,10 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
 - **Repo furniture:** CI runs the two-branch flow and fails when either generated file is stale,
   `packages/api/openapi.json` or `apps/web/src/api/schema.d.ts`. Regenerate the second with
   `pnpm --filter @oriel/web api:types` after any route change. Deferred work lives on the project
-  board, not in a file here. `pnpm branches:tidy` clears merged local branches.
+  board, not in a file here. `pnpm branches:tidy` clears merged local branches. **`apps/web` and
+  `packages/db` set their own 15s test timeout**, because jsdom with user-event and two starts
+  racing for one SQLite file both outlast vitest's 5s default once turbo tests every package at
+  once; a timeout there means contention, so raise nothing further without reading the failure.
 - **Next, in Step order:** a task's description and steps (#80), Plan mode and reordering (#81),
   Close with the day-progress readout (#82), steps during a session (#83), the Deleted view (#69)
   and capturing a task from the capture control (#70). The release (#33) follows. **The Tasks
