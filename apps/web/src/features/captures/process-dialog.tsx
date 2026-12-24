@@ -49,6 +49,7 @@ function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
           <Input
             id="process-first-step"
             autoFocus
+            required
             value={firstStep}
             placeholder="The very next step you can take"
             onChange={(event) => setFirstStep(event.target.value)}

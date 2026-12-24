@@ -536,6 +536,24 @@ describe("tasks", () => {
     });
   });
 
+  it("refuses to plan a draft, which belongs to no day", async () => {
+    const ws = await workspace();
+
+    await expect(
+      repo.createTask(
+        ws,
+        taskDraft("planned-draft", {
+          firstStep: null,
+          status: "draft",
+          plannedFor: "2026-12-19",
+        }),
+        NOW,
+      ),
+    ).resolves.toEqual({ kind: "planned-draft" });
+    await expect(db.select().from(tasks)).resolves.toHaveLength(0);
+    await expect(db.select().from(activityEvents)).resolves.toHaveLength(0);
+  });
+
   it("refuses to open a task with no first step", async () => {
     const ws = await workspace();
 

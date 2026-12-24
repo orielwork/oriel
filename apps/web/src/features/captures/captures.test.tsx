@@ -137,6 +137,42 @@ describe("processing", () => {
     expect(await screen.findByText("Task created, in the backlog.")).toBeInTheDocument();
   });
 
+  it("says a job already done was recorded, not put in the backlog", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const bodies: unknown[] = [];
+    let captures = [captureFixture({ id: "a", text: "Reply to the landlord" })];
+    server.use(
+      http.get("*/v1/captures", () => HttpResponse.json({ captures, next_cursor: null })),
+      http.post("*/v1/captures/:id/process", async ({ request, params }) => {
+        bodies.push(await request.json());
+        captures = [];
+        return HttpResponse.json({
+          capture: captureFixture({ id: String(params.id), processed_at: 1 }),
+          tasks: [],
+        });
+      }),
+    );
+    renderApp(["/inbox"]);
+
+    await user.click(await screen.findByRole("button", { name: "Process" }));
+    await user.type(await screen.findByLabelText("First step"), "Send the reply");
+    await user.click(screen.getByLabelText("Already done"));
+    await user.click(screen.getByRole("button", { name: "Record it" }));
+
+    await waitFor(() =>
+      expect(bodies).toEqual([
+        {
+          tasks: [
+            { title: "Reply to the landlord", first_step: "Send the reply", already_done: true },
+          ],
+        },
+      ]),
+    );
+    expect(await screen.findByText("Recorded as done.")).toBeInTheDocument();
+  });
+
   it("dismisses a capture from the row menu", async () => {
     matchViewport(true);
     const user = userEvent.setup();

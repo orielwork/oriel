@@ -164,6 +164,8 @@ describe("POST /v1/tasks", () => {
     [{ title: "Okay", planned_for: TODAY, position: { after: "not-a-uuid" } }],
     [{ title: "Okay", planned_for: TODAY, position: { after: TASK_ID, extra: true } }],
     [{ title: "Okay", extra: true }],
+    [{ title: "Okay", first_step: undefined }],
+    [{ title: "Okay", status: "draft", first_step: undefined, planned_for: TODAY }],
   ])("refuses %j", async (body) => {
     const res = await createTask(body);
 

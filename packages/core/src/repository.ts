@@ -105,6 +105,7 @@ export type TaskMutation =
 export type TaskCreate =
   | { kind: "ok"; details: TaskDetails; created: boolean }
   | { kind: "missing-step" }
+  | { kind: "planned-draft" }
   | { kind: "missing-reference" }
   | { kind: "invalid-position" };
 

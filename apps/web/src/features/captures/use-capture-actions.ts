@@ -9,11 +9,19 @@ export type Processing = components["schemas"]["CaptureProcessing"];
 const UNREACHABLE = "Could not reach the server. The list will refresh in a moment.";
 
 function processedMessage(processing: Processing): string {
-  const count = processing.tasks?.length ?? 0;
-  if (count === 0) {
+  const tasks = processing.tasks ?? [];
+  if (tasks.length === 0) {
     return "Dismissed.";
   }
-  return count === 1 ? "Task created, in the backlog." : `${count} tasks created, in the backlog.`;
+  const done = tasks.filter((task) => task.already_done === true).length;
+  const open = tasks.length - done;
+  if (open === 0) {
+    return done === 1 ? "Recorded as done." : `${done} tasks recorded as done.`;
+  }
+  if (done === 0) {
+    return open === 1 ? "Task created, in the backlog." : `${open} tasks created, in the backlog.`;
+  }
+  return `${open} in the backlog, ${done} recorded as done.`;
 }
 
 // A rejected request answers nothing, so it cannot claim the server refused the change.

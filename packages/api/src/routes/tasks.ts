@@ -398,6 +398,9 @@ export function tasksRoutes() {
       if (result.kind === "missing-step") {
         throw new HTTPException(400, { message: "first_step is required unless status is draft" });
       }
+      if (result.kind === "planned-draft") {
+        throw new HTTPException(400, { message: "a draft cannot be planned for a day" });
+      }
       if (result.kind === "missing-reference") {
         throw new HTTPException(404, { message: "The task to position against does not exist" });
       }

@@ -130,50 +130,38 @@ and `main` stay in step. Shared toolchain setup lives in `.github/actions/setup`
 _Rewrite this section (don't append) at the end of each task. Keep it under one screen._
 
 - **Done:** every v0.1 decision is settled, including the capture-to-done rebuild, and both
-  specs agree with them. `packages/core` holds ports, domain types, capture/task/session state
-  machines, steps, workspace-day and older-list logic, session durations, the shared
-  client-time rule, fractional rank generation and activity types. The rule that an open task
-  has at least one incomplete step spans two tables, so it is enforced by the task state
-  machine rather than the schema, and every arrival at `open` is gated on it.
-  `packages/db` has eight tables with check constraints and foreign-key delete rules, four
-  migrations and the repository for workspace, captures, tasks, steps, sessions, close, stats,
-  deletes, restores, purge and payload clean-up. `packages/api` serves workspace, captures,
-  tasks, steps-backed `next_action`, sessions, close, sweep, review, stats, activity erase and
+  specs agree with them. `packages/core` holds the ports, domain types, capture/task/session
+  state machines, steps, day and older-list logic, session durations, the client-time rule,
+  rank generation and activity types. `packages/db` has eight tables with check constraints
+  and delete rules, four migrations, and the repository for workspace, captures, tasks, steps,
+  sessions, close, stats, deletes, restores, purge and payload clean-up. `packages/api` serves
+  workspace, captures, tasks, sessions, close, sweep, review, stats, activity erase and
   delete/restore, with bearer auth except health and OpenAPI. `apps/server` migrates, seeds
   `My Workspace`, cleans up, serves the web build at `/` with an SPA fallback, and drains on
   shutdown.
-- **The rebuild, as it now stands:** captures replace items and carry one state field,
-  `processed_at`, with an optional title the quick composer never asks for. Nothing links a
-  capture to a task in either direction. Processing converts: it writes each task's title,
-  description, first step and deadline, creates zero or more tasks, and dismissing is simply
-  processing into none. A task created already complete writes both `task_created` and
-  `task_completed`. `next_action` is read from the first incomplete step, never stored. Tasks
-  take a fourth status, `draft`, which needs no step and appears in no working view. The four
-  capture views are Inbox, Older, Processed and Deleted; a queue you must drain reads oldest
-  first and a pool you search reads newest first, and the backlog follows the same rule,
-  leaving out tasks planned for a later day. `purge_after_days` is null by default, meaning
-  the trash never empties on a timer.
-- **Web:** token login, the resizable sidebar, the session bar, settings, theme and motion are
-  as before. The Inbox screen now reads the capture views, processing asks for a first step and
-  never pre-fills it, and the row menu dismisses rather than labelling an outcome. Tasks,
-  Stats, Focus and Triage are still placeholders. `pnpm check` is green (404 tests).
-- **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`)
-  and fails when `packages/api/openapi.json` is stale. Deferred work and open questions
-  live on the public Oriel project board; there is no to-do file in the repo. GitHub
-  deletes branches merged in this repo, and `pnpm branches:tidy` clears local copies
-  (a fork branch that still exists is kept).
-- **In progress:** #73 lands the schema reshape and the storage layer behind it. The route
-  surface it exposes stops at the capture views and the two processing shapes; adding text to
-  an existing task, clearing Processed, permanent deletion and the step endpoints are the next
-  slices.
-- **Next:** #74 capture routes, #75 step routes and planning fields, #76 the delete split and
-  the trash, #77 the activity-log changes and the derived sweep, then the web slices #78 to
-  #83, #69 and #70, and the release (#33).
-- **Open questions:** each is an issue on the project board: tombstone enumeration for the
-  Deleted screen (#58), the stats range limit (#52, moved to `Later` with the endpoint it
-  guards), stale decision wording (#24), and the docs root (#7). Later ordering and research
-  questions are tracked as #43 to #46. Two contradictions in `docs/spec/v0.1.md` were raised
-  during this task and are still open: whether completing an open task's last step may leave
-  it with none outstanding, and which processing fields are required when a capture has no
-  title. Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` can't
-  push or open its pull request (#11).
+- **What the rebuild changed:** captures carry one state field, `processed_at`, and nothing
+  links a capture to a task in either direction. Processing converts rather than classifies, so
+  it writes each task's title, description, first step and deadline; dismissing is processing
+  into no tasks. `next_action` is read from the first incomplete step, never stored, which is
+  why `steps` and the `draft` status exist. **The rule that an open task has at least one
+  incomplete step spans two tables, so the task state machine enforces it**, gating every
+  arrival at `open`. `purge_after_days` is null by default, meaning the trash never empties on
+  a timer.
+- **Web:** login, sidebar, session bar, settings, theme and motion are unchanged. Inbox reads
+  the four capture views, and processing asks for a first step it never pre-fills. Tasks,
+  Stats, Focus and Triage are still placeholders. `pnpm check` is green (407 tests).
+- **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`) and
+  fails when `packages/api/openapi.json` is stale. Deferred work and open questions live on the
+  public Oriel project board; there is no to-do file in the repo. GitHub deletes branches
+  merged in this repo, and `pnpm branches:tidy` clears local copies.
+- **In progress:** #73 lands the schema and the storage behind it. Its routes stop at the
+  capture views and the two processing shapes.
+- **Next:** #74 capture routes, #75 steps and planning, #76 the delete split, #77 the activity
+  log and the derived sweep, then the web slices #78 to #83, #69 and #70, then the release
+  (#33).
+- **Open questions:** each is an issue on the board: tombstone enumeration (#58), the stats
+  range limit (#52, now `Later`), stale decision wording (#24) and the docs root (#7); later
+  research is #43 to #46. Two contradictions in `docs/spec/v0.1.md` are open: whether
+  completing an open task's last step may leave none outstanding, and which processing fields
+  are required when a capture has no title. Blocked: the organisation forces a read-only
+  `GITHUB_TOKEN`, so `release.yml` cannot push or open its pull request (#11).

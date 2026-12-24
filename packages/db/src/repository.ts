@@ -621,6 +621,11 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         if (task.status !== "draft" && task.firstStep === null) {
           return { kind: "missing-step" };
         }
+        // A draft belongs to no day, so letting one carry a plan would put it in the close's
+        // planned count and write a task_planned event for work that is not ready.
+        if (task.status === "draft" && task.plannedFor !== null) {
+          return { kind: "planned-draft" };
+        }
         if (task.plannedFor === null && task.position !== undefined) {
           return { kind: "invalid-position" };
         }
