@@ -1,12 +1,52 @@
-import { useQueries } from "@tanstack/react-query";
+import { type InfiniteData, useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
 import { useAuth } from "@/features/auth/auth-provider";
 
 export type Task = components["schemas"]["Task"];
+export const TASK_VIEWS = ["today", "backlog", "done", "drafts", "deleted"] as const;
+export type TaskView = (typeof TASK_VIEWS)[number];
+export type TaskPage = components["schemas"]["TaskList"];
+export type TaskPages = InfiniteData<TaskPage, string | null>;
 
 // The picker filters what it holds, so it reads the route's whole page rather than paging.
 const PAGE_SIZE = 200;
+
+const LIST_PAGE_SIZE = 50;
+
+export function tasksKey(view: TaskView) {
+  return ["tasks", { view }] as const;
+}
+
+export function pagedTasks(pages: TaskPages | undefined): Task[] {
+  return pages?.pages.flatMap((page) => page.tasks) ?? [];
+}
+
+export function useTasks(view: TaskView) {
+  const { token } = useAuth();
+
+  return useInfiniteQuery({
+    queryKey: tasksKey(view),
+    enabled: token !== null,
+    initialPageParam: null as string | null,
+    getNextPageParam: (page: TaskPage) => page.next_cursor,
+    queryFn: async ({ pageParam }) => {
+      const { data, error } = await api.GET("/v1/tasks", {
+        params: {
+          query: {
+            view,
+            limit: LIST_PAGE_SIZE,
+            ...(pageParam === null ? {} : { cursor: pageParam }),
+          },
+        },
+      });
+      if (error) {
+        throw new Error(error.detail ?? "Could not load the tasks.");
+      }
+      return data;
+    },
+  });
+}
 
 // No view returns every open task: today is ordered by rank, and the backlog deliberately
 // excludes anything planned for a later day, so the two together are the closest thing.

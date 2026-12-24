@@ -61,7 +61,7 @@ describe("workspace layout", () => {
     await user.click(within(nav).getByRole("link", { name: "Backlog" }));
 
     await waitFor(() => expect(router.state.location.search).toBe("?view=backlog"));
-    expect(screen.getByText(/not planned for today/)).toBeInTheDocument();
+    expect(screen.getByText(/waiting for a day/)).toBeInTheDocument();
     expect(tasks).toHaveAttribute("aria-current", "page");
   });
 

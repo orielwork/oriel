@@ -9,6 +9,7 @@ import {
   ListTodo,
   type LucideIcon,
   Palette,
+  PenLine,
   Settings,
   Settings2,
   SlidersHorizontal,
@@ -82,7 +83,7 @@ export const tasksScreen: Screen = {
     {
       value: "backlog",
       label: "Backlog",
-      summary: "Every open task not planned for today, including days ahead.",
+      summary: "Open tasks waiting for a day, newest first.",
       icon: ListTodo,
       shortcut: "b",
     },
@@ -92,6 +93,13 @@ export const tasksScreen: Screen = {
       summary: "Tasks you have finished or dropped.",
       icon: CircleCheck,
       shortcut: "d",
+    },
+    {
+      value: "drafts",
+      label: "Drafts",
+      summary: "Tasks set aside before they were ready, out of every working view.",
+      icon: PenLine,
+      shortcut: "r",
     },
   ],
 };

@@ -16,11 +16,13 @@ import { NotFoundRoute } from "./routes/not-found";
 import { PlaceholderRoute } from "./routes/placeholder";
 import { inboxScreen, screens, settingsScreen, tasksScreen } from "./routes/screens";
 import { SettingsRoute } from "./routes/settings";
+import { TasksRoute } from "./routes/tasks";
 
 const LOADER_DELAY_MS = 150;
 
 const screenElements: Record<string, ReactNode> = {
   [inboxScreen.path]: <InboxRoute />,
+  [tasksScreen.path]: <TasksRoute />,
   [settingsScreen.path]: <SettingsRoute />,
 };
 

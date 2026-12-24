@@ -1,0 +1,144 @@
+import { CircleCheck, ListChecks, ListTodo, PenLine, TriangleAlert } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { TaskRow } from "./task-row";
+import { useTaskStatus } from "./use-task-actions";
+import { pagedTasks, type TaskView, useTasks } from "./use-tasks";
+
+const viewLabels: Record<TaskView, string> = {
+  today: "Today",
+  backlog: "Backlog",
+  done: "Done",
+  drafts: "Drafts",
+  deleted: "Deleted",
+};
+
+const emptyCopy: Record<TaskView, { icon: typeof ListChecks; title: string; description: string }> =
+  {
+    today: {
+      icon: ListChecks,
+      title: "Nothing planned for today",
+      description: "Plan a task from the backlog when you are ready to decide what today holds.",
+    },
+    backlog: {
+      icon: ListTodo,
+      title: "The backlog is empty",
+      description: "Tasks waiting for a day are listed here, newest first.",
+    },
+    done: {
+      icon: CircleCheck,
+      title: "Nothing finished yet",
+      description: "Tasks you have completed or dropped are listed here.",
+    },
+    drafts: {
+      icon: PenLine,
+      title: "No drafts",
+      description: "A task set aside before it was ready waits here, out of every working view.",
+    },
+    deleted: {
+      icon: TriangleAlert,
+      title: "The trash is empty",
+      description: "Deleted tasks stay here until you remove them for good.",
+    },
+  };
+
+function Skeleton() {
+  return (
+    <div aria-busy className="flex flex-col gap-1 p-2">
+      <span className="sr-only">Loading tasks</span>
+      {[0, 1, 2, 3].map((row) => (
+        <span key={row} className="flex h-11 items-center px-2">
+          <span aria-hidden className="h-3 w-full animate-pulse rounded-sm bg-muted" />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function ListError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <TriangleAlert />
+        </EmptyMedia>
+        <EmptyTitle>Could not load the list</EmptyTitle>
+        <EmptyDescription>{message}</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          Try again
+        </Button>
+      </EmptyContent>
+    </Empty>
+  );
+}
+
+export function TaskList({ view }: { view: TaskView }) {
+  const query = useTasks(view);
+  const status = useTaskStatus();
+
+  if (query.isPending) {
+    return <Skeleton />;
+  }
+
+  if (query.isError) {
+    return <ListError message={query.error.message} onRetry={() => void query.refetch()} />;
+  }
+
+  const tasks = pagedTasks(query.data);
+  if (tasks.length === 0) {
+    const { icon: Icon, title, description } = emptyCopy[view];
+
+    return (
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Icon />
+          </EmptyMedia>
+          <EmptyTitle>{title}</EmptyTitle>
+          <EmptyDescription>{description}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2 p-2">
+      <ul aria-label={viewLabels[view]} className="flex flex-col gap-0.5">
+        {tasks.map((task) => (
+          <TaskRow
+            key={task.id}
+            task={task}
+            view={view}
+            onComplete={(subject) => status.mutate({ id: subject.id, action: "complete" })}
+            onDrop={(subject) => status.mutate({ id: subject.id, action: "drop" })}
+            onReopen={(subject) => status.mutate({ id: subject.id, action: "reopen" })}
+            onPromote={(subject) => status.mutate({ id: subject.id, action: "promote" })}
+          />
+        ))}
+      </ul>
+
+      {query.hasNextPage ? (
+        <div className="flex justify-center py-2">
+          <Button
+            variant="outline"
+            size="sm"
+            aria-busy={query.isFetchingNextPage}
+            disabled={query.isFetchingNextPage}
+            onClick={() => void query.fetchNextPage()}
+          >
+            Load more
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
