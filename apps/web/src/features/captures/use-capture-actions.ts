@@ -159,6 +159,26 @@ async function restoreCapture(client: QueryClient, id: string): Promise<void> {
   }
 }
 
+// Nothing is retained, so there is no undo to offer and the row must not come back on failure.
+export function useDeleteCapturePermanently(view: CaptureView) {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) =>
+      send(
+        api.DELETE("/v1/captures/{id}/permanent", { params: { path: { id } } }),
+        "The capture was not deleted.",
+      ),
+    onMutate: (id) => dropCapture(client, view, id),
+    onSuccess: () => toast("Capture deleted permanently."),
+    onError: (reason: Error, _id, dropped) => {
+      putBack(client, view, dropped);
+      toast.error(reason.message);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: ["captures"] }),
+  });
+}
+
 export function useDeleteCapture(view: CaptureView) {
   const client = useQueryClient();
 
