@@ -135,7 +135,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   rank generation and activity types. `packages/db` has eight tables with check constraints
   and delete rules, four migrations, and the repository for workspace, captures, tasks, steps,
   sessions, close, stats, deletes, restores, purge and payload clean-up. `packages/api` serves
-  workspace, captures, tasks, sessions, close, sweep, review, stats, activity erase and
+  workspace, captures, tasks, steps, sessions, close, sweep, review, stats, activity erase and
   delete/restore, with bearer auth except health and OpenAPI. `apps/server` migrates, seeds
   `My Workspace`, cleans up, serves the web build at `/` with an SPA fallback, and drains on
   shutdown.
@@ -149,7 +149,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   `purge_after_days` is null by default, meaning the trash never empties on a timer.
 - **Web:** login, sidebar, session bar, settings, theme and motion are unchanged. Inbox reads
   the four capture views, and processing asks for a first step it never pre-fills. Tasks,
-  Stats, Focus and Triage are still placeholders. `pnpm check` is green (435 tests).
+  Stats, Focus and Triage are still placeholders. `pnpm check` is green (465 tests).
 - **Repo furniture:** CI runs the two-branch flow (`check.yml`, `release.yml`, `tag.yml`) and
   fails when `packages/api/openapi.json` is stale. Deferred work and open questions live on the
   public Oriel project board; there is no to-do file in the repo. GitHub deletes branches
@@ -161,24 +161,32 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   stored state. Clearing Processed is a bulk delete to the trash under one shared deletion
   token, with `before=` naming a workspace day, found by searching the day function rather than
   computing a zone offset so a skipped or repeated start hour still has one boundary.
-  Permanent deletion and the step endpoints are still to come.
-- **Next:** the rest of the rebuild, in Step order: step routes, drafts and the planning fields
-  (#75), delete against delete-permanently with the trash (#76), the activity log with the
-  sweep derived (#77), then the web side, the Inbox, Older and Processed views (#78), the
-  processing form (#79), a task's description and steps (#80), Plan mode (#81), Close with the
-  day-progress readout (#82) and steps during a session (#83). The release (#33) follows. The
-  web issues opened before the rebuild (#60, #62, #64, #69, #70) have not been checked against
-  the new flow yet. The board's Step order still puts the release ahead of the whole rebuild
-  and leaves #69 and #70 with no Step, so it cannot be read literally until it is renumbered.
+  Permanent deletion is still to come.
+- **The task surface is finished too:** #75 added the six step endpoints, so steps round-trip
+  over HTTP. Drafts and the planning fields already shipped, which is why the issue was smaller
+  than its title. Reordering sends position intent and the server generates the fractional
+  index, the same mechanism task rank uses, so there is one ordering mechanism and not two.
+  A step change answers with both the step and its task, because adding one can revive a done
+  task and completing one moves `next_action`. The transition table alone decides what a new
+  step revives: only a done task, while a draft stays a draft and a dropped task stays dropped.
+  Completing a step never completes its task. Completion writes the one activity type it needs,
+  which the enum was missing; the renames in that enum are still untouched.
+- **Next:** the rest of the rebuild, in Step order: delete against delete-permanently with the
+  trash (#76), the activity log with the sweep derived (#77), then the web side, the Inbox,
+  Older and Processed views (#78), the processing form (#79), a task's description and steps
+  (#80), Plan mode (#81), Close with the day-progress readout (#82) and steps during a session
+  (#83). The release (#33) follows. The web issues opened before the rebuild (#60, #62, #64,
+  #69, #70) have not been checked against the new flow yet.
 - **Open questions:** each is an issue on the project board: how an undo is tied to the delete
   it acknowledges (#68), the inbox count (#61), whether a superseded decision row gets a
   pointer to the row that replaced it (#24), and the docs root (#7).
   Later ordering/research questions are tracked as #43 to #46.
-  Both contradictions in `docs/spec/v0.1.md` are now settled, as D104 and D105: the first-step
-  rule gates entry into `open` rather than standing over an open task, and processing requires a
-  title and a first step on every task it creates, an already-done one included. Two decisions
-  from the #71 review are still open, both belonging to the trash: the restore-token contract
-  (#94) and permanently deleting a standalone session (#95). #96 collects five stale statements
-  across the proposals, specs and decision log that need correcting but no ruling.
+  Both contradictions in `docs/spec/v0.1.md` are now settled: the first-step rule gates entry
+  into `open` rather than standing over an open task, and processing requires a title and a
+  first step on every task it creates, an already-done one included. Three decisions are still
+  open: the restore-token contract (#94) and permanently deleting a standalone session (#95),
+  both belonging to the trash, and which step changes other than adding one move a task's
+  status (#98). #96 collects five stale statements across the proposals, specs and decision log
+  that need correcting but no ruling.
   Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` can't
   push or open its pull request (#11).

@@ -12,6 +12,7 @@ export const ACTIVITY_TYPES = [
   "task_reopened",
   "task_carried",
   "task_returned",
+  "step_completed",
   "session_started",
   "session_interrupted",
   "session_break",

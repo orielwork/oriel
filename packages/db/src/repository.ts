@@ -34,6 +34,10 @@ import {
   type SessionCreate,
   type SessionDetails,
   type SessionMutation,
+  type StepCreate,
+  type StepDeletion,
+  type StepMutation,
+  type StepPosition,
   sessionDurations,
   sessionTransition,
   type TaskCreate,
@@ -103,6 +107,15 @@ async function stepsFor(reader: Reader, workspaceId: string, taskId: string): Pr
     .from(steps)
     .where(and(eq(steps.workspaceId, workspaceId), eq(steps.taskId, taskId)))
     .orderBy(asc(steps.rank), asc(steps.id));
+}
+
+async function liveTask(reader: Reader, workspaceId: string, id: string): Promise<TaskRow | null> {
+  const [row] = await reader
+    .select()
+    .from(tasks)
+    .where(and(eq(tasks.workspaceId, workspaceId), eq(tasks.id, id)))
+    .limit(1);
+  return !row || row.deletedAt !== null ? null : row;
 }
 
 async function taskDetailsFor(
@@ -308,6 +321,39 @@ async function resolveRank(
   }
   if (target.rank === null) {
     return { kind: "invalid-position" };
+  }
+  const targetRank = target.rank;
+  if (position.kind === "before") {
+    const previous = ranks.filter((rank) => rank < targetRank).at(-1) ?? null;
+    return { kind: "ok", rank: rankBetween(previous, targetRank) };
+  }
+  const next = ranks.find((rank) => rank > targetRank) ?? null;
+  return { kind: "ok", rank: rankBetween(targetRank, next) };
+}
+
+async function resolveStepRank(
+  tx: Transaction,
+  workspaceId: string,
+  taskId: string,
+  position: StepPosition | undefined,
+  excludeId: string | null,
+): Promise<RankResult> {
+  const rows = (await stepsFor(tx, workspaceId, taskId)).filter((row) => row.id !== excludeId);
+  const ranks = rows.map((row) => row.rank);
+  if (position === undefined || position.kind === "end") {
+    return { kind: "ok", rank: rankBetween(ranks.at(-1) ?? null, null) };
+  }
+  if (position.id === excludeId) {
+    return { kind: "invalid-position" };
+  }
+  const target = rows.find((row) => row.id === position.id);
+  if (target === undefined) {
+    const [found] = await tx
+      .select({ id: steps.id })
+      .from(steps)
+      .where(and(eq(steps.workspaceId, workspaceId), eq(steps.id, position.id)))
+      .limit(1);
+    return found ? { kind: "invalid-position" } : { kind: "missing-reference" };
   }
   const targetRank = target.rank;
   if (position.kind === "before") {
@@ -999,6 +1045,189 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           });
         }
         return { kind: "ok", details: await taskDetailsFor(tx, workspace.id, updated) };
+      });
+    },
+
+    async addStep(workspace, taskId, step, at) {
+      return db.transaction(async (tx): Promise<StepCreate> => {
+        const task = await liveTask(tx, workspace.id, taskId);
+        if (task === null) {
+          return { kind: "missing-task" };
+        }
+        const resolved = await resolveStepRank(tx, workspace.id, taskId, step.position, null);
+        if (resolved.kind !== "ok") {
+          return resolved;
+        }
+        const [row] = await tx
+          .insert(steps)
+          .values({
+            id: step.id,
+            workspaceId: workspace.id,
+            taskId,
+            content: step.content,
+            rank: resolved.rank,
+            createdAt: at,
+            updatedAt: at,
+          })
+          .returning();
+        if (!row) {
+          throw new Error("The step insert returned no row");
+        }
+        const outstanding = await hasOutstandingStep(tx, workspace.id, taskId);
+        // The transition table decides which statuses a new step revives: only a done task,
+        // because work left means it was not finished. The rest keep the status they had.
+        const revived = taskTransition(task.status, "add_step", outstanding);
+        let owner = task;
+        if (revived.allowed) {
+          const [updated] = await tx
+            .update(tasks)
+            .set({ status: revived.state, completedAt: null, updatedAt: at })
+            .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, taskId)))
+            .returning();
+          if (!updated) {
+            throw new Error("The task update returned no row");
+          }
+          owner = updated;
+          await tx.insert(activityEvents).values({
+            id: ids.next(),
+            workspaceId: workspace.id,
+            type: "task_reopened",
+            day: workspaceDay(at, workspace),
+            at,
+            taskId,
+          });
+        }
+        return {
+          kind: "ok",
+          details: await taskDetailsFor(tx, workspace.id, owner),
+          step: row,
+        };
+      });
+    },
+
+    async updateStep(workspace, taskId, id, changes, at) {
+      return db.transaction(async (tx): Promise<StepMutation> => {
+        const task = await liveTask(tx, workspace.id, taskId);
+        if (task === null) {
+          return { kind: "missing-task" };
+        }
+        const [row] = await tx
+          .select()
+          .from(steps)
+          .where(
+            and(eq(steps.workspaceId, workspace.id), eq(steps.taskId, taskId), eq(steps.id, id)),
+          )
+          .limit(1);
+        if (!row) {
+          return { kind: "missing" };
+        }
+        if (Object.keys(changes).length === 0) {
+          return {
+            kind: "ok",
+            details: await taskDetailsFor(tx, workspace.id, task),
+            step: row,
+          };
+        }
+        let rank = row.rank;
+        if (changes.position !== undefined) {
+          const resolved = await resolveStepRank(
+            tx,
+            workspace.id,
+            taskId,
+            changes.position,
+            row.id,
+          );
+          if (resolved.kind !== "ok") {
+            return resolved;
+          }
+          rank = resolved.rank;
+        }
+        const [updated] = await tx
+          .update(steps)
+          .set({
+            content: changes.content !== undefined ? changes.content : row.content,
+            rank,
+            updatedAt: at,
+          })
+          .where(and(eq(steps.workspaceId, workspace.id), eq(steps.id, id)))
+          .returning();
+        if (!updated) {
+          throw new Error("The step update returned no row");
+        }
+        return {
+          kind: "ok",
+          details: await taskDetailsFor(tx, workspace.id, task),
+          step: updated,
+        };
+      });
+    },
+
+    async setStepCompletion(workspace, taskId, id, complete, at) {
+      return db.transaction(async (tx): Promise<StepMutation> => {
+        const task = await liveTask(tx, workspace.id, taskId);
+        if (task === null) {
+          return { kind: "missing-task" };
+        }
+        const [row] = await tx
+          .select()
+          .from(steps)
+          .where(
+            and(eq(steps.workspaceId, workspace.id), eq(steps.taskId, taskId), eq(steps.id, id)),
+          )
+          .limit(1);
+        if (!row) {
+          return { kind: "missing" };
+        }
+        if ((row.completedAt !== null) === complete) {
+          return {
+            kind: "ok",
+            details: await taskDetailsFor(tx, workspace.id, task),
+            step: row,
+          };
+        }
+        const [updated] = await tx
+          .update(steps)
+          .set({ completedAt: complete ? at : null, updatedAt: at })
+          .where(and(eq(steps.workspaceId, workspace.id), eq(steps.id, id)))
+          .returning();
+        if (!updated) {
+          throw new Error("The step update returned no row");
+        }
+        if (complete) {
+          await tx.insert(activityEvents).values({
+            id: ids.next(),
+            workspaceId: workspace.id,
+            type: "step_completed",
+            day: workspaceDay(at, workspace),
+            at,
+            taskId,
+            stepId: id,
+          });
+        }
+        return {
+          kind: "ok",
+          details: await taskDetailsFor(tx, workspace.id, task),
+          step: updated,
+        };
+      });
+    },
+
+    async deleteStep(workspace, taskId, id) {
+      return db.transaction(async (tx): Promise<StepDeletion> => {
+        const task = await liveTask(tx, workspace.id, taskId);
+        if (task === null) {
+          return { kind: "missing-task" };
+        }
+        const [row] = await tx
+          .delete(steps)
+          .where(
+            and(eq(steps.workspaceId, workspace.id), eq(steps.taskId, taskId), eq(steps.id, id)),
+          )
+          .returning();
+        if (!row) {
+          return { kind: "missing" };
+        }
+        return { kind: "ok" };
       });
     },
 

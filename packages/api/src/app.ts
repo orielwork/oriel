@@ -9,6 +9,7 @@ import { activityRoutes } from "@api/routes/activity";
 import { capturesRoutes } from "@api/routes/captures";
 import { healthRoute } from "@api/routes/health";
 import { sessionsRoutes } from "@api/routes/sessions";
+import { stepsRoutes } from "@api/routes/steps";
 import { tasksRoutes } from "@api/routes/tasks";
 import { workspaceRoutes } from "@api/routes/workspace";
 import { OpenAPIHono } from "@hono/zod-openapi";
@@ -142,6 +143,7 @@ export function createApp(adapters: Adapters, options: HttpOptions = {}) {
   app.route("/v1", workspaceRoutes());
   app.route("/v1", capturesRoutes());
   app.route("/v1", tasksRoutes());
+  app.route("/v1", stepsRoutes());
   app.route("/v1", sessionsRoutes());
   app.route("/v1", activityRoutes());
   app.doc31(OPENAPI_PATH, openApiConfig);

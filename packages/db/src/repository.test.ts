@@ -1171,6 +1171,223 @@ describe("tasks", () => {
   });
 });
 
+const stepContents = async (taskId: string) =>
+  (await repo.getTask("ws-1", taskId, false))?.steps.map((step) => step.content) ?? [];
+
+describe("steps", () => {
+  it("appends a step to the end and leaves an open task where it is", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task"), NOW);
+
+    const added = await repo.addStep(ws, "task", { id: "step-2", content: "Then" }, NOW + 1000);
+
+    expect(added).toMatchObject({
+      kind: "ok",
+      step: { content: "Then", completedAt: null, taskId: "task" },
+      details: { task: { status: "open", updatedAt: NOW } },
+    });
+    expect(await stepContents("task")).toEqual(["Start task", "Then"]);
+  });
+
+  it("reopens a done task that gains a step, and records the reopening", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task", { status: "done" }), NOW);
+
+    const added = await repo.addStep(ws, "task", { id: "step-2", content: "More" }, NOW + 1000);
+
+    expect(added).toMatchObject({
+      kind: "ok",
+      details: { task: { status: "open", completedAt: null, updatedAt: NOW + 1000 } },
+    });
+    const events = await db.select().from(activityEvents).where(eq(activityEvents.taskId, "task"));
+    expect(events.map((event) => event.type)).toEqual([
+      "task_created",
+      "task_completed",
+      "task_reopened",
+    ]);
+  });
+
+  it("leaves a draft a draft and a dropped task dropped when a step arrives", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("draft", { firstStep: null, status: "draft" }), NOW);
+    await repo.createTask(ws, taskDraft("dropped"), NOW);
+    await repo.changeTaskStatus(ws, "dropped", "drop", NOW + 500);
+
+    await expect(
+      repo.addStep(ws, "draft", { id: "step-a", content: "Begin" }, NOW + 1000),
+    ).resolves.toMatchObject({ kind: "ok", details: { task: { status: "draft" } } });
+    await expect(
+      repo.addStep(ws, "dropped", { id: "step-b", content: "Begin" }, NOW + 1000),
+    ).resolves.toMatchObject({ kind: "ok", details: { task: { status: "dropped" } } });
+  });
+
+  it("places a step before and after another using position intent", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task"), NOW);
+    const first = await repo.getTask("ws-1", "task", false);
+    const firstId = first?.steps[0]?.id ?? "";
+
+    await repo.addStep(
+      ws,
+      "task",
+      { id: "step-2", content: "Before", position: { kind: "before", id: firstId } },
+      NOW + 1000,
+    );
+    await repo.addStep(
+      ws,
+      "task",
+      { id: "step-3", content: "After", position: { kind: "after", id: firstId } },
+      NOW + 2000,
+    );
+
+    expect(await stepContents("task")).toEqual(["Before", "Start task", "After"]);
+  });
+
+  it("reorders a step and edits its content", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task"), NOW);
+    await repo.addStep(ws, "task", { id: "step-2", content: "Second" }, NOW + 1000);
+    const firstId = (await repo.getTask("ws-1", "task", false))?.steps[0]?.id ?? "";
+
+    await expect(
+      repo.updateStep(
+        ws,
+        "task",
+        "step-2",
+        { content: "Second, edited", position: { kind: "before", id: firstId } },
+        NOW + 2000,
+      ),
+    ).resolves.toMatchObject({
+      kind: "ok",
+      step: { content: "Second, edited", updatedAt: NOW + 2000 },
+    });
+    expect(await stepContents("task")).toEqual(["Second, edited", "Start task"]);
+  });
+
+  it("completing the last step leaves the task open and logs the step", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task", { plannedFor: "2026-12-19" }), NOW);
+    const stepId = (await repo.getTask("ws-1", "task", false))?.steps[0]?.id ?? "";
+
+    const completed = await repo.setStepCompletion(ws, "task", stepId, true, NOW + 1000);
+
+    expect(completed).toMatchObject({
+      kind: "ok",
+      step: { completedAt: NOW + 1000 },
+      details: { task: { status: "open", completedAt: null } },
+    });
+    const events = await db
+      .select()
+      .from(activityEvents)
+      .where(eq(activityEvents.type, "step_completed"));
+    expect(events).toMatchObject([{ taskId: "task", stepId, day: "2026-12-19" }]);
+  });
+
+  it("uncompletes a step and logs nothing for it", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task"), NOW);
+    const stepId = (await repo.getTask("ws-1", "task", false))?.steps[0]?.id ?? "";
+    await repo.setStepCompletion(ws, "task", stepId, true, NOW + 1000);
+
+    await expect(
+      repo.setStepCompletion(ws, "task", stepId, false, NOW + 2000),
+    ).resolves.toMatchObject({ kind: "ok", step: { completedAt: null } });
+    const events = await db
+      .select()
+      .from(activityEvents)
+      .where(eq(activityEvents.type, "step_completed"));
+    expect(events).toHaveLength(1);
+  });
+
+  it("repeats a completion without logging it twice", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task"), NOW);
+    const stepId = (await repo.getTask("ws-1", "task", false))?.steps[0]?.id ?? "";
+    await repo.setStepCompletion(ws, "task", stepId, true, NOW + 1000);
+
+    await expect(
+      repo.setStepCompletion(ws, "task", stepId, true, NOW + 2000),
+    ).resolves.toMatchObject({ kind: "ok", step: { completedAt: NOW + 1000 } });
+    const events = await db
+      .select()
+      .from(activityEvents)
+      .where(eq(activityEvents.type, "step_completed"));
+    expect(events).toHaveLength(1);
+  });
+
+  it("removes a step outright", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task"), NOW);
+    const stepId = (await repo.getTask("ws-1", "task", false))?.steps[0]?.id ?? "";
+
+    await expect(repo.deleteStep(ws, "task", stepId, NOW + 1000)).resolves.toEqual({ kind: "ok" });
+    await expect(repo.deleteStep(ws, "task", stepId, NOW + 2000)).resolves.toEqual({
+      kind: "missing",
+    });
+    expect(await stepContents("task")).toEqual([]);
+  });
+
+  it("answers for a task that is missing or deleted, and for a step that is not its own", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task"), NOW);
+    await repo.createTask(ws, taskDraft("other"), NOW);
+    const otherStep = (await repo.getTask("ws-1", "other", false))?.steps[0]?.id ?? "";
+    await repo.createTask(ws, taskDraft("gone"), NOW);
+    await repo.deleteTask(ws, "gone", NOW + 500);
+
+    await expect(
+      repo.addStep(ws, "nope", { id: "step-x", content: "Step" }, NOW + 1000),
+    ).resolves.toEqual({ kind: "missing-task" });
+    await expect(
+      repo.addStep(ws, "gone", { id: "step-x", content: "Step" }, NOW + 1000),
+    ).resolves.toEqual({ kind: "missing-task" });
+    await expect(
+      repo.updateStep(ws, "task", otherStep, { content: "Step" }, NOW + 1000),
+    ).resolves.toEqual({ kind: "missing" });
+    await expect(repo.deleteStep(ws, "task", otherStep, NOW + 1000)).resolves.toEqual({
+      kind: "missing",
+    });
+  });
+
+  it("separates a position target that does not exist from one it cannot use", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task"), NOW);
+    await repo.createTask(ws, taskDraft("other"), NOW);
+    const otherStep = (await repo.getTask("ws-1", "other", false))?.steps[0]?.id ?? "";
+    const ownStep = (await repo.getTask("ws-1", "task", false))?.steps[0]?.id ?? "";
+
+    await expect(
+      repo.addStep(
+        ws,
+        "task",
+        { id: "step-x", content: "Step", position: { kind: "before", id: "nope" } },
+        NOW + 1000,
+      ),
+    ).resolves.toEqual({ kind: "missing-reference" });
+    await expect(
+      repo.addStep(
+        ws,
+        "task",
+        { id: "step-y", content: "Step", position: { kind: "after", id: otherStep } },
+        NOW + 1000,
+      ),
+    ).resolves.toEqual({ kind: "invalid-position" });
+    await expect(
+      repo.updateStep(ws, "task", ownStep, { position: { kind: "before", id: ownStep } }, NOW),
+    ).resolves.toEqual({ kind: "invalid-position" });
+  });
+
+  it("removes a task's steps with the task", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task"), NOW);
+    await repo.addStep(ws, "task", { id: "step-2", content: "Then" }, NOW + 1000);
+
+    await db.delete(tasks).where(eq(tasks.id, "task"));
+
+    await expect(db.select().from(steps)).resolves.toHaveLength(0);
+  });
+});
+
 const MINUTE = 60_000;
 
 describe("sessions", () => {
