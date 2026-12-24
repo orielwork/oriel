@@ -147,7 +147,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   except health and OpenAPI. `apps/server` migrates, seeds `My Workspace`, cleans up, serves the
   web build at `/` with an SPA fallback, and drains on shutdown. **The capture and task surfaces
   are complete over HTTP**: all three processing shapes, the four capture views, clearing
-  Processed, and the six step endpoints. `pnpm check` is green (489 tests).
+  Processed, and the six step endpoints. `pnpm check` is green (494 tests).
 - **Five things that are easy to undo by accident:**
   - **Nothing links a capture to a task, in either direction.** The association lives in an
     activity row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -172,18 +172,23 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   offers the capture's full text to keep or trim, since that write replaces a description rather
   than appending to it. **No task view returns every open task**, so the picker reads Today and
   Backlog together: a task planned for a later day is in neither and cannot be picked (#114).
-  Tasks, Focus and Triage are placeholders. **The sidebar still carries a Stats row
+  **Tasks lists its four views**, Today by rank, Backlog newest first, Done and Drafts, and a
+  task can be completed, dropped, reopened or promoted from a row. Drafts say "Unfinished"
+  without being made prominent, and the Tasks row carries no count, since only Inbox may.
+  A task's description and steps, and reordering, are still to come. Focus and Triage are
+  placeholders. **The sidebar still carries a Stats row
   the frontend decision log says to drop**, which is left alone because it is the visible half of
   the unsettled question about whether the stats endpoint stays in v0.1 (#101).
 - **Repo furniture:** CI runs the two-branch flow and fails when either generated file is stale,
   `packages/api/openapi.json` or `apps/web/src/api/schema.d.ts`. Regenerate the second with
   `pnpm --filter @oriel/web api:types` after any route change. Deferred work lives on the project
   board, not in a file here. `pnpm branches:tidy` clears merged local branches.
-- **Next, in Step order:** delete against delete-permanently with the trash (#76), blocked on one
-  ruling, then the processing form (#79), a task's description and steps (#80), Plan mode (#81),
-  Close with the day-progress readout (#82) and steps during a session (#83). The release (#33)
-  follows. The web issues opened before the rebuild (#60, #62, #64, #69, #70) have not been
-  checked against the new flow.
+- **Next, in Step order:** a task's description and steps (#80), Plan mode and reordering (#81),
+  Close with the day-progress readout (#82), steps during a session (#83), the Deleted view (#69)
+  and capturing a task from the capture control (#70). The release (#33) follows. **The Tasks
+  screen was missing from the plan entirely**: #80, #81 and #82 all assume it and no issue owned
+  it, so it was filed as #123, built, and the later steps renumbered behind it. The web issues
+  opened before the rebuild (#60, #62, #64, #70) have not been checked against the new flow.
 - **Deleting is two operations, and both are built.** `DELETE …/permanent` on a capture, a task or
   a session removes it with everything that cascades from it, writes the one delete event, and
   moves the resync marker, which only ever goes forward even when several removals land on the
