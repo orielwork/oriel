@@ -143,10 +143,10 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   links a capture to a task in either direction. Processing converts rather than classifies, so
   it writes each task's title, description, first step and deadline; dismissing is processing
   into no tasks. `next_action` is read from the first incomplete step, never stored, which is
-  why `steps` and the `draft` status exist. **The rule that an open task has at least one
-  incomplete step spans two tables, so the task state machine enforces it**, gating every
-  entry into `open`. `purge_after_days` is null by default, meaning the trash never empties on
-  a timer.
+  why `steps` and the `draft` status exist. **The first-step rule spans two tables, so the task
+  state machine enforces it**, gating every entry into `open` rather than standing over an open
+  task, so completing a last step leaves the task open until the user ends it.
+  `purge_after_days` is null by default, meaning the trash never empties on a timer.
 - **Web:** login, sidebar, session bar, settings, theme and motion are unchanged. Inbox reads
   the four capture views, and processing asks for a first step it never pre-fills. Tasks,
   Stats, Focus and Triage are still placeholders. `pnpm check` is green (435 tests).
@@ -174,8 +174,11 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   it acknowledges (#68), the inbox count (#61), whether a superseded decision row gets a
   pointer to the row that replaced it (#24), and the docs root (#7).
   Later ordering/research questions are tracked as #43 to #46.
-  Two contradictions in `docs/spec/v0.1.md` are open, raised on #88 and not resolved there:
-  whether completing an open task's last step may leave none outstanding, and which processing
-  fields are required when a capture has no title.
+  Both contradictions in `docs/spec/v0.1.md` are now settled, as D104 and D105: the first-step
+  rule gates entry into `open` rather than standing over an open task, and processing requires a
+  title and a first step on every task it creates, an already-done one included. Two decisions
+  from the #71 review are still open, both belonging to the trash: the restore-token contract
+  (#94) and permanently deleting a standalone session (#95). #96 collects five stale statements
+  across the proposals, specs and decision log that need correcting but no ruling.
   Blocked: the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` can't
   push or open its pull request (#11).
