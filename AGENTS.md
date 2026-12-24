@@ -188,9 +188,12 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   Processed does with the batch token; omitted it restores any deleted record, which is what the
   Deleted view and a toast undo do. The routes still demand it, so #76 relaxes the body and the
   web client drops the read-back it used to need to find a token it never saw.
-- **Open questions, each an issue on the board.** Four decisions block or shape work: permanently
-  deleting a standalone session (#95), still blocking the trash; which step changes move a task's
-  status (#98); whether a session records the step it opened on (#100); and whether
+- **Nothing blocks the trash any more.** Restoring takes an optional token, and a standalone
+  session is removed through a permanent route of its own, which is the one way to drop a record
+  of time without dropping the work it belongs to. Both are decided and specified, and #76 builds
+  them.
+- **Open questions, each an issue on the board.** Three decisions shape work: which step changes
+  move a task's status (#98); whether a session records the step it opened on (#100); and whether
   `GET /v1/stats` stays in v0.1 (#101), where the spec says it is out and the code serves it,
   tested. Smaller ones: the undo-to-delete tie (#68), the inbox count (#61), pointers on
   superseded decision rows (#24), the docs root (#7), and
