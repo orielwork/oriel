@@ -76,7 +76,7 @@ export const tasksScreen: Screen = {
   action: "New task",
   views: [
     {
-      value: "today",
+      value: "planned",
       label: "Today",
       summary: "The day's tasks, in the order you plan to do them.",
     },

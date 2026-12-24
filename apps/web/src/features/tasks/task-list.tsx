@@ -13,7 +13,7 @@ import { useTaskStatus } from "./use-task-actions";
 import { pagedTasks, type TaskView, useTasks } from "./use-tasks";
 
 const viewLabels: Record<TaskView, string> = {
-  today: "Today",
+  planned: "Today",
   backlog: "Backlog",
   done: "Done",
   drafts: "Drafts",
@@ -22,7 +22,7 @@ const viewLabels: Record<TaskView, string> = {
 
 const emptyCopy: Record<TaskView, { icon: typeof ListChecks; title: string; description: string }> =
   {
-    today: {
+    planned: {
       icon: ListChecks,
       title: "Nothing planned for today",
       description: "Plan a task from the backlog when you are ready to decide what today holds.",

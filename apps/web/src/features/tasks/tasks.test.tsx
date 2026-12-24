@@ -10,7 +10,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 function listOf(byView: Record<string, Parameters<typeof taskList>[0]>) {
   return http.get("*/v1/tasks", ({ request }) => {
-    const view = new URL(request.url).searchParams.get("view") ?? "today";
+    const view = new URL(request.url).searchParams.get("view") ?? "planned";
     return HttpResponse.json(taskList(byView[view] ?? []));
   });
 }
@@ -21,7 +21,7 @@ describe("the Tasks screen", () => {
     rememberToken("test-token");
     server.use(
       listOf({
-        today: [
+        planned: [
           { id: "t1", title: "First by rank", rank: "a0", next_action: "Open the letter" },
           { id: "t2", title: "Second by rank", rank: "a1", next_action: "Ring the office" },
         ],
@@ -49,7 +49,7 @@ describe("the Tasks screen", () => {
     const views: string[] = [];
     server.use(
       http.get("*/v1/tasks", ({ request }) => {
-        const view = new URL(request.url).searchParams.get("view") ?? "today";
+        const view = new URL(request.url).searchParams.get("view") ?? "planned";
         views.push(view);
         return HttpResponse.json(
           taskList(view === "drafts" ? [{ id: "d1", title: "Half an idea", status: "draft" }] : []),
@@ -58,7 +58,7 @@ describe("the Tasks screen", () => {
     );
     renderApp(["/tasks"]);
 
-    await waitFor(() => expect(views).toContain("today"));
+    await waitFor(() => expect(views).toContain("planned"));
     const nav = await screen.findByRole("navigation", { name: "Screens" });
     await user.click(within(nav).getByRole("link", { name: /Drafts/ }));
 
@@ -77,7 +77,7 @@ describe("the Tasks screen", () => {
     rememberToken("test-token");
     const calls: string[] = [];
     server.use(
-      listOf({ today: [{ id: "t1", title: "Reply to the landlord" }] }),
+      listOf({ planned: [{ id: "t1", title: "Reply to the landlord" }] }),
       http.post("*/v1/tasks/:id/:action", ({ params }) => {
         calls.push(`${params.action} ${params.id}`);
         return HttpResponse.json(taskFixture({ id: String(params.id), status: "done" }));

@@ -828,8 +828,8 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
       } else if (!query.includeDeleted) {
         conditions.push(isNull(tasks.deletedAt));
       }
-      if (query.view === "today") {
-        conditions.push(eq(tasks.status, "open"), eq(tasks.plannedFor, query.today));
+      if (query.view === "planned") {
+        conditions.push(eq(tasks.status, "open"), eq(tasks.plannedFor, query.date));
         if (query.after?.kind === "rank") {
           const { rank, id } = query.after;
           const later =
@@ -861,9 +861,9 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           conditions.push(eq(tasks.status, "draft"));
         } else {
           conditions.push(eq(tasks.status, "open"));
-          // A task planned for a later day has been deferred, not left unplanned, so the
-          // backlog ends at today rather than excluding today alone.
-          const notPlanned = or(isNull(tasks.plannedFor), lt(tasks.plannedFor, query.today));
+          // A task planned for a later day has been deferred, not left unplanned, so the backlog
+          // ends at the day being asked about rather than excluding that one day alone.
+          const notPlanned = or(isNull(tasks.plannedFor), lt(tasks.plannedFor, query.date));
           if (notPlanned) {
             conditions.push(notPlanned);
           }

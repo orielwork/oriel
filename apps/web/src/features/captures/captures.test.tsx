@@ -249,7 +249,7 @@ describe("processing", () => {
       http.get("*/v1/tasks", ({ request }) => {
         const view = new URL(request.url).searchParams.get("view");
         return HttpResponse.json(
-          view === "today"
+          view === "planned"
             ? taskList([{ id: "t-old", title: "Reply to the landlord", created_at: 1 }])
             : taskList([{ id: "t-new", title: "Book the dentist", created_at: 2 }]),
         );

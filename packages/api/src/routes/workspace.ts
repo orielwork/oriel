@@ -2,7 +2,7 @@ import { isJsonContentType } from "@api/http/content-type";
 import type { AppEnv } from "@api/http/env";
 import { problemResponse } from "@api/http/problem";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { isTimeZone, type Workspace, type WorkspaceChanges } from "@oriel/core";
+import { isTimeZone, type Workspace, type WorkspaceChanges, workspaceDay } from "@oriel/core";
 import { HTTPException } from "hono/http-exception";
 
 const Days = z.int().positive();
@@ -12,6 +12,10 @@ const WorkspaceJson = z
     id: z.string(),
     name: z.string(),
     time_zone: z.string().openapi({ description: "IANA time zone that decides what today is" }),
+    current_day: z.iso.date().openapi({
+      description:
+        "The workspace's own day right now, from its zone, its day start hour and the server's clock. Computed, never stored",
+    }),
     day_start_hour: z.int().min(0).max(23).openapi({
       description: "Hours before this still belong to the previous day",
     }),
@@ -44,10 +48,11 @@ const WorkspacePatch = z
   })
   .openapi("WorkspaceChanges");
 
-function toJson(workspace: Workspace): z.infer<typeof WorkspaceJson> {
+function toJson(workspace: Workspace, now: number): z.infer<typeof WorkspaceJson> {
   return {
     id: workspace.id,
     name: workspace.name,
+    current_day: workspaceDay(now, workspace),
     time_zone: workspace.timeZone,
     day_start_hour: workspace.dayStartHour,
     older_after_days: workspace.olderAfterDays,
@@ -120,17 +125,21 @@ export function workspaceRoutes() {
   });
   return routes
     .openapi(read, async (c) => {
-      const workspace = found(await c.var.adapters.repo.workspace(c.var.workspaceId));
-      return c.json(toJson(workspace), 200);
+      const { repo, clock } = c.var.adapters;
+      const now = clock.now();
+      const workspace = found(await repo.workspace(c.var.workspaceId));
+      return c.json(toJson(workspace, now), 200);
     })
     .openapi(update, async (c) => {
       const changes = toChanges(c.req.valid("json"));
       const { repo, clock } = c.var.adapters;
+      // One reading of the clock, so a changed zone and the day it implies agree with each other.
+      const now = clock.now();
       const workspace = found(
         Object.keys(changes).length === 0
           ? await repo.workspace(c.var.workspaceId)
-          : await repo.updateWorkspace(c.var.workspaceId, changes, clock.now()),
+          : await repo.updateWorkspace(c.var.workspaceId, changes, now),
       );
-      return c.json(toJson(workspace), 200);
+      return c.json(toJson(workspace, now), 200);
     });
 }

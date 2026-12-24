@@ -13,8 +13,8 @@ afterEach(() => vi.unstubAllGlobals());
 function taskWith(overrides: Partial<Task>, steps: Step[]) {
   return [
     http.get("*/v1/tasks", ({ request }) => {
-      const view = new URL(request.url).searchParams.get("view") ?? "today";
-      return HttpResponse.json(taskList(view === "today" ? [overrides] : []));
+      const view = new URL(request.url).searchParams.get("view") ?? "planned";
+      return HttpResponse.json(taskList(view === "planned" ? [overrides] : []));
     }),
     http.get("*/v1/tasks/:id", ({ params }) =>
       HttpResponse.json(taskFixture({ ...overrides, id: String(params.id) })),

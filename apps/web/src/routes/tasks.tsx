@@ -6,7 +6,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { DESKTOP_QUERY } from "@/lib/sidebar-preference";
 
 function toView(value: string | null): TaskView {
-  return TASK_VIEWS.includes(value as TaskView) ? (value as TaskView) : "today";
+  return TASK_VIEWS.includes(value as TaskView) ? (value as TaskView) : "planned";
 }
 
 export function TasksRoute() {

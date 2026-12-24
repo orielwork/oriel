@@ -865,8 +865,8 @@ describe("tasks", () => {
     );
 
     const today = await repo.listTasks("ws-1", {
-      view: "today",
-      today: "2026-12-19",
+      view: "planned",
+      date: "2026-12-19",
       includeDeleted: false,
       limit: 10,
     });
@@ -917,8 +917,8 @@ describe("tasks", () => {
     await repo.changeTaskStatus(ws, "dropped-task", "drop", NOW + 200);
 
     const todayQuery = {
-      view: "today" as const,
-      today: "2026-12-19",
+      view: "planned" as const,
+      date: "2026-12-19",
       includeDeleted: false,
     };
     expect(listed(await repo.listTasks("ws-1", { ...todayQuery, limit: 10 }))).toEqual([
@@ -939,7 +939,7 @@ describe("tasks", () => {
     });
     expect(listed(todayNext)).toEqual(["today-2"]);
 
-    const backlogQuery = { view: "backlog" as const, today: "2026-12-19", includeDeleted: false };
+    const backlogQuery = { view: "backlog" as const, date: "2026-12-19", includeDeleted: false };
     const backlog = await repo.listTasks("ws-1", { ...backlogQuery, limit: 10 });
     expect(listed(backlog)).toEqual(["past", "unplanned"]);
     const backlogFirst = backlog[0];
@@ -953,7 +953,7 @@ describe("tasks", () => {
     });
     expect(listed(backlogNext)).toEqual(["unplanned"]);
 
-    const doneQuery = { view: "done" as const, today: "2026-12-19", includeDeleted: false };
+    const doneQuery = { view: "done" as const, date: "2026-12-19", includeDeleted: false };
     const done = await repo.listTasks("ws-1", { ...doneQuery, limit: 10 });
     expect(listed(done)).toEqual(["dropped-task", "done-task"]);
     const doneFirst = done[0];
@@ -979,7 +979,7 @@ describe("tasks", () => {
       .set({ deletedAt: NOW + 4 })
       .where(eq(tasks.id, "binned"));
 
-    const query = { today: "2026-12-19", includeDeleted: false, limit: 10 };
+    const query = { date: "2026-12-19", includeDeleted: false, limit: 10 };
     expect(listed(await repo.listTasks("ws-1", { ...query, view: "drafts" }))).toEqual([
       "draft-2",
       "draft-1",
@@ -997,8 +997,8 @@ describe("tasks", () => {
     await db.update(tasks).set({ rank: null }).where(eq(tasks.id, "unranked"));
 
     const query = {
-      view: "today" as const,
-      today: "2026-12-19",
+      view: "planned" as const,
+      date: "2026-12-19",
       includeDeleted: false,
     };
     const first = await repo.listTasks("ws-1", { ...query, limit: 1 });
@@ -1052,8 +1052,8 @@ describe("tasks", () => {
     expect(after.kind).toBe("ok");
 
     const today = await repo.listTasks("ws-1", {
-      view: "today",
-      today: "2026-12-19",
+      view: "planned",
+      date: "2026-12-19",
       includeDeleted: false,
       limit: 10,
     });
@@ -1130,8 +1130,8 @@ describe("tasks", () => {
     );
     expect(reordered.kind).toBe("ok");
     const today = await repo.listTasks("ws-1", {
-      view: "today",
-      today: "2026-12-19",
+      view: "planned",
+      date: "2026-12-19",
       includeDeleted: false,
       limit: 10,
     });
@@ -1214,7 +1214,7 @@ describe("tasks", () => {
     await expect(repo.getTask("ws-1", "task", true)).resolves.toMatchObject({
       task: { id: "task", deletedAt: NOW },
     });
-    const query = { view: "backlog" as const, today: "2026-12-19", limit: 10 };
+    const query = { view: "backlog" as const, date: "2026-12-19", limit: 10 };
     await expect(repo.listTasks("ws-1", { ...query, includeDeleted: false })).resolves.toEqual([]);
     expect(listed(await repo.listTasks("ws-1", { ...query, includeDeleted: true }))).toEqual([
       "task",

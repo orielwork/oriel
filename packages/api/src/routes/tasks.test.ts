@@ -103,7 +103,7 @@ describe("POST /v1/tasks", () => {
     expect(String(middle.rank) < String(b.rank)).toBe(true);
     expect(String(b.rank) < String(end.rank)).toBe(true);
 
-    const list = await app.request("/v1/tasks?view=today", authorized());
+    const list = await app.request("/v1/tasks?view=planned", authorized());
     await expect(list.json()).resolves.toMatchObject({
       tasks: [{ id: first.id }, { id: a.id }, { id: middle.id }, { id: b.id }, { id: end.id }],
     });
@@ -205,7 +205,7 @@ describe("GET /v1/tasks", () => {
     const done = await created({ title: "Done", planned_for: TODAY });
     await taskAction(done.id, "complete");
 
-    const res = await app.request("/v1/tasks?view=today", authorized());
+    const res = await app.request("/v1/tasks?view=planned", authorized());
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toMatchObject({
       tasks: [{ id: first.id }, { id: second.id }],
@@ -257,7 +257,7 @@ describe("GET /v1/tasks", () => {
     await created({ title: "Today 2", planned_for: TODAY });
     await created({ title: "Today 3", planned_for: TODAY });
 
-    const first = await app.request("/v1/tasks?view=today&limit=1", authorized());
+    const first = await app.request("/v1/tasks?view=planned&limit=1", authorized());
     const firstBody = (await first.json()) as {
       tasks: { id: string }[];
       next_cursor: string | null;
@@ -266,7 +266,7 @@ describe("GET /v1/tasks", () => {
     expect(firstBody.next_cursor).toEqual(expect.any(String));
 
     const second = await app.request(
-      `/v1/tasks?view=today&limit=2&cursor=${encodeURIComponent(firstBody.next_cursor ?? "")}`,
+      `/v1/tasks?view=planned&limit=2&cursor=${encodeURIComponent(firstBody.next_cursor ?? "")}`,
       authorized(),
     );
     await expect(second.json()).resolves.toMatchObject({
@@ -306,7 +306,7 @@ describe("GET /v1/tasks", () => {
   it("treats an empty cursor as the first page", async () => {
     await created({ title: "Only", planned_for: TODAY });
 
-    const res = await app.request("/v1/tasks?view=today&cursor=", authorized());
+    const res = await app.request("/v1/tasks?view=planned&cursor=", authorized());
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toMatchObject({ tasks: [{ title: "Only" }] });
   });
@@ -317,9 +317,9 @@ describe("GET /v1/tasks", () => {
     "limit=201",
     "limit=wat",
     "cursor=bad",
-    "view=today&cursor=c1:1:id",
-    "view=today&cursor=t1:bad!rank:id",
-    "view=today&cursor=t1:a0:",
+    "view=planned&cursor=c1:1:id",
+    "view=planned&cursor=t1:bad!rank:id",
+    "view=planned&cursor=t1:a0:",
     "view=backlog&cursor=t1:a0:id",
     "view=backlog&cursor=c1:notanint:id",
     "view=done&cursor=c1:1:",
@@ -388,7 +388,7 @@ describe("PATCH /v1/tasks/{id}", () => {
     const beforeBody = (await before.json()) as { rank: string | null };
     expect(String(beforeBody.rank) < String(anchor.rank)).toBe(true);
 
-    const list = await app.request("/v1/tasks?view=today", authorized());
+    const list = await app.request("/v1/tasks?view=planned", authorized());
     await expect(list.json()).resolves.toMatchObject({
       tasks: [{ id: task.id }, { id: anchor.id }],
     });
@@ -531,4 +531,88 @@ describe("POST /v1/tasks/{id}/complete, /drop and /reopen", () => {
       expect(res.headers.get("content-type")).toContain("application/problem+json");
     },
   );
+});
+
+describe("the day a task view is measured against", () => {
+  const TOMORROW = "2026-12-20";
+
+  async function listed(query: string): Promise<string[]> {
+    const res = await app.request(`/v1/tasks?${query}`, authorized());
+    if (res.status !== 200) {
+      throw new Error(`Listing failed with ${res.status}: ${await res.text()}`);
+    }
+    const body = (await res.json()) as { tasks: { title: string }[] };
+    return body.tasks.map((task) => task.title);
+  }
+
+  it("answers a different planned list for today and for tomorrow", async () => {
+    await created({ title: "Today's", planned_for: TODAY });
+    await created({ title: "Tomorrow's", planned_for: TOMORROW });
+
+    expect(await listed("view=planned")).toEqual(["Today's"]);
+    expect(await listed(`view=planned&date=${TODAY}`)).toEqual(["Today's"]);
+    expect(await listed(`view=planned&date=${TOMORROW}`)).toEqual(["Tomorrow's"]);
+  });
+
+  it("measures the backlog against the requested day, not the real one", async () => {
+    await created({ title: "Unplanned" });
+    await created({ title: "Today's", planned_for: TODAY });
+
+    // Planning today, a task already on today is committed rather than a candidate.
+    expect(await listed(`view=backlog&date=${TODAY}`)).toEqual(["Unplanned"]);
+    // Planning tomorrow, that same task sits behind the day being planned, so it is a candidate.
+    expect((await listed(`view=backlog&date=${TOMORROW}`)).sort()).toEqual([
+      "Today's",
+      "Unplanned",
+    ]);
+  });
+
+  it("moves a task between the two lists of the day it was planned for", async () => {
+    const task = await created({ title: "Sort the loft" });
+
+    expect(await listed(`view=backlog&date=${TOMORROW}`)).toEqual(["Sort the loft"]);
+
+    await patchTask(task.id, { planned_for: TOMORROW, position: "end" });
+
+    expect(await listed(`view=planned&date=${TOMORROW}`)).toEqual(["Sort the loft"]);
+    expect(await listed(`view=backlog&date=${TOMORROW}`)).toEqual([]);
+
+    await patchTask(task.id, { planned_for: null });
+
+    expect(await listed(`view=planned&date=${TOMORROW}`)).toEqual([]);
+    expect(await listed(`view=backlog&date=${TOMORROW}`)).toEqual(["Sort the loft"]);
+  });
+
+  it("ignores the date on the views that have no day", async () => {
+    const done = await created({ title: "Finished", planned_for: TODAY });
+    await taskAction(done.id, "complete");
+    await jsonRequest("/v1/tasks", "POST", { title: "Half an idea", status: "draft" });
+
+    expect(await listed(`view=done&date=${TOMORROW}`)).toEqual(["Finished"]);
+    expect(await listed(`view=drafts&date=${TOMORROW}`)).toEqual(["Half an idea"]);
+  });
+
+  it("refuses a date that is not a calendar date", async () => {
+    for (const bad of ["yesterday", "2026-13-01", "2026-12-19T09:00:00Z"]) {
+      const res = await app.request(
+        `/v1/tasks?view=planned&date=${encodeURIComponent(bad)}`,
+        authorized(),
+      );
+      expect(res.status).toBe(400);
+    }
+  });
+
+  it("reports the workspace day the views default to, across the start hour", async () => {
+    const before = await app.request("/v1/workspace", authorized());
+    await expect(before.json()).resolves.toMatchObject({ current_day: TODAY });
+
+    // The day starts at 04:00, so 02:00 the next morning still belongs to the day before.
+    now = Date.parse("2026-12-20T02:00:00Z");
+    const stillYesterday = await app.request("/v1/workspace", authorized());
+    await expect(stillYesterday.json()).resolves.toMatchObject({ current_day: TODAY });
+
+    now = Date.parse("2026-12-20T05:00:00Z");
+    const crossed = await app.request("/v1/workspace", authorized());
+    await expect(crossed.json()).resolves.toMatchObject({ current_day: TOMORROW });
+  });
 });
