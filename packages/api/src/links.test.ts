@@ -1,22 +1,21 @@
-import { appendUrl, isHttpUrl, itemLinks } from "@api/links";
+import { appendUrl, captureLinks, isHttpUrl } from "@api/links";
 import { describe, expect, it } from "vitest";
 
-describe("itemLinks", () => {
+describe("captureLinks", () => {
   it("finds http and https URLs in order", () => {
     expect(
-      itemLinks("See https://example.com/a and http://example.org/b then https://c.test."),
+      captureLinks("See https://example.com/a and http://example.org/b then https://c.test."),
     ).toEqual(["https://example.com/a", "http://example.org/b", "https://c.test"]);
   });
 
   it("keeps the URL as written and drops duplicates", () => {
-    expect(itemLinks("HTTPS://Example.com/x https://example.com/x HTTPS://Example.com/x")).toEqual([
-      "HTTPS://Example.com/x",
-      "https://example.com/x",
-    ]);
+    expect(
+      captureLinks("HTTPS://Example.com/x https://example.com/x HTTPS://Example.com/x"),
+    ).toEqual(["HTTPS://Example.com/x", "https://example.com/x"]);
   });
 
   it("strips trailing punctuation and keeps balanced brackets", () => {
-    expect(itemLinks("(https://example.com/a_(b)). https://example.com/c,")).toEqual([
+    expect(captureLinks("(https://example.com/a_(b)). https://example.com/c,")).toEqual([
       "https://example.com/a_(b)",
       "https://example.com/c",
     ]);
@@ -24,7 +23,7 @@ describe("itemLinks", () => {
 
   it("ignores bare domains, emails, ftp, mailto and protocol-relative links", () => {
     expect(
-      itemLinks(
+      captureLinks(
         "example.com www.example.com a@example.com mailto:a@example.com ftp://example.com //example.com",
       ),
     ).toEqual([]);

@@ -1,5 +1,4 @@
 import type { CalendarDate } from "@core/day";
-import type { ItemOutcome } from "@core/item";
 
 export const ACTIVITY_TYPES = [
   "item_captured",
@@ -35,11 +34,11 @@ export interface ActivityEvent {
   type: ActivityType;
   day: CalendarDate;
   at: number;
-  itemId: string | null;
+  captureId: string | null;
   taskId: string | null;
   sessionId: string | null;
+  stepId: string | null;
   source: string | null;
-  outcome: ItemOutcome | null;
   ageMs: number | null;
   focusMs: number | null;
   breakMs: number | null;
@@ -55,8 +54,8 @@ export interface ActivityEvent {
 export interface DailyStats {
   workspaceId: string;
   day: CalendarDate;
-  itemsCaptured: number;
-  itemsProcessed: number;
+  capturesCaptured: number;
+  capturesProcessed: number;
   tasksCreated: number;
   tasksPlanned: number | null;
   tasksCompleted: number;

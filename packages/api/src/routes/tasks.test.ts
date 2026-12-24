@@ -25,12 +25,15 @@ const jsonRequest = (path: string, method: string, body: unknown) =>
     }),
   );
 
-const createTask = (body: unknown) => jsonRequest("/v1/tasks", "POST", body);
+const createTask = (body: Record<string, unknown>) =>
+  jsonRequest("/v1/tasks", "POST", { first_step: "Start", ...body });
 const patchTask = (id: string, body: unknown) => jsonRequest(`/v1/tasks/${id}`, "PATCH", body);
 const taskAction = (id: string, action: "complete" | "drop" | "reopen") =>
   app.request(`/v1/tasks/${id}/${action}`, authorized({ method: "POST" }));
 
-async function created(body: unknown): Promise<Record<string, unknown> & { id: string }> {
+async function created(
+  body: Record<string, unknown>,
+): Promise<Record<string, unknown> & { id: string }> {
   const res = await createTask(body);
   if (res.status !== 201) {
     throw new Error(`Creating a task failed with ${res.status}: ${await res.text()}`);
@@ -45,9 +48,9 @@ describe("POST /v1/tasks", () => {
     expect(res.status).toBe(201);
     await expect(res.json()).resolves.toEqual({
       id: expect.any(String),
-      item_id: null,
+      description: null,
       title: "Write the draft",
-      next_action: "Write the draft",
+      next_action: "Start",
       trigger: null,
       deadline: null,
       planned_for: null,
@@ -65,7 +68,7 @@ describe("POST /v1/tasks", () => {
   it("accepts every editable field", async () => {
     const res = await createTask({
       title: "Call the bank",
-      next_action: "Find the number",
+      first_step: "Find the number",
       trigger: "after lunch",
       deadline: "2026-12-22",
       planned_for: TODAY,
@@ -151,8 +154,8 @@ describe("POST /v1/tasks", () => {
     [{ title: "" }],
     [{ title: "   " }],
     [{ title: "a\u0000b" }],
-    [{ title: "Okay", next_action: " " }],
-    [{ title: "Okay", next_action: "a\u0000b" }],
+    [{ title: "Okay", first_step: " " }],
+    [{ title: "Okay", first_step: "a\u0000b" }],
     [{ title: "Okay", trigger: "a\u0000b" }],
     [{ title: "Okay", deadline: "next week" }],
     [{ title: "Okay", planned_for: "tomorrow" }],
@@ -161,6 +164,8 @@ describe("POST /v1/tasks", () => {
     [{ title: "Okay", planned_for: TODAY, position: { after: "not-a-uuid" } }],
     [{ title: "Okay", planned_for: TODAY, position: { after: TASK_ID, extra: true } }],
     [{ title: "Okay", extra: true }],
+    [{ title: "Okay", first_step: undefined }],
+    [{ title: "Okay", status: "draft", first_step: undefined, planned_for: TODAY }],
   ])("refuses %j", async (body) => {
     const res = await createTask(body);
 
@@ -174,7 +179,7 @@ describe("POST /v1/tasks", () => {
       authorized({
         method: "POST",
         headers: { "content-type": "application/json ; charset=utf-8" },
-        body: JSON.stringify({ title: "With parameters" }),
+        body: JSON.stringify({ title: "With parameters", first_step: "Start" }),
       }),
     );
     expect(res.status).toBe(201);
@@ -215,18 +220,18 @@ describe("GET /v1/tasks", () => {
     await expect(res.json()).resolves.toMatchObject({ tasks: [{ id: task.id }] });
   });
 
-  it("lists backlog oldest first with unplanned, future and past tasks", async () => {
+  it("lists the backlog newest first, leaving out tasks planned for a later day", async () => {
     now = TEST_NOW;
     const unplanned = await created({ title: "Unplanned" });
     now = TEST_NOW + 1000;
-    const future = await created({ title: "Future", planned_for: "2026-12-20" });
+    await created({ title: "Future", planned_for: "2026-12-20" });
     now = TEST_NOW + 2000;
     const past = await created({ title: "Past", planned_for: "2026-12-18" });
     await created({ title: "Today", planned_for: TODAY });
 
     const res = await app.request("/v1/tasks?view=backlog", authorized());
     await expect(res.json()).resolves.toMatchObject({
-      tasks: [{ id: unplanned.id }, { id: future.id }, { id: past.id }],
+      tasks: [{ id: past.id }, { id: unplanned.id }],
       next_cursor: null,
     });
   });
@@ -270,31 +275,31 @@ describe("GET /v1/tasks", () => {
     });
 
     now = TEST_NOW + 1000;
-    const backlogFirst = await created({ title: "Backlog 1" });
+    const backlogOlder = await created({ title: "Backlog 1" });
     now = TEST_NOW + 2000;
-    await created({ title: "Backlog 2" });
+    const backlogNewer = await created({ title: "Backlog 2" });
     const backlog = await app.request("/v1/tasks?view=backlog&limit=1", authorized());
     const backlogBody = (await backlog.json()) as {
       tasks: { id: string }[];
       next_cursor: string | null;
     };
-    expect(backlogBody.tasks).toEqual([expect.objectContaining({ id: backlogFirst.id })]);
+    expect(backlogBody.tasks).toEqual([expect.objectContaining({ id: backlogNewer.id })]);
     const backlogSecond = await app.request(
       `/v1/tasks?view=backlog&limit=1&cursor=${encodeURIComponent(backlogBody.next_cursor ?? "")}`,
       authorized(),
     );
     await expect(backlogSecond.json()).resolves.toMatchObject({
-      tasks: [{ title: "Backlog 2" }],
+      tasks: [{ title: "Backlog 1" }],
       next_cursor: null,
     });
 
-    await taskAction(backlogFirst.id, "complete");
+    await taskAction(backlogOlder.id, "complete");
     const done = await app.request("/v1/tasks?view=done&limit=1", authorized());
     const doneBody = (await done.json()) as {
       tasks: { id: string }[];
       next_cursor: string | null;
     };
-    expect(doneBody.tasks).toEqual([expect.objectContaining({ id: backlogFirst.id })]);
+    expect(doneBody.tasks).toEqual([expect.objectContaining({ id: backlogOlder.id })]);
     expect(doneBody.next_cursor).toBeNull();
   });
 
@@ -350,7 +355,7 @@ describe("PATCH /v1/tasks/{id}", () => {
     now = TEST_NOW + 1000;
     const res = await patchTask(task.id, {
       title: "New",
-      next_action: "Start now",
+      description: "Why it matters",
       trigger: "at the desk",
       deadline: "2026-12-21",
     });
@@ -358,7 +363,8 @@ describe("PATCH /v1/tasks/{id}", () => {
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toMatchObject({
       title: "New",
-      next_action: "Start now",
+      description: "Why it matters",
+      next_action: "Start",
       trigger: "at the desk",
       deadline: "2026-12-21",
       planned_for: TODAY,
@@ -439,7 +445,7 @@ describe("PATCH /v1/tasks/{id}", () => {
   it.each([
     [{ title: "" }],
     [{ title: "a\u0000b" }],
-    [{ next_action: " " }],
+    [{ description: "a\u0000b" }],
     [{ trigger: "a\u0000b" }],
     [{ deadline: "next week" }],
     [{ planned_for: "tomorrow" }],

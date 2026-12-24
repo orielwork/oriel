@@ -1,12 +1,21 @@
 import { createDatabase, type Database } from "@db/client";
 import { createRepository } from "@db/repository";
-import { activityEvents, dailyStats, items, sessions, tasks, workspaces } from "@db/schema";
+import {
+  activityEvents,
+  captures,
+  dailyStats,
+  sessions,
+  steps,
+  tasks,
+  workspaces,
+} from "@db/schema";
 import { ensureWorkspace, MIGRATIONS_FOLDER, migrateDatabase } from "@db/setup";
 import { createClient } from "@libsql/client";
 import {
   DAY_MS,
   type IdGenerator,
   type Repository,
+  type TaskDetails,
   type Workspace,
   workspaceDay,
 } from "@oriel/core";
@@ -60,7 +69,7 @@ describe("the workspace", () => {
       name: "Home",
       timeZone: "Africa/Accra",
       dayStartHour: 5,
-      archiveAfterDays: 14,
+      olderAfterDays: 14,
       createdAt: NOW,
       updatedAt: NOW + 1000,
     });
@@ -68,13 +77,14 @@ describe("the workspace", () => {
   });
 });
 
-describe("items", () => {
+describe("captures", () => {
   it("captures once and logs item_captured in the workspace day", async () => {
     const ws = await workspace();
     const createdAt = NOW - 30 * 60 * 60 * 1000;
 
-    const first = await repo.createItem(ws, {
-      id: "item-1",
+    const first = await repo.createCapture(ws, {
+      id: "capture-1",
+      title: "Hello",
       text: "Hello https://example.com",
       source: "share",
       payload: { shared: true },
@@ -82,15 +92,17 @@ describe("items", () => {
       updatedAt: NOW,
     });
     expect(first.created).toBe(true);
-    expect(first.item).toMatchObject({
-      id: "item-1",
-      outcome: null,
+    expect(first.capture).toMatchObject({
+      id: "capture-1",
+      title: "Hello",
+      processedAt: null,
       createdAt,
       updatedAt: NOW,
     });
 
-    const retry = await repo.createItem(ws, {
-      id: "item-1",
+    const retry = await repo.createCapture(ws, {
+      id: "capture-1",
+      title: null,
       text: "Different",
       source: "http",
       payload: null,
@@ -98,7 +110,7 @@ describe("items", () => {
       updatedAt: NOW,
     });
     expect(retry.created).toBe(false);
-    expect(retry.item.text).toBe("Hello https://example.com");
+    expect(retry.capture.text).toBe("Hello https://example.com");
 
     const events = await db.select().from(activityEvents);
     expect(events).toHaveLength(1);
@@ -107,15 +119,16 @@ describe("items", () => {
       type: "item_captured",
       day: workspaceDay(createdAt, ws),
       at: createdAt,
-      itemId: "item-1",
+      captureId: "capture-1",
       source: "share",
     });
   });
 
-  it("processes an item into tasks with activity events in the same transaction", async () => {
+  it("processes a capture into tasks with a first step, in one transaction", async () => {
     const ws = await workspace();
-    await repo.createItem(ws, {
-      id: "item-1",
+    await repo.createCapture(ws, {
+      id: "capture-1",
+      title: null,
       text: "Project",
       source: "share",
       payload: null,
@@ -123,18 +136,17 @@ describe("items", () => {
       updatedAt: NOW - 60_000,
     });
 
-    const result = await repo.processItem(
+    const result = await repo.processCapture(
       ws,
-      "item-1",
-      "task",
+      "capture-1",
       [
         {
           id: "task-1",
           title: "Do it",
-          nextAction: "Start",
-          trigger: "morning",
+          description: "Context from the capture",
+          firstStep: "Start",
           deadline: "2026-12-20",
-          plannedFor: "2026-12-20",
+          alreadyDone: false,
         },
       ],
       NOW,
@@ -142,42 +154,38 @@ describe("items", () => {
 
     expect(result.kind).toBe("ok");
     if (result.kind !== "ok") {
-      throw new Error("Expected the item to be processed");
+      throw new Error("Expected the capture to be processed");
     }
-    expect(result.item).toMatchObject({
-      outcome: "task",
+    expect(result.capture).toMatchObject({
       processedAt: NOW,
       updatedAt: NOW,
       createdAt: NOW - 60_000,
     });
     expect(result.tasks).toEqual([
-      expect.objectContaining({
-        id: "task-1",
-        itemId: "item-1",
-        title: "Do it",
-        nextAction: "Start",
-        trigger: "morning",
-        deadline: "2026-12-20",
-        plannedFor: "2026-12-20",
-        status: "open",
-        timesCarried: 0,
-        createdAt: NOW,
-        updatedAt: NOW,
-      }),
+      {
+        task: expect.objectContaining({
+          id: "task-1",
+          title: "Do it",
+          description: "Context from the capture",
+          deadline: "2026-12-20",
+          plannedFor: null,
+          status: "open",
+          timesCarried: 0,
+          createdAt: NOW,
+          updatedAt: NOW,
+        }),
+        steps: [expect.objectContaining({ content: "Start", completedAt: null })],
+      },
     ]);
 
     const events = await db.select().from(activityEvents);
     expect(events).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({
-          type: "item_captured",
-          itemId: "item-1",
-        }),
+        expect.objectContaining({ type: "item_captured", captureId: "capture-1" }),
         expect.objectContaining({
           type: "item_processed",
-          itemId: "item-1",
+          captureId: "capture-1",
           source: "share",
-          outcome: "task",
           ageMs: 60_000,
           count: 1,
           day: workspaceDay(NOW, ws),
@@ -185,49 +193,106 @@ describe("items", () => {
         }),
         expect.objectContaining({
           type: "task_created",
-          itemId: "item-1",
-          taskId: "task-1",
-          day: workspaceDay(NOW, ws),
-          at: NOW,
-        }),
-        expect.objectContaining({
-          type: "task_planned",
-          itemId: "item-1",
+          captureId: "capture-1",
           taskId: "task-1",
           day: workspaceDay(NOW, ws),
           at: NOW,
         }),
       ]),
     );
-    expect(events).toHaveLength(4);
-    await expect(repo.processItem(ws, "item-1", "reference", [], NOW)).resolves.toEqual({
+    expect(events).toHaveLength(3);
+    await expect(repo.processCapture(ws, "capture-1", [], NOW)).resolves.toEqual({
       kind: "conflict",
     });
-    await expect(repo.reopenItem(ws, "item-1", NOW)).resolves.toEqual({ kind: "conflict" });
-    await expect(repo.getItem("ws-1", "item-1", false)).resolves.toMatchObject({
-      item: { id: "item-1", outcome: "task" },
-      tasks: [{ id: "task-1" }],
+    await expect(repo.getCapture("ws-1", "capture-1", false)).resolves.toMatchObject({
+      id: "capture-1",
+      processedAt: NOW,
     });
   });
 
-  it("reopens processed items and logs what changed", async () => {
+  it("records a job already done as a completed task with both activity events", async () => {
     const ws = await workspace();
-    await repo.createItem(ws, {
-      id: "item-2",
+    await repo.createCapture(ws, {
+      id: "capture-1",
+      title: null,
+      text: "Reply to the landlord",
+      source: "http",
+      payload: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+
+    const result = await repo.processCapture(
+      ws,
+      "capture-1",
+      [
+        {
+          id: "task-1",
+          title: "Reply to the landlord",
+          description: null,
+          firstStep: "Send the reply",
+          deadline: null,
+          alreadyDone: true,
+        },
+      ],
+      NOW + 1000,
+    );
+
+    expect(result.kind).toBe("ok");
+    if (result.kind !== "ok") {
+      throw new Error("Expected the capture to be processed");
+    }
+    expect(result.tasks[0]?.task).toMatchObject({ status: "done", completedAt: NOW + 1000 });
+    expect(result.tasks[0]?.steps).toEqual([
+      expect.objectContaining({ content: "Send the reply", completedAt: NOW + 1000 }),
+    ]);
+
+    const types = (await db.select().from(activityEvents)).map((event) => event.type);
+    expect(types).toContain("task_created");
+    expect(types).toContain("task_completed");
+  });
+
+  it("dismisses a capture by processing it into no tasks at all", async () => {
+    const ws = await workspace();
+    await repo.createCapture(ws, {
+      id: "capture-1",
+      title: null,
+      text: "Nothing to do",
+      source: "http",
+      payload: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+
+    const result = await repo.processCapture(ws, "capture-1", [], NOW + 1000);
+
+    expect(result).toMatchObject({ kind: "ok", tasks: [] });
+    await expect(db.select().from(tasks)).resolves.toHaveLength(0);
+    const processed = await db
+      .select()
+      .from(activityEvents)
+      .where(eq(activityEvents.type, "item_processed"));
+    expect(processed).toEqual([expect.objectContaining({ count: 0, taskId: null })]);
+  });
+
+  it("reopens processed captures and logs what changed", async () => {
+    const ws = await workspace();
+    await repo.createCapture(ws, {
+      id: "capture-2",
+      title: null,
       text: "Read this",
       source: "http",
       payload: null,
       createdAt: NOW,
       updatedAt: NOW,
     });
-    await repo.processItem(ws, "item-2", "reference", [], NOW + 1000);
+    await repo.processCapture(ws, "capture-2", [], NOW + 1000);
 
-    const reopened = await repo.reopenItem(ws, "item-2", NOW + 2000);
+    const reopened = await repo.reopenCapture(ws, "capture-2", NOW + 2000);
     expect(reopened).toEqual({
       kind: "ok",
-      item: expect.objectContaining({
-        id: "item-2",
-        outcome: null,
+      capture: expect.objectContaining({
+        id: "capture-2",
         processedAt: null,
         updatedAt: NOW + 2000,
       }),
@@ -240,20 +305,23 @@ describe("items", () => {
       .where(eq(activityEvents.type, "item_reopened"));
     expect(events).toEqual([
       expect.objectContaining({
-        itemId: "item-2",
+        captureId: "capture-2",
         source: "http",
-        outcome: "reference",
         day: workspaceDay(NOW + 2000, ws),
         at: NOW + 2000,
       }),
     ]);
-    await expect(repo.reopenItem(ws, "missing", NOW)).resolves.toEqual({ kind: "missing" });
+    await expect(repo.reopenCapture(ws, "capture-2", NOW + 3000)).resolves.toEqual({
+      kind: "conflict",
+    });
+    await expect(repo.reopenCapture(ws, "missing", NOW)).resolves.toEqual({ kind: "missing" });
   });
 
   it("rolls back processing when writing the activity event fails", async () => {
     const ws = await workspace();
-    await repo.createItem(ws, {
-      id: "item-rollback",
+    await repo.createCapture(ws, {
+      id: "capture-rollback",
+      title: null,
       text: "Will fail",
       source: "http",
       payload: null,
@@ -267,40 +335,115 @@ describe("items", () => {
     });
 
     await expect(
-      failingRepo.processItem(ws, "item-rollback", "reference", [], NOW + 1000),
+      failingRepo.processCapture(ws, "capture-rollback", [], NOW + 1000),
     ).rejects.toThrow();
 
-    const stored = await db.select().from(items).where(eq(items.id, "item-rollback"));
-    expect(stored[0]).toMatchObject({
-      outcome: null,
-      processedAt: null,
-      updatedAt: NOW,
-    });
+    const stored = await db.select().from(captures).where(eq(captures.id, "capture-rollback"));
+    expect(stored[0]).toMatchObject({ processedAt: null, updatedAt: NOW });
     const events = await db.select().from(activityEvents);
-    expect(events.filter((event) => event.itemId === "item-rollback")).toHaveLength(1);
+    expect(events.filter((event) => event.captureId === "capture-rollback")).toHaveLength(1);
   });
 
-  it("hides deleted items unless asked, in reads and lists", async () => {
+  it("hides deleted captures unless asked, in reads and lists", async () => {
     const ws = await workspace();
-    await repo.createItem(ws, {
-      id: "item-3",
+    await repo.createCapture(ws, {
+      id: "capture-3",
+      title: null,
       text: "Deleted later",
       source: "http",
       payload: null,
       createdAt: NOW,
       updatedAt: NOW,
     });
-    await db.update(items).set({ deletedAt: NOW }).where(eq(items.id, "item-3"));
+    await db.update(captures).set({ deletedAt: NOW }).where(eq(captures.id, "capture-3"));
 
-    await expect(repo.getItem("ws-1", "item-3", false)).resolves.toBeNull();
-    await expect(repo.getItem("ws-1", "item-3", true)).resolves.toMatchObject({
-      item: { id: "item-3", deletedAt: NOW },
+    await expect(repo.getCapture("ws-1", "capture-3", false)).resolves.toBeNull();
+    await expect(repo.getCapture("ws-1", "capture-3", true)).resolves.toMatchObject({
+      id: "capture-3",
+      deletedAt: NOW,
     });
-    const query = { view: "inbox" as const, cutoff: NOW - 14 * 86_400_000, limit: 10 };
-    await expect(repo.listItems("ws-1", { ...query, includeDeleted: false })).resolves.toEqual([]);
-    await expect(repo.listItems("ws-1", { ...query, includeDeleted: true })).resolves.toEqual([
-      expect.objectContaining({ id: "item-3" }),
+    const query = { view: "inbox" as const, cutoff: NOW - 14 * DAY_MS, limit: 10 };
+    await expect(repo.listCaptures("ws-1", { ...query, includeDeleted: false })).resolves.toEqual(
+      [],
+    );
+    await expect(repo.listCaptures("ws-1", { ...query, includeDeleted: true })).resolves.toEqual([
+      expect.objectContaining({ id: "capture-3" }),
     ]);
+    await expect(
+      repo.listCaptures("ws-1", { ...query, view: "deleted", includeDeleted: false }),
+    ).resolves.toEqual([expect.objectContaining({ id: "capture-3" })]);
+  });
+
+  it("drains the inbox oldest first and reads the pools newest first", async () => {
+    const ws = await workspace();
+    const cutoff = NOW - 14 * DAY_MS;
+    const ages = {
+      "recent-1": NOW - 2 * DAY_MS,
+      "recent-2": NOW - 1 * DAY_MS,
+      "old-1": NOW - 30 * DAY_MS,
+      "old-2": NOW - 20 * DAY_MS,
+    };
+    for (const [id, createdAt] of Object.entries(ages)) {
+      await repo.createCapture(ws, {
+        id,
+        title: null,
+        text: id,
+        source: "http",
+        payload: null,
+        createdAt,
+        updatedAt: createdAt,
+      });
+    }
+    const query = { cutoff, includeDeleted: false, limit: 10 };
+
+    const inbox = await repo.listCaptures("ws-1", { ...query, view: "inbox" });
+    expect(inbox.map((capture) => capture.id)).toEqual(["recent-1", "recent-2"]);
+
+    const older = await repo.listCaptures("ws-1", { ...query, view: "older" });
+    expect(older.map((capture) => capture.id)).toEqual(["old-1", "old-2"]);
+
+    await repo.processCapture(ws, "recent-1", [], NOW);
+    await repo.processCapture(ws, "old-1", [], NOW);
+    const processed = await repo.listCaptures("ws-1", { ...query, view: "processed" });
+    expect(processed.map((capture) => capture.id)).toEqual(["recent-1", "old-1"]);
+  });
+
+  it("pages the inbox forwards and the processed pool backwards", async () => {
+    const ws = await workspace();
+    const cutoff = NOW - 14 * DAY_MS;
+    for (const offset of [3, 2, 1]) {
+      await repo.createCapture(ws, {
+        id: `capture-${offset}`,
+        title: null,
+        text: `capture-${offset}`,
+        source: "http",
+        payload: null,
+        createdAt: NOW - offset * DAY_MS,
+        updatedAt: NOW,
+      });
+    }
+    const query = { cutoff, includeDeleted: false, limit: 2 };
+
+    const first = await repo.listCaptures("ws-1", { ...query, view: "inbox" });
+    expect(first.map((capture) => capture.id)).toEqual(["capture-3", "capture-2"]);
+    const second = await repo.listCaptures("ws-1", {
+      ...query,
+      view: "inbox",
+      after: { createdAt: NOW - 2 * DAY_MS, id: "capture-2" },
+    });
+    expect(second.map((capture) => capture.id)).toEqual(["capture-1"]);
+
+    for (const offset of [3, 2, 1]) {
+      await repo.processCapture(ws, `capture-${offset}`, [], NOW);
+    }
+    const newest = await repo.listCaptures("ws-1", { ...query, view: "processed" });
+    expect(newest.map((capture) => capture.id)).toEqual(["capture-1", "capture-2"]);
+    const next = await repo.listCaptures("ws-1", {
+      ...query,
+      view: "processed",
+      after: { createdAt: NOW - 2 * DAY_MS, id: "capture-2" },
+    });
+    expect(next.map((capture) => capture.id)).toEqual(["capture-3"]);
   });
 });
 
@@ -308,13 +451,17 @@ function taskDraft(id: string, extra: Partial<Parameters<Repository["createTask"
   return {
     id,
     title: `Task ${id}`,
-    nextAction: `Start ${id}`,
+    description: null,
+    firstStep: `Start ${id}`,
     trigger: null,
     deadline: null,
     plannedFor: null,
+    status: "open" as const,
     ...extra,
   };
 }
+
+const listed = (details: TaskDetails[]) => details.map(({ task }) => task.id);
 
 describe("tasks", () => {
   it("creates a task once, appends ranks and logs creation and planning", async () => {
@@ -323,17 +470,20 @@ describe("tasks", () => {
     expect(first).toMatchObject({
       kind: "ok",
       created: true,
-      task: {
-        id: "task-1",
-        title: "Task task-1",
-        nextAction: "Start task-1",
-        plannedFor: "2026-12-19",
-        rank: expect.any(String),
-        status: "open",
-        timesCarried: 0,
-        completedAt: null,
-        createdAt: NOW,
-        updatedAt: NOW,
+      details: {
+        task: {
+          id: "task-1",
+          title: "Task task-1",
+          description: null,
+          plannedFor: "2026-12-19",
+          rank: expect.any(String),
+          status: "open",
+          timesCarried: 0,
+          completedAt: null,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+        steps: [expect.objectContaining({ content: "Start task-1", completedAt: null })],
       },
     });
     if (first.kind !== "ok") {
@@ -344,7 +494,7 @@ describe("tasks", () => {
     expect(retry).toMatchObject({
       kind: "ok",
       created: false,
-      task: { id: "task-1", title: "Task task-1", updatedAt: NOW },
+      details: { task: { id: "task-1", title: "Task task-1", updatedAt: NOW } },
     });
 
     const second = await repo.createTask(
@@ -352,10 +502,14 @@ describe("tasks", () => {
       taskDraft("task-2", { plannedFor: "2026-12-19" }),
       NOW,
     );
-    if (second.kind !== "ok" || first.task.rank === null || second.task.rank === null) {
+    if (
+      second.kind !== "ok" ||
+      first.details.task.rank === null ||
+      second.details.task.rank === null
+    ) {
       throw new Error("Expected ranked tasks");
     }
-    expect(first.task.rank < second.task.rank).toBe(true);
+    expect(first.details.task.rank < second.details.task.rank).toBe(true);
 
     const events = await db.select().from(activityEvents);
     expect(events.map((event) => event.type)).toEqual([
@@ -364,6 +518,123 @@ describe("tasks", () => {
       "task_created",
       "task_planned",
     ]);
+  });
+
+  it("sets a task aside as a draft, which needs no step", async () => {
+    const ws = await workspace();
+
+    const draft = await repo.createTask(
+      ws,
+      taskDraft("half-formed", { firstStep: null, status: "draft" }),
+      NOW,
+    );
+
+    expect(draft).toMatchObject({
+      kind: "ok",
+      created: true,
+      details: { task: { status: "draft" }, steps: [] },
+    });
+  });
+
+  it("refuses to plan a draft, which belongs to no day", async () => {
+    const ws = await workspace();
+
+    await expect(
+      repo.createTask(
+        ws,
+        taskDraft("planned-draft", {
+          firstStep: null,
+          status: "draft",
+          plannedFor: "2026-12-19",
+        }),
+        NOW,
+      ),
+    ).resolves.toEqual({ kind: "planned-draft" });
+    await expect(db.select().from(tasks)).resolves.toHaveLength(0);
+    await expect(db.select().from(activityEvents)).resolves.toHaveLength(0);
+  });
+
+  it("refuses to open a task with no first step", async () => {
+    const ws = await workspace();
+
+    await expect(
+      repo.createTask(ws, taskDraft("no-step", { firstStep: null }), NOW),
+    ).resolves.toEqual({ kind: "missing-step" });
+    await expect(
+      repo.createTask(ws, taskDraft("done-no-step", { firstStep: null, status: "done" }), NOW),
+    ).resolves.toEqual({ kind: "missing-step" });
+  });
+
+  it("records a task created already complete with both activity events", async () => {
+    const ws = await workspace();
+
+    const done = await repo.createTask(ws, taskDraft("quick", { status: "done" }), NOW);
+
+    expect(done).toMatchObject({
+      kind: "ok",
+      details: {
+        task: { status: "done", completedAt: NOW },
+        steps: [expect.objectContaining({ completedAt: NOW })],
+      },
+    });
+    const events = await db.select().from(activityEvents);
+    expect(events.map((event) => event.type)).toEqual(["task_created", "task_completed"]);
+  });
+
+  it("promotes a draft only once it has a step to start on", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("draft", { firstStep: null, status: "draft" }), NOW);
+
+    await expect(repo.changeTaskStatus(ws, "draft", "promote", NOW + 1000)).resolves.toEqual({
+      kind: "conflict",
+    });
+
+    await db.insert(steps).values({
+      id: "step-1",
+      workspaceId: "ws-1",
+      taskId: "draft",
+      content: "Begin",
+      rank: "a0",
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+
+    await expect(repo.changeTaskStatus(ws, "draft", "promote", NOW + 2000)).resolves.toMatchObject({
+      kind: "ok",
+      details: { task: { status: "open", updatedAt: NOW + 2000 } },
+    });
+    const events = await db.select().from(activityEvents).where(eq(activityEvents.taskId, "draft"));
+    expect(events.map((event) => event.type)).toEqual(["task_created"]);
+  });
+
+  it("still plans an open task whose steps are all complete", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task"), NOW);
+    await db
+      .update(steps)
+      .set({ completedAt: NOW + 500 })
+      .where(eq(steps.taskId, "task"));
+
+    await expect(
+      repo.updateTask(ws, "task", { plannedFor: "2026-12-19" }, NOW + 1000),
+    ).resolves.toMatchObject({
+      kind: "ok",
+      details: { task: { status: "open", plannedFor: "2026-12-19" } },
+    });
+  });
+
+  it("refuses to reopen a task whose steps are all complete", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task"), NOW);
+    await repo.changeTaskStatus(ws, "task", "complete", NOW + 1000);
+    await db
+      .update(steps)
+      .set({ completedAt: NOW + 1000 })
+      .where(eq(steps.taskId, "task"));
+
+    await expect(repo.changeTaskStatus(ws, "task", "reopen", NOW + 2000)).resolves.toEqual({
+      kind: "conflict",
+    });
   });
 
   it("places tasks before and after others using position intent", async () => {
@@ -395,13 +666,13 @@ describe("tasks", () => {
       NOW,
     );
 
-    const listed = await repo.listTasks("ws-1", {
+    const today = await repo.listTasks("ws-1", {
       view: "today",
       today: "2026-12-19",
       includeDeleted: false,
       limit: 10,
     });
-    expect(listed.map((task) => task.id)).toEqual(["first", "a", "middle", "b", "last"]);
+    expect(listed(today)).toEqual(["first", "a", "middle", "b", "last"]);
   });
 
   it("refuses positions against missing or ineligible tasks", async () => {
@@ -435,7 +706,7 @@ describe("tasks", () => {
     expect(unplanned).toEqual({ kind: "invalid-position" });
   });
 
-  it("lists today, backlog and done views with stable cursors", async () => {
+  it("lists today, the backlog and done with stable cursors", async () => {
     const ws = await workspace();
     await repo.createTask(ws, taskDraft("today-1", { plannedFor: "2026-12-19" }), NOW);
     await repo.createTask(ws, taskDraft("today-2", { plannedFor: "2026-12-19" }), NOW + 1);
@@ -452,11 +723,13 @@ describe("tasks", () => {
       today: "2026-12-19",
       includeDeleted: false,
     };
-    const today = await repo.listTasks("ws-1", { ...todayQuery, limit: 10 });
-    expect(today.map((task) => task.id)).toEqual(["today-1", "today-2"]);
+    expect(listed(await repo.listTasks("ws-1", { ...todayQuery, limit: 10 }))).toEqual([
+      "today-1",
+      "today-2",
+    ]);
 
     const todayPage = await repo.listTasks("ws-1", { ...todayQuery, limit: 1 });
-    expect(todayPage.map((task) => task.id)).toEqual(["today-1"]);
+    expect(listed(todayPage)).toEqual(["today-1"]);
     const first = todayPage[0];
     if (first === undefined) {
       throw new Error("Expected a first page task");
@@ -464,13 +737,13 @@ describe("tasks", () => {
     const todayNext = await repo.listTasks("ws-1", {
       ...todayQuery,
       limit: 1,
-      after: { kind: "rank", rank: first.rank, id: first.id },
+      after: { kind: "rank", rank: first.task.rank, id: first.task.id },
     });
-    expect(todayNext.map((task) => task.id)).toEqual(["today-2"]);
+    expect(listed(todayNext)).toEqual(["today-2"]);
 
     const backlogQuery = { view: "backlog" as const, today: "2026-12-19", includeDeleted: false };
     const backlog = await repo.listTasks("ws-1", { ...backlogQuery, limit: 10 });
-    expect(backlog.map((task) => task.id)).toEqual(["unplanned", "future", "past"]);
+    expect(listed(backlog)).toEqual(["past", "unplanned"]);
     const backlogFirst = backlog[0];
     if (backlogFirst === undefined) {
       throw new Error("Expected a backlog task");
@@ -478,13 +751,13 @@ describe("tasks", () => {
     const backlogNext = await repo.listTasks("ws-1", {
       ...backlogQuery,
       limit: 10,
-      after: { kind: "time", at: backlogFirst.createdAt, id: backlogFirst.id },
+      after: { kind: "time", at: backlogFirst.task.createdAt, id: backlogFirst.task.id },
     });
-    expect(backlogNext.map((task) => task.id)).toEqual(["future", "past"]);
+    expect(listed(backlogNext)).toEqual(["unplanned"]);
 
     const doneQuery = { view: "done" as const, today: "2026-12-19", includeDeleted: false };
     const done = await repo.listTasks("ws-1", { ...doneQuery, limit: 10 });
-    expect(done.map((task) => task.id)).toEqual(["dropped-task", "done-task"]);
+    expect(listed(done)).toEqual(["dropped-task", "done-task"]);
     const doneFirst = done[0];
     if (doneFirst === undefined) {
       throw new Error("Expected a done task");
@@ -492,9 +765,31 @@ describe("tasks", () => {
     const doneNext = await repo.listTasks("ws-1", {
       ...doneQuery,
       limit: 10,
-      after: { kind: "time", at: doneFirst.updatedAt, id: doneFirst.id },
+      after: { kind: "time", at: doneFirst.task.updatedAt, id: doneFirst.task.id },
     });
-    expect(doneNext.map((task) => task.id)).toEqual(["done-task"]);
+    expect(listed(doneNext)).toEqual(["done-task"]);
+  });
+
+  it("keeps drafts and the trash in views of their own", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("open-task"), NOW);
+    await repo.createTask(ws, taskDraft("draft-1", { firstStep: null, status: "draft" }), NOW + 1);
+    await repo.createTask(ws, taskDraft("draft-2", { firstStep: null, status: "draft" }), NOW + 2);
+    await repo.createTask(ws, taskDraft("binned"), NOW + 3);
+    await db
+      .update(tasks)
+      .set({ deletedAt: NOW + 4 })
+      .where(eq(tasks.id, "binned"));
+
+    const query = { today: "2026-12-19", includeDeleted: false, limit: 10 };
+    expect(listed(await repo.listTasks("ws-1", { ...query, view: "drafts" }))).toEqual([
+      "draft-2",
+      "draft-1",
+    ]);
+    expect(listed(await repo.listTasks("ws-1", { ...query, view: "deleted" }))).toEqual(["binned"]);
+    expect(listed(await repo.listTasks("ws-1", { ...query, view: "backlog" }))).toEqual([
+      "open-task",
+    ]);
   });
 
   it("sorts null ranks after ranked tasks and paginates through them", async () => {
@@ -509,7 +804,7 @@ describe("tasks", () => {
       includeDeleted: false,
     };
     const first = await repo.listTasks("ws-1", { ...query, limit: 1 });
-    expect(first.map((task) => task.id)).toEqual(["ranked"]);
+    expect(listed(first)).toEqual(["ranked"]);
     const firstTask = first[0];
     if (firstTask === undefined) {
       throw new Error("Expected a ranked task");
@@ -517,9 +812,9 @@ describe("tasks", () => {
     const second = await repo.listTasks("ws-1", {
       ...query,
       limit: 1,
-      after: { kind: "rank", rank: firstTask.rank, id: firstTask.id },
+      after: { kind: "rank", rank: firstTask.task.rank, id: firstTask.task.id },
     });
-    expect(second.map((task) => task.id)).toEqual(["unranked"]);
+    expect(listed(second)).toEqual(["unranked"]);
     const secondTask = second[0];
     if (secondTask === undefined) {
       throw new Error("Expected an unranked task");
@@ -527,7 +822,7 @@ describe("tasks", () => {
     const third = await repo.listTasks("ws-1", {
       ...query,
       limit: 1,
-      after: { kind: "rank", rank: null, id: secondTask.id },
+      after: { kind: "rank", rank: null, id: secondTask.task.id },
     });
     expect(third).toEqual([]);
   });
@@ -558,14 +853,14 @@ describe("tasks", () => {
     );
     expect(after.kind).toBe("ok");
 
-    const listed = await repo.listTasks("ws-1", {
+    const today = await repo.listTasks("ws-1", {
       view: "today",
       today: "2026-12-19",
       includeDeleted: false,
       limit: 10,
     });
-    expect(listed.map((task) => task.id)).toEqual(["ranked", "other", "before", "anchor", "after"]);
-    expect(listed.every((task) => task.rank !== null)).toBe(true);
+    expect(listed(today)).toEqual(["ranked", "other", "before", "anchor", "after"]);
+    expect(today.every(({ task }) => task.rank !== null)).toBe(true);
   });
 
   it("prevents rank collisions when reopening completed or dropped tasks", async () => {
@@ -607,17 +902,25 @@ describe("tasks", () => {
     const planned = await repo.updateTask(
       ws,
       "task",
-      { plannedFor: "2026-12-19", trigger: "after coffee", title: "Renamed" },
+      {
+        plannedFor: "2026-12-19",
+        trigger: "after coffee",
+        title: "Renamed",
+        description: "Why this matters",
+      },
       NOW + 1000,
     );
     expect(planned).toMatchObject({
       kind: "ok",
-      task: {
-        title: "Renamed",
-        trigger: "after coffee",
-        plannedFor: "2026-12-19",
-        rank: expect.any(String),
-        updatedAt: NOW + 1000,
+      details: {
+        task: {
+          title: "Renamed",
+          description: "Why this matters",
+          trigger: "after coffee",
+          plannedFor: "2026-12-19",
+          rank: expect.any(String),
+          updatedAt: NOW + 1000,
+        },
       },
     });
 
@@ -628,18 +931,20 @@ describe("tasks", () => {
       NOW + 2000,
     );
     expect(reordered.kind).toBe("ok");
-    const listed = await repo.listTasks("ws-1", {
+    const today = await repo.listTasks("ws-1", {
       view: "today",
       today: "2026-12-19",
       includeDeleted: false,
       limit: 10,
     });
-    expect(listed.map((task) => task.id)).toEqual(["task", "anchor"]);
+    expect(listed(today)).toEqual(["task", "anchor"]);
 
     const unplanned = await repo.updateTask(ws, "task", { plannedFor: null }, NOW + 3000);
     expect(unplanned).toMatchObject({
       kind: "ok",
-      task: { plannedFor: null, rank: null, trigger: null, updatedAt: NOW + 3000 },
+      details: {
+        task: { plannedFor: null, rank: null, trigger: null, updatedAt: NOW + 3000 },
+      },
     });
 
     const events = await db.select().from(activityEvents);
@@ -668,7 +973,7 @@ describe("tasks", () => {
     const completed = await repo.changeTaskStatus(ws, "task", "complete", NOW + 1000);
     expect(completed).toMatchObject({
       kind: "ok",
-      task: { status: "done", completedAt: NOW + 1000, updatedAt: NOW + 1000 },
+      details: { task: { status: "done", completedAt: NOW + 1000, updatedAt: NOW + 1000 } },
     });
     expect(await repo.changeTaskStatus(ws, "task", "complete", NOW + 2000)).toEqual({
       kind: "conflict",
@@ -680,13 +985,13 @@ describe("tasks", () => {
     const reopened = await repo.changeTaskStatus(ws, "task", "reopen", NOW + 3000);
     expect(reopened).toMatchObject({
       kind: "ok",
-      task: { status: "open", completedAt: null, updatedAt: NOW + 3000 },
+      details: { task: { status: "open", completedAt: null, updatedAt: NOW + 3000 } },
     });
 
     const dropped = await repo.changeTaskStatus(ws, "task", "drop", NOW + 4000);
     expect(dropped).toMatchObject({
       kind: "ok",
-      task: { status: "dropped", completedAt: null, updatedAt: NOW + 4000 },
+      details: { task: { status: "dropped", completedAt: null, updatedAt: NOW + 4000 } },
     });
     expect(await repo.changeTaskStatus(ws, "task", "drop", NOW + 5000)).toEqual({
       kind: "conflict",
@@ -709,13 +1014,12 @@ describe("tasks", () => {
 
     await expect(repo.getTask("ws-1", "task", false)).resolves.toBeNull();
     await expect(repo.getTask("ws-1", "task", true)).resolves.toMatchObject({
-      id: "task",
-      deletedAt: NOW,
+      task: { id: "task", deletedAt: NOW },
     });
     const query = { view: "backlog" as const, today: "2026-12-19", limit: 10 };
     await expect(repo.listTasks("ws-1", { ...query, includeDeleted: false })).resolves.toEqual([]);
-    await expect(repo.listTasks("ws-1", { ...query, includeDeleted: true })).resolves.toEqual([
-      expect.objectContaining({ id: "task" }),
+    expect(listed(await repo.listTasks("ws-1", { ...query, includeDeleted: true }))).toEqual([
+      "task",
     ]);
   });
 });
@@ -747,7 +1051,7 @@ describe("sessions", () => {
           createdAt: NOW,
           updatedAt: NOW,
         },
-        events: [{ type: "start", at: NOW, itemId: null, createdAt: NOW }],
+        events: [{ type: "start", at: NOW, captureId: null, createdAt: NOW }],
       },
     });
 
@@ -833,22 +1137,22 @@ describe("sessions", () => {
         session: { state: "interrupted", updatedAt: NOW + 10 * MINUTE },
         events: [
           { type: "start", at: NOW },
-          { type: "interrupt", at: NOW + 10 * MINUTE, itemId: expect.any(String) },
+          { type: "interrupt", at: NOW + 10 * MINUTE, captureId: expect.any(String) },
         ],
       },
     });
     if (interrupted.kind !== "ok") {
       throw new Error("Expected the session to be interrupted");
     }
-    const note = interrupted.details.events[1]?.itemId;
-    const [item] = await db
+    const note = interrupted.details.events[1]?.captureId;
+    const [capture] = await db
       .select()
-      .from(items)
-      .where(eq(items.id, note ?? ""));
-    expect(item).toMatchObject({
+      .from(captures)
+      .where(eq(captures.id, note ?? ""));
+    expect(capture).toMatchObject({
       text: "Call the bank",
       source: "interruption",
-      outcome: null,
+      processedAt: null,
       payload: null,
       createdAt: NOW + 10 * MINUTE,
       updatedAt: NOW + 10 * MINUTE,
@@ -888,7 +1192,7 @@ describe("sessions", () => {
         },
         events: [
           { type: "start", at: NOW },
-          { type: "interrupt", at: NOW + 10 * MINUTE, itemId: note },
+          { type: "interrupt", at: NOW + 10 * MINUTE, captureId: note },
           { type: "resume", at: NOW + 12 * MINUTE },
           { type: "break", at: NOW + 30 * MINUTE },
           { type: "resume", at: NOW + 35 * MINUTE },
@@ -899,13 +1203,13 @@ describe("sessions", () => {
 
     await expect(repo.getActiveSession("ws-1")).resolves.toBeNull();
     await expect(repo.getTask("ws-1", "task-1", false)).resolves.toMatchObject({
-      status: "open",
+      task: { status: "open" },
     });
 
     const events = await db.select().from(activityEvents);
     expect(events.filter((event) => event.type === "item_captured")).toEqual([
       expect.objectContaining({
-        itemId: note,
+        captureId: note,
         source: "interruption",
         at: NOW + 10 * MINUTE,
         day: workspaceDay(NOW + 10 * MINUTE, ws),
@@ -982,7 +1286,9 @@ describe("sessions", () => {
     const completed = await repo.changeTaskStatus(ws, "task-1", "complete", NOW + MINUTE);
     expect(completed).toMatchObject({
       kind: "ok",
-      task: { status: "done", completedAt: NOW + 5 * MINUTE, updatedAt: NOW + 5 * MINUTE },
+      details: {
+        task: { status: "done", completedAt: NOW + 5 * MINUTE, updatedAt: NOW + 5 * MINUTE },
+      },
     });
     await expect(repo.getSession("ws-1", "session-1", false)).resolves.toMatchObject({
       session: { state: "ended", endedAt: NOW + 5 * MINUTE },
@@ -1078,7 +1384,7 @@ describe("sessions", () => {
     );
 
     const completed = await repo.changeTaskStatus(ws, "task-1", "complete", NOW + 5 * MINUTE);
-    expect(completed).toMatchObject({ kind: "ok", task: { status: "done" } });
+    expect(completed).toMatchObject({ kind: "ok", details: { task: { status: "done" } } });
     await expect(repo.getSession("ws-1", "session-1", false)).resolves.toMatchObject({
       session: { state: "ended", endedAt: NOW + 5 * MINUTE },
       events: [
@@ -1093,7 +1399,7 @@ describe("sessions", () => {
       NOW + 10 * MINUTE,
     );
     const dropped = await repo.changeTaskStatus(ws, "task-2", "drop", NOW + 12 * MINUTE);
-    expect(dropped).toMatchObject({ kind: "ok", task: { status: "dropped" } });
+    expect(dropped).toMatchObject({ kind: "ok", details: { task: { status: "dropped" } } });
     await expect(repo.getSession("ws-1", "session-2", false)).resolves.toMatchObject({
       session: { state: "ended", endedAt: NOW + 12 * MINUTE },
     });
@@ -1136,9 +1442,11 @@ describe("sessions", () => {
       details: { session: { state: "ended", endedAt: NOW + 20 * MINUTE } },
     });
     await expect(repo.getTask("ws-1", "task-1", false)).resolves.toMatchObject({
-      status: "done",
-      completedAt: NOW + 20 * MINUTE,
-      updatedAt: NOW + 20 * MINUTE,
+      task: {
+        status: "done",
+        completedAt: NOW + 20 * MINUTE,
+        updatedAt: NOW + 20 * MINUTE,
+      },
     });
 
     const events = await db.select().from(activityEvents).orderBy(activityEvents.at);
@@ -1193,18 +1501,22 @@ describe("the daily close and stats", () => {
       },
     });
     await expect(repo.getTask("ws-1", "carried", false)).resolves.toMatchObject({
-      plannedFor: "2026-12-20",
-      rank: expect.any(String),
-      trigger: "after coffee",
-      timesCarried: 1,
-      updatedAt: NOW + 2,
+      task: {
+        plannedFor: "2026-12-20",
+        rank: expect.any(String),
+        trigger: "after coffee",
+        timesCarried: 1,
+        updatedAt: NOW + 2,
+      },
     });
     await expect(repo.getTask("ws-1", "returned", false)).resolves.toMatchObject({
-      plannedFor: null,
-      rank: null,
-      trigger: null,
-      timesCarried: 0,
-      updatedAt: NOW + 2,
+      task: {
+        plannedFor: null,
+        rank: null,
+        trigger: null,
+        timesCarried: 0,
+        updatedAt: NOW + 2,
+      },
     });
 
     const events = await db.select().from(activityEvents).orderBy(activityEvents.at);
@@ -1256,30 +1568,31 @@ describe("the daily close and stats", () => {
 
   it("rebuilds every daily metric from activity events and upserts the row", async () => {
     const ws = await workspace();
-    await repo.createItem(ws, {
-      id: "item-1",
+    await repo.createCapture(ws, {
+      id: "capture-1",
+      title: null,
       text: "Plan the day",
       source: "http",
       payload: null,
       createdAt: NOW,
       updatedAt: NOW,
     });
-    await repo.processItem(
+    await repo.processCapture(
       ws,
-      "item-1",
-      "task",
+      "capture-1",
       [
         {
           id: "task-1",
           title: "Plan",
-          nextAction: "Open the calendar",
-          trigger: null,
+          description: null,
+          firstStep: "Open the calendar",
           deadline: null,
-          plannedFor: "2026-12-19",
+          alreadyDone: false,
         },
       ],
       NOW + 1000,
     );
+    await repo.updateTask(ws, "task-1", { plannedFor: "2026-12-19" }, NOW + 1100);
     await repo.createSession(
       ws,
       { id: "session-1", taskId: "task-1", plannedFocusMinutes: 25, at: NOW + 1500 },
@@ -1314,8 +1627,8 @@ describe("the daily close and stats", () => {
       {
         workspaceId: "ws-1",
         day: "2026-12-19",
-        itemsCaptured: 1,
-        itemsProcessed: 1,
+        capturesCaptured: 1,
+        capturesProcessed: 1,
         tasksCreated: 1,
         tasksPlanned: 1,
         tasksCompleted: 0,
@@ -1358,10 +1671,11 @@ describe("the daily close and stats", () => {
 });
 
 describe("deleting, restoring and clean-up", () => {
-  it("deletes and restores an item with its deletion token", async () => {
+  it("deletes and restores a capture with its deletion token", async () => {
     const ws = await workspace();
-    await repo.createItem(ws, {
-      id: "item-1",
+    await repo.createCapture(ws, {
+      id: "capture-1",
+      title: null,
       text: "Restore me",
       source: "http",
       payload: null,
@@ -1369,27 +1683,29 @@ describe("deleting, restoring and clean-up", () => {
       updatedAt: NOW,
     });
 
-    await expect(repo.deleteItem(ws, "item-1", NOW + 1)).resolves.toEqual({ kind: "ok" });
-    await expect(repo.deleteItem(ws, "item-1", NOW + 2)).resolves.toEqual({ kind: "missing" });
-    await expect(repo.getItem("ws-1", "item-1", false)).resolves.toBeNull();
-    const tombstone = await repo.getItem("ws-1", "item-1", true);
-    expect(tombstone?.item).toMatchObject({
+    await expect(repo.deleteCapture(ws, "capture-1", NOW + 1)).resolves.toEqual({ kind: "ok" });
+    await expect(repo.deleteCapture(ws, "capture-1", NOW + 2)).resolves.toEqual({
+      kind: "missing",
+    });
+    await expect(repo.getCapture("ws-1", "capture-1", false)).resolves.toBeNull();
+    const tombstone = await repo.getCapture("ws-1", "capture-1", true);
+    expect(tombstone).toMatchObject({
       deletedAt: NOW + 1,
       deletionToken: expect.any(String),
     });
-    const token = tombstone?.item.deletionToken;
+    const token = tombstone?.deletionToken;
     if (!token) {
       throw new Error("Expected a deletion token");
     }
 
-    await expect(repo.restoreItem(ws, "item-1", "wrong", NOW + 3)).resolves.toEqual({
+    await expect(repo.restoreCapture(ws, "capture-1", "wrong", NOW + 3)).resolves.toEqual({
       kind: "token-mismatch",
     });
-    await expect(repo.restoreItem(ws, "item-1", token, NOW + 4)).resolves.toMatchObject({
+    await expect(repo.restoreCapture(ws, "capture-1", token, NOW + 4)).resolves.toMatchObject({
       kind: "ok",
-      record: { id: "item-1", deletedAt: null, deletionToken: null, updatedAt: NOW + 4 },
+      record: { id: "capture-1", deletedAt: null, deletionToken: null, updatedAt: NOW + 4 },
     });
-    await expect(repo.restoreItem(ws, "item-1", token, NOW + 5)).resolves.toEqual({
+    await expect(repo.restoreCapture(ws, "capture-1", token, NOW + 5)).resolves.toEqual({
       kind: "not-deleted",
     });
   });
@@ -1407,14 +1723,16 @@ describe("deleting, restoring and clean-up", () => {
 
     const task = await repo.getTask("ws-1", "task-1", true);
     const session = await repo.getSession("ws-1", "session-1", true);
-    expect(task).toMatchObject({ deletedAt: NOW + 2000, deletionToken: expect.any(String) });
+    expect(task).toMatchObject({
+      task: { deletedAt: NOW + 2000, deletionToken: expect.any(String) },
+    });
     expect(session?.session).toMatchObject({
-      deletedAt: task?.deletedAt,
-      deletionToken: task?.deletionToken,
+      deletedAt: task?.task.deletedAt,
+      deletionToken: task?.task.deletionToken,
       state: "ended",
       endedAt: NOW + 2000,
     });
-    const token = task?.deletionToken;
+    const token = task?.task.deletionToken;
     if (!token) {
       throw new Error("Expected a deletion token");
     }
@@ -1424,7 +1742,9 @@ describe("deleting, restoring and clean-up", () => {
     });
     await expect(repo.restoreTask(ws, "task-1", token, NOW + 4000)).resolves.toMatchObject({
       kind: "ok",
-      record: { id: "task-1", deletedAt: null, deletionToken: null, updatedAt: NOW + 4000 },
+      record: {
+        task: { id: "task-1", deletedAt: null, deletionToken: null, updatedAt: NOW + 4000 },
+      },
     });
     await expect(repo.getSession("ws-1", "session-1", false)).resolves.toMatchObject({
       session: { deletedAt: null, deletionToken: null, updatedAt: NOW + 4000 },
@@ -1453,7 +1773,7 @@ describe("deleting, restoring and clean-up", () => {
     await repo.deleteTask(ws, "task-1", NOW + 4000);
 
     const task = await repo.getTask("ws-1", "task-1", true);
-    const taskToken = task?.deletionToken;
+    const taskToken = task?.task.deletionToken;
     if (!taskToken) {
       throw new Error("Expected the task token");
     }
@@ -1470,36 +1790,59 @@ describe("deleting, restoring and clean-up", () => {
     });
   });
 
+  it("leaves the trash alone while no purge window is set", async () => {
+    const ws = await workspace();
+    expect(ws.purgeAfterDays).toBeNull();
+    await repo.createCapture(ws, {
+      id: "old-1",
+      title: null,
+      text: "Old",
+      source: "http",
+      payload: null,
+      createdAt: NOW - 40 * DAY_MS,
+      updatedAt: NOW - 40 * DAY_MS,
+    });
+    await repo.deleteCapture(ws, "old-1", NOW - 31 * DAY_MS);
+
+    await expect(repo.cleanup("ws-1", NOW)).resolves.toMatchObject({ purged: false });
+    await expect(db.select().from(captures)).resolves.toHaveLength(1);
+    await expect(repo.workspace("ws-1")).resolves.toMatchObject({ lastPurgedAt: null });
+  });
+
   it("purges old deletes, keeps the purge marker monotonic and expires payloads", async () => {
     const ws = await workspace();
-    await repo.createItem(ws, {
+    await repo.updateWorkspace("ws-1", { purgeAfterDays: 30 }, NOW);
+    await repo.createCapture(ws, {
       id: "old-1",
+      title: null,
       text: "Old",
       source: "http",
       payload: { secret: true },
       createdAt: NOW - 40 * DAY_MS,
       updatedAt: NOW - 40 * DAY_MS,
     });
-    await repo.deleteItem(ws, "old-1", NOW - 31 * DAY_MS);
+    await repo.deleteCapture(ws, "old-1", NOW - 31 * DAY_MS);
 
     await expect(repo.cleanup("ws-1", NOW)).resolves.toMatchObject({ purged: true });
-    await expect(db.select().from(items)).resolves.toEqual([]);
+    await expect(db.select().from(captures)).resolves.toEqual([]);
     await expect(repo.workspace("ws-1")).resolves.toMatchObject({ lastPurgedAt: NOW });
 
-    await repo.createItem(ws, {
+    await repo.createCapture(ws, {
       id: "old-2",
+      title: null,
       text: "Older",
       source: "http",
       payload: null,
       createdAt: NOW - 40 * DAY_MS,
       updatedAt: NOW - 40 * DAY_MS,
     });
-    await repo.deleteItem(ws, "old-2", NOW - 31 * DAY_MS);
+    await repo.deleteCapture(ws, "old-2", NOW - 31 * DAY_MS);
     await repo.cleanup("ws-1", NOW);
     await expect(repo.workspace("ws-1")).resolves.toMatchObject({ lastPurgedAt: NOW + 1 });
 
-    await repo.createItem(ws, {
+    await repo.createCapture(ws, {
       id: "payload",
+      title: null,
       text: "Payload",
       source: "http",
       payload: { secret: true },
@@ -1507,33 +1850,38 @@ describe("deleting, restoring and clean-up", () => {
       updatedAt: NOW - 50 * DAY_MS,
     });
     await expect(repo.cleanup("ws-1", NOW)).resolves.toMatchObject({ payloadsCleared: 1 });
-    await expect(repo.getItem("ws-1", "payload", false)).resolves.toMatchObject({
-      item: { payload: null, payloadExpiresAt: null },
+    await expect(repo.getCapture("ws-1", "payload", false)).resolves.toMatchObject({
+      payload: null,
+      payloadExpiresAt: null,
     });
     await expect(repo.workspace("ws-1")).resolves.toMatchObject({ lastPurgedAt: NOW + 1 });
   });
 
   it("keeps a payload expiry through a reopen", async () => {
     const ws = await workspace();
-    await repo.createItem(ws, {
-      id: "item-1",
+    await repo.createCapture(ws, {
+      id: "capture-1",
+      title: null,
       text: "Keep the deadline",
       source: "http",
       payload: { raw: true },
       createdAt: NOW,
       updatedAt: NOW,
     });
-    await expect(
-      repo.processItem(ws, "item-1", "reference", [], NOW + 1000),
-    ).resolves.toMatchObject({ kind: "ok" });
-    const processed = await repo.getItem("ws-1", "item-1", false);
-    const expiry = processed?.item.payloadExpiresAt;
+    await expect(repo.processCapture(ws, "capture-1", [], NOW + 1000)).resolves.toMatchObject({
+      kind: "ok",
+    });
+    const processed = await repo.getCapture("ws-1", "capture-1", false);
+    const expiry = processed?.payloadExpiresAt;
     expect(expiry).toBe(NOW + 1000 + 30 * DAY_MS);
 
-    await expect(repo.reopenItem(ws, "item-1", NOW + 2000)).resolves.toMatchObject({ kind: "ok" });
+    await expect(repo.reopenCapture(ws, "capture-1", NOW + 2000)).resolves.toMatchObject({
+      kind: "ok",
+    });
 
-    await expect(repo.getItem("ws-1", "item-1", false)).resolves.toMatchObject({
-      item: { processedAt: null, payloadExpiresAt: expiry },
+    await expect(repo.getCapture("ws-1", "capture-1", false)).resolves.toMatchObject({
+      processedAt: null,
+      payloadExpiresAt: expiry,
     });
   });
 });

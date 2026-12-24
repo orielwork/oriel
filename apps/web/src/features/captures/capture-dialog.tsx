@@ -17,7 +17,7 @@ export function CaptureDialog({
 
   const capture = useMutation({
     mutationFn: async (value: string) => {
-      const { data, error } = await api.POST("/v1/items", { body: { text: value } });
+      const { data, error } = await api.POST("/v1/captures", { body: { text: value } });
       if (error) {
         throw new Error(error.detail ?? "The capture did not save.");
       }
@@ -26,7 +26,7 @@ export function CaptureDialog({
     onSuccess: () => {
       setText("");
       onOpenChange(false);
-      void queryClient.invalidateQueries({ queryKey: ["items"] });
+      void queryClient.invalidateQueries({ queryKey: ["captures"] });
     },
     onError: (reason: Error) => toast.error(reason.message),
   });

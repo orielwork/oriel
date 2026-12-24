@@ -38,42 +38,45 @@ const restore = (path: string, token: string) =>
   jsonRequest(`${path}/restore`, "POST", { deletion_token: token });
 
 describe("deleting and restoring", () => {
-  it("deletes an item, exposes its tombstone by id and restores it with the token", async () => {
-    const item = await created("/v1/items", { text: "Delete me" });
+  it("deletes an capture, exposes its tombstone by id and restores it with the token", async () => {
+    const capture = await created("/v1/captures", { text: "Delete me" });
 
-    const deleted = await app.request(`/v1/items/${item.id}`, authorized({ method: "DELETE" }));
+    const deleted = await app.request(
+      `/v1/captures/${capture.id}`,
+      authorized({ method: "DELETE" }),
+    );
     expect(deleted.status).toBe(204);
-    await expect(app.request(`/v1/items/${item.id}`, authorized())).resolves.toMatchObject({
+    await expect(app.request(`/v1/captures/${capture.id}`, authorized())).resolves.toMatchObject({
       status: 404,
     });
 
-    const tombstone = await app.request(`/v1/items/${item.id}?deleted=true`, authorized());
+    const tombstone = await app.request(`/v1/captures/${capture.id}?deleted=true`, authorized());
     expect(tombstone.status).toBe(200);
     const tomb = (await tombstone.json()) as Record<string, unknown>;
     expect(tomb).toMatchObject({
-      id: item.id,
+      id: capture.id,
       deleted_at: TEST_NOW,
       deletion_token: expect.any(String),
     });
     const token = String(tomb.deletion_token);
 
-    const wrong = await restore(`/v1/items/${item.id}`, "wrong");
+    const wrong = await restore(`/v1/captures/${capture.id}`, "wrong");
     expect(wrong.status).toBe(409);
 
-    const restored = await restore(`/v1/items/${item.id}`, token);
+    const restored = await restore(`/v1/captures/${capture.id}`, token);
     expect(restored.status).toBe(200);
     await expect(restored.json()).resolves.toMatchObject({
-      id: item.id,
+      id: capture.id,
       deleted_at: null,
       deletion_token: null,
     });
 
-    const again = await restore(`/v1/items/${item.id}`, token);
+    const again = await restore(`/v1/captures/${capture.id}`, token);
     expect(again.status).toBe(409);
   });
 
   it("cascades a task delete to its session and restores them together", async () => {
-    const task = await created("/v1/tasks", { title: "Task with a session" });
+    const task = await created("/v1/tasks", { title: "Task with a session", first_step: "Start" });
     const session = await created("/v1/sessions", { task_id: task.id });
 
     const deleted = await app.request(`/v1/tasks/${task.id}`, authorized({ method: "DELETE" }));
@@ -116,7 +119,7 @@ describe("deleting and restoring", () => {
   });
 
   it("ends an active session before deleting it directly", async () => {
-    const task = await created("/v1/tasks", { title: "Task" });
+    const task = await created("/v1/tasks", { title: "Task", first_step: "Start" });
     const session = await created("/v1/sessions", { task_id: task.id });
 
     const deleted = await app.request(
@@ -148,7 +151,11 @@ describe("deleting and restoring", () => {
   });
 
   it("adds deleted records to the requested list view", async () => {
-    const task = await created("/v1/tasks", { title: "Visible today", planned_for: "2026-12-19" });
+    const task = await created("/v1/tasks", {
+      title: "Visible today",
+      first_step: "Start",
+      planned_for: "2026-12-19",
+    });
     await app.request(`/v1/tasks/${task.id}`, authorized({ method: "DELETE" }));
 
     const hidden = await app.request("/v1/tasks?view=today", authorized());
@@ -167,7 +174,7 @@ describe("deleting and restoring", () => {
     );
     expect(missingDelete.status).toBe(404);
 
-    const task = await created("/v1/tasks", { title: "Task" });
+    const task = await created("/v1/tasks", { title: "Task", first_step: "Start" });
     const noToken = await jsonRequest(`/v1/tasks/${task.id}/restore`, "POST", {});
     expect(noToken.status).toBe(400);
     const blankToken = await restore(`/v1/tasks/${task.id}`, "");
@@ -181,17 +188,20 @@ describe("deleting and restoring", () => {
     if (!ws) {
       throw new Error("The test workspace is missing");
     }
-    await adapters.repo.createItem(ws, {
-      id: "item-old",
+    await adapters.repo.updateWorkspace(TEST_WORKSPACE, { purgeAfterDays: 30 }, TEST_NOW);
+    await adapters.repo.createCapture(ws, {
+      id: "capture-old",
+      title: null,
       text: "Old",
       source: "http",
       payload: null,
       createdAt: TEST_NOW - 40 * DAY_MS,
       updatedAt: TEST_NOW - 40 * DAY_MS,
     });
-    await adapters.repo.deleteItem(ws, "item-old", TEST_NOW - 31 * DAY_MS);
-    await adapters.repo.createItem(ws, {
-      id: "item-payload",
+    await adapters.repo.deleteCapture(ws, "capture-old", TEST_NOW - 31 * DAY_MS);
+    await adapters.repo.createCapture(ws, {
+      id: "capture-payload",
+      title: null,
       text: "Payload",
       source: "http",
       payload: { secret: true },
@@ -202,9 +212,9 @@ describe("deleting and restoring", () => {
     const res = await app.request("/v1/workspace", authorized());
 
     await expect(res.json()).resolves.toMatchObject({ last_purged_at: TEST_NOW });
-    await expect(adapters.repo.getItem(TEST_WORKSPACE, "item-old", true)).resolves.toBeNull();
+    await expect(adapters.repo.getCapture(TEST_WORKSPACE, "capture-old", true)).resolves.toBeNull();
     await expect(
-      adapters.repo.getItem(TEST_WORKSPACE, "item-payload", false),
-    ).resolves.toMatchObject({ item: { payload: null, payloadExpiresAt: null } });
+      adapters.repo.getCapture(TEST_WORKSPACE, "capture-payload", false),
+    ).resolves.toMatchObject({ payload: null, payloadExpiresAt: null });
   });
 });

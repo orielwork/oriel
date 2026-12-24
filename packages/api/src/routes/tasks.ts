@@ -27,10 +27,14 @@ const NewTaskJson = z
   .strictObject({
     id: z.uuid({ version: "v7" }).optional(),
     title: TaskText,
-    next_action: TaskText.optional(),
+    description: FreeText.nullable().optional(),
+    first_step: TaskText.optional().openapi({
+      description: "Required unless the task is a draft",
+    }),
     trigger: FreeText.nullable().optional(),
     deadline: z.iso.date().nullable().optional(),
     planned_for: z.iso.date().nullable().optional(),
+    status: z.enum(["draft", "open", "done"]).default("open"),
     position: TaskPositionJson.optional(),
   })
   .openapi("NewTask");
@@ -38,7 +42,7 @@ const NewTaskJson = z
 const TaskChangesJson = z
   .strictObject({
     title: TaskText.optional(),
-    next_action: TaskText.optional(),
+    description: FreeText.nullable().optional(),
     trigger: FreeText.nullable().optional(),
     deadline: z.iso.date().nullable().optional(),
     planned_for: z.iso.date().nullable().optional(),
@@ -119,7 +123,7 @@ function encodeCursor(view: TaskView, task: Task): string {
   if (view === "today") {
     return `t1:${task.rank ?? ""}:${task.id}`;
   }
-  if (view === "backlog") {
+  if (view === "backlog" || view === "drafts") {
     return `c1:${task.createdAt}:${task.id}`;
   }
   return `c1:${task.updatedAt}:${task.id}`;
@@ -259,6 +263,23 @@ const reopenTaskRoute = createRoute({
   },
 });
 
+const promoteTaskRoute = createRoute({
+  method: "post",
+  path: "/tasks/{id}/promote",
+  summary: "Take a draft to open",
+  request: { params: TaskParams },
+  responses: {
+    200: taskResponse("The promoted task"),
+    400: problemResponse("An invalid task id"),
+    401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
+    404: problemResponse("The task does not exist"),
+    409: problemResponse("The task is not a draft, or has no step to start on"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
+  },
+});
+
 const deleteTaskRoute = createRoute({
   method: "delete",
   path: "/tasks/{id}",
@@ -364,7 +385,9 @@ export function tasksRoutes() {
         {
           id: body.id?.toLowerCase() ?? ids.next(),
           title: body.title,
-          nextAction: body.next_action ?? body.title,
+          description: body.description ?? null,
+          firstStep: body.first_step ?? null,
+          status: body.status,
           trigger: body.trigger ?? null,
           deadline: body.deadline ?? null,
           plannedFor,
@@ -372,13 +395,19 @@ export function tasksRoutes() {
         },
         clock.now(),
       );
+      if (result.kind === "missing-step") {
+        throw new HTTPException(400, { message: "first_step is required unless status is draft" });
+      }
+      if (result.kind === "planned-draft") {
+        throw new HTTPException(400, { message: "a draft cannot be planned for a day" });
+      }
       if (result.kind === "missing-reference") {
         throw new HTTPException(404, { message: "The task to position against does not exist" });
       }
       if (result.kind === "invalid-position") {
         throw new HTTPException(409, { message: "The task cannot be positioned there" });
       }
-      return c.json(toTask(result.task), result.created ? 201 : 200);
+      return c.json(toTask(result.details), result.created ? 201 : 200);
     })
     .openapi(listTasksRoute, async (c) => {
       const query = c.req.valid("query");
@@ -398,7 +427,9 @@ export function tasksRoutes() {
       const page = rows.slice(0, query.limit);
       const last = page.at(-1);
       const nextCursor =
-        rows.length > query.limit && last !== undefined ? encodeCursor(query.view, last) : null;
+        rows.length > query.limit && last !== undefined
+          ? encodeCursor(query.view, last.task)
+          : null;
       return c.json({ tasks: page.map(toTask), next_cursor: nextCursor }, 200);
     })
     .openapi(getTaskRoute, async (c) => {
@@ -417,7 +448,7 @@ export function tasksRoutes() {
       const body = c.req.valid("json");
       const changes: TaskChanges = {};
       if (body.title !== undefined) changes.title = body.title;
-      if (body.next_action !== undefined) changes.nextAction = body.next_action;
+      if (body.description !== undefined) changes.description = body.description;
       if (body.trigger !== undefined) changes.trigger = body.trigger;
       if (body.deadline !== undefined) changes.deadline = body.deadline;
       if (body.planned_for !== undefined) changes.plannedFor = body.planned_for;
@@ -445,7 +476,7 @@ export function tasksRoutes() {
       if (result.kind === "invalid-position") {
         throw new HTTPException(409, { message: "The task cannot be positioned there" });
       }
-      return c.json(toTask(result.task), 200);
+      return c.json(toTask(result.details), 200);
     })
     .openapi(completeTaskRoute, async (c) => {
       const { repo, clock } = c.var.adapters;
@@ -464,7 +495,7 @@ export function tasksRoutes() {
           message: "The task cannot be completed from its current status",
         });
       }
-      return c.json(toTask(result.task), 200);
+      return c.json(toTask(result.details), 200);
     })
     .openapi(dropTaskRoute, async (c) => {
       const { repo, clock } = c.var.adapters;
@@ -483,7 +514,7 @@ export function tasksRoutes() {
           message: "The task cannot be dropped from its current status",
         });
       }
-      return c.json(toTask(result.task), 200);
+      return c.json(toTask(result.details), 200);
     })
     .openapi(reopenTaskRoute, async (c) => {
       const { repo, clock } = c.var.adapters;
@@ -502,7 +533,26 @@ export function tasksRoutes() {
           message: "The task cannot be reopened from its current status",
         });
       }
-      return c.json(toTask(result.task), 200);
+      return c.json(toTask(result.details), 200);
+    })
+    .openapi(promoteTaskRoute, async (c) => {
+      const { repo, clock } = c.var.adapters;
+      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      const result = await repo.changeTaskStatus(
+        workspace,
+        c.req.param("id").toLowerCase(),
+        "promote",
+        clock.now(),
+      );
+      if (result.kind === "missing") {
+        throw new HTTPException(404, { message: "The task does not exist" });
+      }
+      if (result.kind !== "ok") {
+        throw new HTTPException(409, {
+          message: "The task is not a draft, or has no step to start on",
+        });
+      }
+      return c.json(toTask(result.details), 200);
     })
     .openapi(deleteTaskRoute, async (c) => {
       const { repo, clock } = c.var.adapters;

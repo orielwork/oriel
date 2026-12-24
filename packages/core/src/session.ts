@@ -30,7 +30,7 @@ export interface SessionEvent {
   sessionId: string;
   type: SessionEventType;
   at: number;
-  itemId: string | null;
+  captureId: string | null;
   createdAt: number;
 }
 

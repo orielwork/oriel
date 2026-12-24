@@ -1,13 +1,15 @@
 import type { Database } from "@db/client";
 import {
   activityEvents,
+  type CaptureRow,
+  captures,
   dailyStats,
-  type ItemRow,
-  items,
   type SessionEventRow,
   type SessionRow,
+  type StepRow,
   sessionEvents,
   sessions,
+  steps,
   type TaskRow,
   tasks,
   workspaces,
@@ -16,14 +18,14 @@ import {
   type ActivityEvent,
   addDays,
   type CalendarDate,
+  type CaptureMutation,
   type CloseMutation,
+  captureState,
+  captureTransition,
   DAY_MS,
   type DailyStats,
   daysBetween,
   type IdGenerator,
-  type ItemMutation,
-  itemState,
-  itemTransition,
   type ManualActivityType,
   type Repository,
   rankBetween,
@@ -33,8 +35,10 @@ import {
   sessionDurations,
   sessionTransition,
   type TaskCreate,
+  type TaskDetails,
   type TaskMutation,
   type TaskPosition,
+  type TaskStatusAction,
   taskTransition,
   type Workspace,
   workspaceDay,
@@ -91,20 +95,81 @@ async function lastSessionEventAt(
   return last?.at ?? null;
 }
 
+async function stepsFor(reader: Reader, workspaceId: string, taskId: string): Promise<StepRow[]> {
+  return reader
+    .select()
+    .from(steps)
+    .where(and(eq(steps.workspaceId, workspaceId), eq(steps.taskId, taskId)))
+    .orderBy(asc(steps.rank), asc(steps.id));
+}
+
+async function taskDetailsFor(
+  reader: Reader,
+  workspaceId: string,
+  task: TaskRow,
+): Promise<TaskDetails> {
+  return { task, steps: await stepsFor(reader, workspaceId, task.id) };
+}
+
+async function taskDetailsForAll(
+  reader: Reader,
+  workspaceId: string,
+  rows: TaskRow[],
+): Promise<TaskDetails[]> {
+  if (rows.length === 0) {
+    return [];
+  }
+  const stepRows = await reader
+    .select()
+    .from(steps)
+    .where(
+      and(
+        eq(steps.workspaceId, workspaceId),
+        inArray(
+          steps.taskId,
+          rows.map((row) => row.id),
+        ),
+      ),
+    )
+    .orderBy(asc(steps.rank), asc(steps.id));
+  const byTask = new Map<string, StepRow[]>(rows.map((row) => [row.id, []]));
+  for (const step of stepRows) {
+    byTask.get(step.taskId)?.push(step);
+  }
+  return rows.map((task) => ({ task, steps: byTask.get(task.id) ?? [] }));
+}
+
+async function hasOutstandingStep(
+  reader: Reader,
+  workspaceId: string,
+  taskId: string,
+): Promise<boolean> {
+  const [outstanding] = await reader
+    .select({ id: steps.id })
+    .from(steps)
+    .where(
+      and(eq(steps.workspaceId, workspaceId), eq(steps.taskId, taskId), isNull(steps.completedAt)),
+    )
+    .limit(1);
+  return outstanding !== undefined;
+}
+
 function nextPayloadExpiry(
-  item: Pick<ItemRow, "createdAt" | "processedAt" | "payloadExpiresAt">,
+  capture: Pick<CaptureRow, "createdAt" | "processedAt" | "payloadExpiresAt">,
   workspace: Workspace,
   at: number | null,
 ): number {
-  const deadlines = [item.createdAt + workspace.archiveAfterDays * DAY_MS];
-  if (item.processedAt !== null) {
-    deadlines.push(item.processedAt);
+  const deadlines = [capture.createdAt + workspace.olderAfterDays * DAY_MS];
+  if (capture.processedAt !== null) {
+    deadlines.push(capture.processedAt);
   }
   if (at !== null) {
     deadlines.push(at);
   }
   const candidate = Math.min(...deadlines) + workspace.payloadRetentionDays * DAY_MS;
-  return item.payloadExpiresAt === null ? candidate : Math.min(item.payloadExpiresAt, candidate);
+  return capture.payloadExpiresAt === null
+    ? candidate
+    : Math.min(capture.payloadExpiresAt, candidate);
 }
 
 async function sessionDetailsFor(
@@ -251,10 +316,13 @@ async function resolveRank(
   return { kind: "ok", rank: rankBetween(targetRank, next) };
 }
 
-function taskActivityType(action: "complete" | "drop" | "reopen") {
+// Promotion has no activity type of its own: a draft becoming workable is not an event the
+// stats read.
+function taskActivityType(action: TaskStatusAction) {
   if (action === "complete") return "task_completed" as const;
   if (action === "drop") return "task_dropped" as const;
-  return "task_reopened" as const;
+  if (action === "reopen") return "task_reopened" as const;
+  return null;
 }
 
 export function createRepository(db: Database, ids: IdGenerator): Repository {
@@ -314,121 +382,118 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
       return row ?? null;
     },
 
-    async createItem(workspace, item) {
+    async createCapture(workspace, capture) {
       return db.transaction(async (tx) => {
         const [existing] = await tx
           .select()
-          .from(items)
-          .where(and(eq(items.id, item.id), eq(items.workspaceId, workspace.id)))
+          .from(captures)
+          .where(and(eq(captures.id, capture.id), eq(captures.workspaceId, workspace.id)))
           .limit(1);
         if (existing) {
-          return { item: existing, created: false };
+          return { capture: existing, created: false };
         }
         const [row] = await tx
-          .insert(items)
+          .insert(captures)
           .values({
-            id: item.id,
+            id: capture.id,
             workspaceId: workspace.id,
-            text: item.text,
-            source: item.source,
-            payload: item.payload,
-            createdAt: item.createdAt,
-            updatedAt: item.updatedAt,
+            title: capture.title,
+            text: capture.text,
+            source: capture.source,
+            payload: capture.payload,
+            createdAt: capture.createdAt,
+            updatedAt: capture.updatedAt,
           })
           .returning();
         if (!row) {
-          throw new Error("The item insert returned no row");
+          throw new Error("The capture insert returned no row");
         }
         await tx.insert(activityEvents).values({
           id: ids.next(),
           workspaceId: workspace.id,
           type: "item_captured",
-          day: workspaceDay(item.createdAt, workspace),
-          at: item.createdAt,
-          itemId: item.id,
-          source: item.source,
+          day: workspaceDay(capture.createdAt, workspace),
+          at: capture.createdAt,
+          captureId: capture.id,
+          source: capture.source,
         });
-        return { item: row, created: true };
+        return { capture: row, created: true };
       });
     },
 
-    async getItem(workspaceId, id, includeDeleted) {
+    async getCapture(workspaceId, id, includeDeleted) {
       const [row] = await db
         .select()
-        .from(items)
-        .where(and(eq(items.workspaceId, workspaceId), eq(items.id, id)))
+        .from(captures)
+        .where(and(eq(captures.workspaceId, workspaceId), eq(captures.id, id)))
         .limit(1);
       if (!row || (!includeDeleted && row.deletedAt !== null)) {
         return null;
       }
-      const taskRows = await db
-        .select()
-        .from(tasks)
-        .where(
-          and(eq(tasks.workspaceId, workspaceId), eq(tasks.itemId, id), isNull(tasks.deletedAt)),
-        )
-        .orderBy(asc(tasks.createdAt), asc(tasks.id));
-      return { item: row, tasks: taskRows };
+      return row;
     },
 
-    async listItems(workspaceId, query) {
-      const conditions: SQL[] = [eq(items.workspaceId, workspaceId)];
+    async listCaptures(workspaceId, query) {
+      const conditions: SQL[] = [eq(captures.workspaceId, workspaceId)];
+      const oldestFirst = query.view === "inbox" || query.view === "older";
       if (query.view === "inbox") {
-        conditions.push(isNull(items.outcome), gte(items.createdAt, query.cutoff));
+        conditions.push(isNull(captures.processedAt), gte(captures.createdAt, query.cutoff));
+      } else if (query.view === "older") {
+        conditions.push(isNull(captures.processedAt), lt(captures.createdAt, query.cutoff));
+      } else if (query.view === "processed") {
+        conditions.push(isNotNull(captures.processedAt));
       } else {
-        const archived = or(
-          eq(items.outcome, "reference"),
-          and(isNull(items.outcome), lt(items.createdAt, query.cutoff)),
-        );
-        if (archived) {
-          conditions.push(archived);
-        }
+        conditions.push(isNotNull(captures.deletedAt));
       }
-      if (!query.includeDeleted) {
-        conditions.push(isNull(items.deletedAt));
+      if (query.view !== "deleted" && !query.includeDeleted) {
+        conditions.push(isNull(captures.deletedAt));
       }
       if (query.after) {
-        const later = or(
-          gt(items.createdAt, query.after.createdAt),
-          and(eq(items.createdAt, query.after.createdAt), gt(items.id, query.after.id)),
-        );
+        const later = oldestFirst
+          ? or(
+              gt(captures.createdAt, query.after.createdAt),
+              and(eq(captures.createdAt, query.after.createdAt), gt(captures.id, query.after.id)),
+            )
+          : or(
+              lt(captures.createdAt, query.after.createdAt),
+              and(eq(captures.createdAt, query.after.createdAt), gt(captures.id, query.after.id)),
+            );
         if (later) {
           conditions.push(later);
         }
       }
       return db
         .select()
-        .from(items)
+        .from(captures)
         .where(and(...conditions))
-        .orderBy(asc(items.createdAt), asc(items.id))
+        .orderBy(oldestFirst ? asc(captures.createdAt) : desc(captures.createdAt), asc(captures.id))
         .limit(query.limit);
     },
 
-    async processItem(workspace, id, outcome, drafts, at) {
-      return db.transaction(async (tx): Promise<ItemMutation> => {
+    async processCapture(workspace, id, drafts, at) {
+      return db.transaction(async (tx): Promise<CaptureMutation> => {
         const [row] = await tx
           .select()
-          .from(items)
-          .where(and(eq(items.workspaceId, workspace.id), eq(items.id, id)))
+          .from(captures)
+          .where(and(eq(captures.workspaceId, workspace.id), eq(captures.id, id)))
           .limit(1);
         if (!row || row.deletedAt !== null) {
           return { kind: "missing" };
         }
-        if (!itemTransition(itemState(row), outcome).allowed) {
+        if (!captureTransition(captureState(row), "process").allowed) {
           return { kind: "conflict" };
         }
         const [updated] = await tx
-          .update(items)
+          .update(captures)
           .set({
-            outcome,
             processedAt: at,
             payloadExpiresAt: nextPayloadExpiry(row, workspace, at),
             updatedAt: at,
           })
-          .where(and(eq(items.workspaceId, workspace.id), eq(items.id, id)))
+          .where(and(eq(captures.workspaceId, workspace.id), eq(captures.id, id)))
           .returning();
         if (!updated) {
-          throw new Error("The item update returned no row");
+          throw new Error("The capture update returned no row");
         }
         const day = workspaceDay(at, workspace);
         await tx.insert(activityEvents).values({
@@ -437,37 +502,23 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           type: "item_processed",
           day,
           at,
-          itemId: id,
+          captureId: id,
           source: row.source,
-          outcome,
           ageMs: at - row.createdAt,
-          count: outcome === "task" ? drafts.length : 0,
+          count: drafts.length,
         });
-        if (outcome !== "task") {
-          return { kind: "ok", item: updated, tasks: [] };
-        }
-        const created: TaskRow[] = [];
+        const created: TaskDetails[] = [];
         for (const draft of drafts) {
-          let rank: string | null = null;
-          if (draft.plannedFor !== null) {
-            const resolved = await resolveRank(tx, workspace.id, draft.plannedFor, undefined, null);
-            if (resolved.kind !== "ok") {
-              throw new Error("Assigning a rank to a task failed");
-            }
-            rank = resolved.rank;
-          }
           const [task] = await tx
             .insert(tasks)
             .values({
               id: draft.id,
               workspaceId: workspace.id,
-              itemId: id,
               title: draft.title,
-              nextAction: draft.nextAction,
-              trigger: draft.trigger,
+              description: draft.description,
               deadline: draft.deadline,
-              plannedFor: draft.plannedFor,
-              rank,
+              status: draft.alreadyDone ? "done" : "open",
+              completedAt: draft.alreadyDone ? at : null,
               createdAt: at,
               updatedAt: at,
             })
@@ -475,52 +526,70 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           if (!task) {
             throw new Error("The task insert returned no row");
           }
-          created.push(task);
+          const [step] = await tx
+            .insert(steps)
+            .values({
+              id: ids.next(),
+              workspaceId: workspace.id,
+              taskId: task.id,
+              content: draft.firstStep,
+              rank: rankBetween(null, null),
+              completedAt: draft.alreadyDone ? at : null,
+              createdAt: at,
+              updatedAt: at,
+            })
+            .returning();
+          if (!step) {
+            throw new Error("The step insert returned no row");
+          }
+          created.push({ task, steps: [step] });
           await tx.insert(activityEvents).values({
             id: ids.next(),
             workspaceId: workspace.id,
             type: "task_created",
             day,
             at,
-            itemId: id,
+            captureId: id,
             taskId: task.id,
           });
-          if (draft.plannedFor !== null) {
+          // Only task_completed feeds a completed count, so a job finished during processing
+          // needs the pair or it records nothing at all.
+          if (draft.alreadyDone) {
             await tx.insert(activityEvents).values({
               id: ids.next(),
               workspaceId: workspace.id,
-              type: "task_planned",
+              type: "task_completed",
               day,
               at,
-              itemId: id,
+              captureId: id,
               taskId: task.id,
             });
           }
         }
-        return { kind: "ok", item: updated, tasks: created };
+        return { kind: "ok", capture: updated, tasks: created };
       });
     },
 
-    async reopenItem(workspace, id, at) {
-      return db.transaction(async (tx): Promise<ItemMutation> => {
+    async reopenCapture(workspace, id, at) {
+      return db.transaction(async (tx): Promise<CaptureMutation> => {
         const [row] = await tx
           .select()
-          .from(items)
-          .where(and(eq(items.workspaceId, workspace.id), eq(items.id, id)))
+          .from(captures)
+          .where(and(eq(captures.workspaceId, workspace.id), eq(captures.id, id)))
           .limit(1);
         if (!row || row.deletedAt !== null) {
           return { kind: "missing" };
         }
-        if (!itemTransition(itemState(row), "reopen").allowed) {
+        if (!captureTransition(captureState(row), "reopen").allowed) {
           return { kind: "conflict" };
         }
         const [updated] = await tx
-          .update(items)
-          .set({ outcome: null, processedAt: null, updatedAt: at })
-          .where(and(eq(items.workspaceId, workspace.id), eq(items.id, id)))
+          .update(captures)
+          .set({ processedAt: null, updatedAt: at })
+          .where(and(eq(captures.workspaceId, workspace.id), eq(captures.id, id)))
           .returning();
         if (!updated) {
-          throw new Error("The item update returned no row");
+          throw new Error("The capture update returned no row");
         }
         await tx.insert(activityEvents).values({
           id: ids.next(),
@@ -528,11 +597,10 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           type: "item_reopened",
           day: workspaceDay(at, workspace),
           at,
-          itemId: id,
+          captureId: id,
           source: row.source,
-          outcome: row.outcome,
         });
-        return { kind: "ok", item: updated, tasks: [] };
+        return { kind: "ok", capture: updated, tasks: [] };
       });
     },
 
@@ -544,7 +612,19 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           .where(and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, task.id)))
           .limit(1);
         if (existing) {
-          return { kind: "ok", task: existing, created: false };
+          return {
+            kind: "ok",
+            details: await taskDetailsFor(tx, workspace.id, existing),
+            created: false,
+          };
+        }
+        if (task.status !== "draft" && task.firstStep === null) {
+          return { kind: "missing-step" };
+        }
+        // A draft belongs to no day, so letting one carry a plan would put it in the close's
+        // planned count and write a task_planned event for work that is not ready.
+        if (task.status === "draft" && task.plannedFor !== null) {
+          return { kind: "planned-draft" };
         }
         if (task.plannedFor === null && task.position !== undefined) {
           return { kind: "invalid-position" };
@@ -569,17 +649,39 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
             id: task.id,
             workspaceId: workspace.id,
             title: task.title,
-            nextAction: task.nextAction,
+            description: task.description,
             trigger: task.trigger,
             deadline: task.deadline,
             plannedFor: task.plannedFor,
             rank,
+            status: task.status,
+            completedAt: task.status === "done" ? at : null,
             createdAt: at,
             updatedAt: at,
           })
           .returning();
         if (!row) {
           throw new Error("The task insert returned no row");
+        }
+        const created: StepRow[] = [];
+        if (task.firstStep !== null) {
+          const [step] = await tx
+            .insert(steps)
+            .values({
+              id: ids.next(),
+              workspaceId: workspace.id,
+              taskId: row.id,
+              content: task.firstStep,
+              rank: rankBetween(null, null),
+              completedAt: task.status === "done" ? at : null,
+              createdAt: at,
+              updatedAt: at,
+            })
+            .returning();
+          if (!step) {
+            throw new Error("The step insert returned no row");
+          }
+          created.push(step);
         }
         const day = workspaceDay(at, workspace);
         await tx.insert(activityEvents).values({
@@ -590,6 +692,16 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           at,
           taskId: row.id,
         });
+        if (task.status === "done") {
+          await tx.insert(activityEvents).values({
+            id: ids.next(),
+            workspaceId: workspace.id,
+            type: "task_completed",
+            day,
+            at,
+            taskId: row.id,
+          });
+        }
         if (task.plannedFor !== null) {
           await tx.insert(activityEvents).values({
             id: ids.next(),
@@ -600,7 +712,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
             taskId: row.id,
           });
         }
-        return { kind: "ok", task: row, created: true };
+        return { kind: "ok", details: { task: row, steps: created }, created: true };
       });
     },
 
@@ -613,12 +725,14 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
       if (!row || (!includeDeleted && row.deletedAt !== null)) {
         return null;
       }
-      return row;
+      return taskDetailsFor(db, workspaceId, row);
     },
 
     async listTasks(workspaceId, query) {
       const conditions: SQL[] = [eq(tasks.workspaceId, workspaceId)];
-      if (!query.includeDeleted) {
+      if (query.view === "deleted") {
+        conditions.push(isNotNull(tasks.deletedAt));
+      } else if (!query.includeDeleted) {
         conditions.push(isNull(tasks.deletedAt));
       }
       if (query.view === "today") {
@@ -637,7 +751,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
             conditions.push(later);
           }
         }
-        return db
+        const rows = await db
           .select()
           .from(tasks)
           .where(and(...conditions))
@@ -647,30 +761,40 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
             asc(tasks.id),
           )
           .limit(query.limit);
+        return taskDetailsForAll(db, workspaceId, rows);
       }
-      if (query.view === "backlog") {
-        conditions.push(eq(tasks.status, "open"));
-        const notToday = or(isNull(tasks.plannedFor), ne(tasks.plannedFor, query.today));
-        if (notToday) {
-          conditions.push(notToday);
+      if (query.view === "backlog" || query.view === "drafts") {
+        if (query.view === "drafts") {
+          conditions.push(eq(tasks.status, "draft"));
+        } else {
+          conditions.push(eq(tasks.status, "open"));
+          // A task planned for a later day has been deferred, not left unplanned, so the
+          // backlog ends at today rather than excluding today alone.
+          const notPlanned = or(isNull(tasks.plannedFor), lt(tasks.plannedFor, query.today));
+          if (notPlanned) {
+            conditions.push(notPlanned);
+          }
         }
         if (query.after?.kind === "time") {
           const later = or(
-            gt(tasks.createdAt, query.after.at),
+            lt(tasks.createdAt, query.after.at),
             and(eq(tasks.createdAt, query.after.at), gt(tasks.id, query.after.id)),
           );
           if (later) {
             conditions.push(later);
           }
         }
-        return db
+        const rows = await db
           .select()
           .from(tasks)
           .where(and(...conditions))
-          .orderBy(asc(tasks.createdAt), asc(tasks.id))
+          .orderBy(desc(tasks.createdAt), asc(tasks.id))
           .limit(query.limit);
+        return taskDetailsForAll(db, workspaceId, rows);
       }
-      conditions.push(inArray(tasks.status, ["done", "dropped"]));
+      if (query.view === "done") {
+        conditions.push(inArray(tasks.status, ["done", "dropped"]));
+      }
       if (query.after?.kind === "time") {
         const later = or(
           lt(tasks.updatedAt, query.after.at),
@@ -680,12 +804,13 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           conditions.push(later);
         }
       }
-      return db
+      const rows = await db
         .select()
         .from(tasks)
         .where(and(...conditions))
         .orderBy(desc(tasks.updatedAt), asc(tasks.id))
         .limit(query.limit);
+      return taskDetailsForAll(db, workspaceId, rows);
     },
 
     async updateTask(workspace, id, changes, at) {
@@ -699,7 +824,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           return { kind: "missing" };
         }
         if (Object.keys(changes).length === 0) {
-          return { kind: "ok", task: row };
+          return { kind: "ok", details: await taskDetailsFor(tx, workspace.id, row) };
         }
         const plannedChanged =
           changes.plannedFor !== undefined && changes.plannedFor !== row.plannedFor;
@@ -707,7 +832,8 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           changes.plannedFor !== undefined ? changes.plannedFor : row.plannedFor;
         if (plannedChanged) {
           const action = nextPlannedFor === null ? "unplan" : "plan";
-          if (!taskTransition(row.status, action).allowed) {
+          const outstanding = await hasOutstandingStep(tx, workspace.id, row.id);
+          if (!taskTransition(row.status, action, outstanding).allowed) {
             return { kind: "conflict" };
           }
         }
@@ -760,7 +886,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           .update(tasks)
           .set({
             title: changes.title !== undefined ? changes.title : row.title,
-            nextAction: changes.nextAction !== undefined ? changes.nextAction : row.nextAction,
+            description: changes.description !== undefined ? changes.description : row.description,
             trigger: nextTrigger,
             deadline: changes.deadline !== undefined ? changes.deadline : row.deadline,
             plannedFor: nextPlannedFor,
@@ -782,7 +908,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
             taskId: id,
           });
         }
-        return { kind: "ok", task: updated };
+        return { kind: "ok", details: await taskDetailsFor(tx, workspace.id, updated) };
       });
     },
 
@@ -796,7 +922,8 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         if (!row || row.deletedAt !== null) {
           return { kind: "missing" };
         }
-        const next = taskTransition(row.status, action);
+        const outstanding = await hasOutstandingStep(tx, workspace.id, row.id);
+        const next = taskTransition(row.status, action, outstanding);
         if (!next.allowed) {
           return { kind: "conflict" };
         }
@@ -834,15 +961,18 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         if (!updated) {
           throw new Error("The task update returned no row");
         }
-        await tx.insert(activityEvents).values({
-          id: ids.next(),
-          workspaceId: workspace.id,
-          type: taskActivityType(action),
-          day: workspaceDay(effectiveAt, workspace),
-          at: effectiveAt,
-          taskId: id,
-        });
-        return { kind: "ok", task: updated };
+        const type = taskActivityType(action);
+        if (type !== null) {
+          await tx.insert(activityEvents).values({
+            id: ids.next(),
+            workspaceId: workspace.id,
+            type,
+            day: workspaceDay(effectiveAt, workspace),
+            at: effectiveAt,
+            taskId: id,
+          });
+        }
+        return { kind: "ok", details: await taskDetailsFor(tx, workspace.id, updated) };
       });
     },
 
@@ -981,10 +1111,10 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           }
           return { kind: "ok", details };
         }
-        let itemId: string | null = null;
+        let captureId: string | null = null;
         if (event.type === "interrupt" && event.note !== null) {
-          const [item] = await tx
-            .insert(items)
+          const [capture] = await tx
+            .insert(captures)
             .values({
               id: ids.next(),
               workspaceId: workspace.id,
@@ -995,17 +1125,17 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
               updatedAt: now,
             })
             .returning();
-          if (!item) {
-            throw new Error("The item insert returned no row");
+          if (!capture) {
+            throw new Error("The capture insert returned no row");
           }
-          itemId = item.id;
+          captureId = capture.id;
           await tx.insert(activityEvents).values({
             id: ids.next(),
             workspaceId: workspace.id,
             type: "item_captured",
             day: workspaceDay(event.at, workspace),
             at: event.at,
-            itemId: item.id,
+            captureId: capture.id,
             source: "interruption",
           });
         }
@@ -1015,7 +1145,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           sessionId: id,
           type: event.type,
           at: event.at,
-          itemId,
+          captureId,
           createdAt: now,
         });
         const [updated] = await tx
@@ -1038,7 +1168,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           type: activityType,
           day: workspaceDay(event.at, workspace),
           at: event.at,
-          itemId,
+          captureId,
           taskId: row.taskId,
           sessionId: id,
         });
@@ -1201,8 +1331,8 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
             {
               workspaceId,
               day,
-              itemsCaptured: 0,
-              itemsProcessed: 0,
+              capturesCaptured: 0,
+              capturesProcessed: 0,
               tasksCreated: 0,
               tasksPlanned: null,
               tasksCompleted: 0,
@@ -1243,10 +1373,10 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           }
           switch (event.type) {
             case "item_captured":
-              stats.itemsCaptured += 1;
+              stats.capturesCaptured += 1;
               break;
             case "item_processed":
-              stats.itemsProcessed += 1;
+              stats.capturesProcessed += 1;
               break;
             case "task_created":
               stats.tasksCreated += 1;
@@ -1283,8 +1413,8 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
             .onConflictDoUpdate({
               target: [dailyStats.workspaceId, dailyStats.day],
               set: {
-                itemsCaptured: row.itemsCaptured,
-                itemsProcessed: row.itemsProcessed,
+                capturesCaptured: row.capturesCaptured,
+                capturesProcessed: row.capturesProcessed,
                 tasksCreated: row.tasksCreated,
                 tasksPlanned: row.tasksPlanned,
                 tasksCompleted: row.tasksCompleted,
@@ -1313,22 +1443,28 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
       });
     },
 
-    async deleteItem(workspace, id, at) {
+    async deleteCapture(workspace, id, at) {
       const token = ids.next();
       const rows = await db
-        .update(items)
+        .update(captures)
         .set({ deletedAt: at, deletionToken: token, updatedAt: at })
-        .where(and(eq(items.workspaceId, workspace.id), eq(items.id, id), isNull(items.deletedAt)))
-        .returning({ id: items.id });
+        .where(
+          and(
+            eq(captures.workspaceId, workspace.id),
+            eq(captures.id, id),
+            isNull(captures.deletedAt),
+          ),
+        )
+        .returning({ id: captures.id });
       return rows.length === 0 ? { kind: "missing" } : { kind: "ok" };
     },
 
-    async restoreItem(workspace, id, token, at) {
+    async restoreCapture(workspace, id, token, at) {
       return db.transaction(async (tx) => {
         const [row] = await tx
           .select()
-          .from(items)
-          .where(and(eq(items.workspaceId, workspace.id), eq(items.id, id)))
+          .from(captures)
+          .where(and(eq(captures.workspaceId, workspace.id), eq(captures.id, id)))
           .limit(1);
         if (!row) {
           return { kind: "missing" };
@@ -1340,12 +1476,12 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           return { kind: "token-mismatch" };
         }
         const [updated] = await tx
-          .update(items)
+          .update(captures)
           .set({ deletedAt: null, deletionToken: null, updatedAt: at })
-          .where(and(eq(items.workspaceId, workspace.id), eq(items.id, id)))
+          .where(and(eq(captures.workspaceId, workspace.id), eq(captures.id, id)))
           .returning();
         if (!updated) {
-          throw new Error("The item disappeared after its restore");
+          throw new Error("The capture disappeared after its restore");
         }
         return { kind: "ok", record: updated };
       });
@@ -1464,7 +1600,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
               eq(sessions.deletionToken, token),
             ),
           );
-        return { kind: "ok", record: updated };
+        return { kind: "ok", record: await taskDetailsFor(tx, workspace.id, updated) };
       });
     },
 
@@ -1564,38 +1700,41 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         if (!workspace) {
           return { purged: false, payloadsCleared: 0 };
         }
-        const cutoff = at - workspace.purgeAfterDays * DAY_MS;
-        const purgedItems = await tx
-          .delete(items)
-          .where(
-            and(
-              eq(items.workspaceId, workspaceId),
-              isNotNull(items.deletedAt),
-              lte(items.deletedAt, cutoff),
-            ),
-          )
-          .returning({ id: items.id });
-        const purgedTasks = await tx
-          .delete(tasks)
-          .where(
-            and(
-              eq(tasks.workspaceId, workspaceId),
-              isNotNull(tasks.deletedAt),
-              lte(tasks.deletedAt, cutoff),
-            ),
-          )
-          .returning({ id: tasks.id });
-        const purgedSessions = await tx
-          .delete(sessions)
-          .where(
-            and(
-              eq(sessions.workspaceId, workspaceId),
-              isNotNull(sessions.deletedAt),
-              lte(sessions.deletedAt, cutoff),
-            ),
-          )
-          .returning({ id: sessions.id });
-        const purged = purgedItems.length + purgedTasks.length + purgedSessions.length > 0;
+        let purged = false;
+        if (workspace.purgeAfterDays !== null) {
+          const cutoff = at - workspace.purgeAfterDays * DAY_MS;
+          const purgedCaptures = await tx
+            .delete(captures)
+            .where(
+              and(
+                eq(captures.workspaceId, workspaceId),
+                isNotNull(captures.deletedAt),
+                lte(captures.deletedAt, cutoff),
+              ),
+            )
+            .returning({ id: captures.id });
+          const purgedTasks = await tx
+            .delete(tasks)
+            .where(
+              and(
+                eq(tasks.workspaceId, workspaceId),
+                isNotNull(tasks.deletedAt),
+                lte(tasks.deletedAt, cutoff),
+              ),
+            )
+            .returning({ id: tasks.id });
+          const purgedSessions = await tx
+            .delete(sessions)
+            .where(
+              and(
+                eq(sessions.workspaceId, workspaceId),
+                isNotNull(sessions.deletedAt),
+                lte(sessions.deletedAt, cutoff),
+              ),
+            )
+            .returning({ id: sessions.id });
+          purged = purgedCaptures.length + purgedTasks.length + purgedSessions.length > 0;
+        }
         if (purged) {
           const marker =
             workspace.lastPurgedAt === null ? at : Math.max(at, workspace.lastPurgedAt + 1);
@@ -1606,30 +1745,36 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         }
         const payloadRows = await tx
           .select()
-          .from(items)
+          .from(captures)
           .where(
             and(
-              eq(items.workspaceId, workspaceId),
-              or(isNotNull(items.payload), isNotNull(items.payloadExpiresAt)),
+              eq(captures.workspaceId, workspaceId),
+              or(isNotNull(captures.payload), isNotNull(captures.payloadExpiresAt)),
             ),
           );
         let payloadsCleared = 0;
-        for (const item of payloadRows) {
-          if (item.payload === null) {
-            if (item.payloadExpiresAt !== null) {
-              await tx.update(items).set({ payloadExpiresAt: null }).where(eq(items.id, item.id));
+        for (const capture of payloadRows) {
+          if (capture.payload === null) {
+            if (capture.payloadExpiresAt !== null) {
+              await tx
+                .update(captures)
+                .set({ payloadExpiresAt: null })
+                .where(eq(captures.id, capture.id));
             }
             continue;
           }
-          const next = nextPayloadExpiry(item, workspace, null);
+          const next = nextPayloadExpiry(capture, workspace, null);
           if (next <= at) {
             await tx
-              .update(items)
+              .update(captures)
               .set({ payload: null, payloadExpiresAt: null, updatedAt: at })
-              .where(eq(items.id, item.id));
+              .where(eq(captures.id, capture.id));
             payloadsCleared += 1;
-          } else if (next !== item.payloadExpiresAt) {
-            await tx.update(items).set({ payloadExpiresAt: next }).where(eq(items.id, item.id));
+          } else if (next !== capture.payloadExpiresAt) {
+            await tx
+              .update(captures)
+              .set({ payloadExpiresAt: next })
+              .where(eq(captures.id, capture.id));
           }
         }
         return { purged, payloadsCleared };

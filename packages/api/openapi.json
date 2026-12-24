@@ -69,20 +69,23 @@
             "maximum": 23,
             "description": "Hours before this still belong to the previous day"
           },
-          "archive_after_days": {
+          "older_after_days": {
             "type": "integer",
             "exclusiveMinimum": 0,
-            "description": "Unprocessed items older than this move from the inbox to the archive"
+            "description": "Unprocessed captures older than this move from the inbox to the older list"
           },
           "purge_after_days": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "exclusiveMinimum": 0,
-            "description": "How long a deleted record can be restored before it is purged"
+            "description": "How long the trash keeps a record before emptying it, or null for never"
           },
           "payload_retention_days": {
             "type": "integer",
             "exclusiveMinimum": 0,
-            "description": "How long an item's raw payload is kept"
+            "description": "How long a capture's raw payload is kept"
           },
           "last_purged_at": {
             "type": [
@@ -105,7 +108,7 @@
           "name",
           "time_zone",
           "day_start_hour",
-          "archive_after_days",
+          "older_after_days",
           "purge_after_days",
           "payload_retention_days",
           "last_purged_at",
@@ -158,12 +161,15 @@
             "minimum": 0,
             "maximum": 23
           },
-          "archive_after_days": {
+          "older_after_days": {
             "type": "integer",
             "exclusiveMinimum": 0
           },
           "purge_after_days": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "exclusiveMinimum": 0
           },
           "payload_retention_days": {
@@ -173,11 +179,17 @@
         },
         "additionalProperties": false
       },
-      "Item": {
+      "Capture": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "text": {
             "type": "string"
@@ -190,19 +202,6 @@
             "type": [
               "integer",
               "null"
-            ]
-          },
-          "outcome": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "enum": [
-              "task",
-              "reference",
-              "discarded",
-              "done_now",
-              null
             ]
           },
           "processed_at": {
@@ -238,10 +237,10 @@
         },
         "required": [
           "id",
+          "title",
           "text",
           "source",
           "payload_expires_at",
-          "outcome",
           "processed_at",
           "deleted_at",
           "deletion_token",
@@ -250,12 +249,15 @@
           "links"
         ]
       },
-      "Capture": {
+      "CaptureInput": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "title": {
+            "type": "string"
           },
           "text": {
             "type": "string"
@@ -285,6 +287,9 @@
           "id": {
             "type": "string"
           },
+          "title": {
+            "type": "string"
+          },
           "text": {
             "type": "string"
           },
@@ -305,13 +310,13 @@
         },
         "additionalProperties": false
       },
-      "ItemList": {
+      "CaptureList": {
         "type": "object",
         "properties": {
-          "items": {
+          "captures": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Item"
+              "$ref": "#/components/schemas/Capture"
             }
           },
           "next_cursor": {
@@ -322,71 +327,29 @@
           }
         },
         "required": [
-          "items",
+          "captures",
           "next_cursor"
         ]
       },
-      "ItemDetail": {
+      "RestoreCapture": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          },
-          "source": {
-            "type": "string"
-          },
-          "payload": {},
-          "payload_expires_at": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "outcome": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "enum": [
-              "task",
-              "reference",
-              "discarded",
-              "done_now",
-              null
-            ]
-          },
-          "processed_at": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "deleted_at": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
           "deletion_token": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "created_at": {
-            "type": "integer"
-          },
-          "updated_at": {
-            "type": "integer"
-          },
-          "links": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "deletion_token"
+        ],
+        "additionalProperties": false
+      },
+      "CaptureProcessed": {
+        "type": "object",
+        "properties": {
+          "capture": {
+            "$ref": "#/components/schemas/Capture"
           },
           "tasks": {
             "type": "array",
@@ -396,17 +359,7 @@
           }
         },
         "required": [
-          "id",
-          "text",
-          "source",
-          "payload_expires_at",
-          "outcome",
-          "processed_at",
-          "deleted_at",
-          "deletion_token",
-          "created_at",
-          "updated_at",
-          "links",
+          "capture",
           "tasks"
         ]
       },
@@ -416,17 +369,21 @@
           "id": {
             "type": "string"
           },
-          "item_id": {
+          "title": {
+            "type": "string"
+          },
+          "description": {
             "type": [
               "string",
               "null"
             ]
           },
-          "title": {
-            "type": "string"
-          },
           "next_action": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first incomplete step, or null when none is outstanding"
           },
           "trigger": {
             "type": [
@@ -457,6 +414,7 @@
           "status": {
             "type": "string",
             "enum": [
+              "draft",
               "open",
               "done",
               "dropped"
@@ -492,8 +450,8 @@
         },
         "required": [
           "id",
-          "item_id",
           "title",
+          "description",
           "next_action",
           "trigger",
           "deadline",
@@ -508,52 +466,17 @@
           "updated_at"
         ]
       },
-      "RestoreItem": {
+      "CaptureProcessing": {
         "type": "object",
         "properties": {
-          "deletion_token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          }
-        },
-        "required": [
-          "deletion_token"
-        ],
-        "additionalProperties": false
-      },
-      "ItemProcessing": {
-        "anyOf": [
-          {
-            "$ref": "#/components/schemas/ProcessTaskItem"
-          },
-          {
-            "$ref": "#/components/schemas/ProcessNonTaskItem"
-          }
-        ]
-      },
-      "ProcessTaskItem": {
-        "type": "object",
-        "properties": {
-          "outcome": {
-            "type": "string",
-            "enum": [
-              "task"
-            ]
-          },
           "tasks": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TaskDraft"
             },
-            "minItems": 1,
             "maxItems": 200
           }
         },
-        "required": [
-          "outcome",
-          "tasks"
-        ],
         "additionalProperties": false
       },
       "TaskDraft": {
@@ -562,14 +485,15 @@
           "title": {
             "type": "string"
           },
-          "next_action": {
-            "type": "string"
-          },
-          "trigger": {
+          "description": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "first_step": {
+            "type": "string",
+            "description": "The one field processing never pre-fills, because writing it is the plan"
           },
           "deadline": {
             "type": [
@@ -578,40 +502,13 @@
             ],
             "format": "date"
           },
-          "planned_for": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
+          "already_done": {
+            "type": "boolean"
           }
         },
         "required": [
-          "title"
-        ],
-        "additionalProperties": false
-      },
-      "ProcessNonTaskItem": {
-        "type": "object",
-        "properties": {
-          "outcome": {
-            "type": "string",
-            "enum": [
-              "reference",
-              "discarded",
-              "done_now"
-            ]
-          },
-          "tasks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TaskDraft"
-            },
-            "maxItems": 0
-          }
-        },
-        "required": [
-          "outcome"
+          "title",
+          "first_step"
         ],
         "additionalProperties": false
       },
@@ -625,8 +522,15 @@
           "title": {
             "type": "string"
           },
-          "next_action": {
-            "type": "string"
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "first_step": {
+            "type": "string",
+            "description": "Required unless the task is a draft"
           },
           "trigger": {
             "type": [
@@ -647,6 +551,15 @@
               "null"
             ],
             "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "open",
+              "done"
+            ],
+            "default": "open"
           },
           "position": {
             "$ref": "#/components/schemas/TaskPosition"
@@ -720,8 +633,11 @@
           "title": {
             "type": "string"
           },
-          "next_action": {
-            "type": "string"
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "trigger": {
             "type": [
@@ -944,7 +860,7 @@
           "at": {
             "type": "integer"
           },
-          "item_id": {
+          "capture_id": {
             "type": [
               "string",
               "null"
@@ -959,7 +875,7 @@
           "session_id",
           "type",
           "at",
-          "item_id",
+          "capture_id",
           "created_at"
         ]
       },
@@ -1158,10 +1074,10 @@
             "type": "string",
             "format": "date"
           },
-          "items_captured": {
+          "captures_captured": {
             "type": "integer"
           },
-          "items_processed": {
+          "captures_processed": {
             "type": "integer"
           },
           "tasks_created": {
@@ -1218,8 +1134,8 @@
         },
         "required": [
           "day",
-          "items_captured",
-          "items_processed",
+          "captures_captured",
+          "captures_processed",
           "tasks_created",
           "tasks_planned",
           "tasks_completed",
@@ -1369,15 +1285,15 @@
         }
       }
     },
-    "/v1/items": {
+    "/v1/captures": {
       "post": {
-        "summary": "Capture an item",
+        "summary": "Capture something",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Capture"
+                "$ref": "#/components/schemas/CaptureInput"
               }
             },
             "application/x-www-form-urlencoded": {
@@ -1394,21 +1310,21 @@
         },
         "responses": {
           "200": {
-            "description": "The item with that id already exists",
+            "description": "The capture with that id already exists",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Item"
+                  "$ref": "#/components/schemas/Capture"
                 }
               }
             }
           },
           "201": {
-            "description": "The captured item",
+            "description": "The new capture",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Item"
+                  "$ref": "#/components/schemas/Capture"
                 }
               }
             }
@@ -1446,14 +1362,16 @@
         }
       },
       "get": {
-        "summary": "List items in the inbox or archive",
+        "summary": "List captures in the inbox, the older list, Processed or the trash",
         "parameters": [
           {
             "schema": {
               "type": "string",
               "enum": [
                 "inbox",
-                "archive"
+                "older",
+                "processed",
+                "deleted"
               ],
               "default": "inbox"
             },
@@ -1495,11 +1413,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Items oldest first, with a cursor for the next page",
+            "description": "Captures, oldest first to drain and newest first to search",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ItemList"
+                  "$ref": "#/components/schemas/CaptureList"
                 }
               }
             }
@@ -1567,9 +1485,9 @@
         }
       }
     },
-    "/v1/items/{id}": {
+    "/v1/captures/{id}": {
       "get": {
-        "summary": "Read an item with its tasks",
+        "summary": "Read a capture",
         "parameters": [
           {
             "schema": {
@@ -1595,17 +1513,17 @@
         ],
         "responses": {
           "200": {
-            "description": "The item and its tasks",
+            "description": "The capture",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ItemDetail"
+                  "$ref": "#/components/schemas/Capture"
                 }
               }
             }
           },
           "400": {
-            "description": "An invalid item id",
+            "description": "An invalid capture id",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1635,7 +1553,7 @@
             }
           },
           "404": {
-            "description": "The item does not exist",
+            "description": "The capture does not exist",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1667,7 +1585,7 @@
         }
       },
       "delete": {
-        "summary": "Delete an item",
+        "summary": "Delete a capture to the trash",
         "parameters": [
           {
             "schema": {
@@ -1681,10 +1599,10 @@
         ],
         "responses": {
           "204": {
-            "description": "The item was deleted"
+            "description": "The capture was deleted"
           },
           "400": {
-            "description": "An invalid item id",
+            "description": "An invalid capture id",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1714,7 +1632,7 @@
             }
           },
           "404": {
-            "description": "The item does not exist",
+            "description": "The capture does not exist",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1746,9 +1664,9 @@
         }
       }
     },
-    "/v1/items/{id}/restore": {
+    "/v1/captures/{id}/restore": {
       "post": {
-        "summary": "Restore a deleted item",
+        "summary": "Restore a deleted capture",
         "parameters": [
           {
             "schema": {
@@ -1765,24 +1683,24 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RestoreItem"
+                "$ref": "#/components/schemas/RestoreCapture"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "The restored item",
+            "description": "The restored capture",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Item"
+                  "$ref": "#/components/schemas/Capture"
                 }
               }
             }
           },
           "400": {
-            "description": "An invalid item id or restore input",
+            "description": "An invalid capture id or restore input",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1812,7 +1730,7 @@
             }
           },
           "404": {
-            "description": "The item does not exist",
+            "description": "The capture does not exist",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1822,7 +1740,7 @@
             }
           },
           "409": {
-            "description": "The item is not deleted or the deletion token does not match",
+            "description": "The capture is not deleted or the deletion token does not match",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1864,9 +1782,9 @@
         }
       }
     },
-    "/v1/items/{id}/process": {
+    "/v1/captures/{id}/process": {
       "post": {
-        "summary": "Process an item",
+        "summary": "Process a capture into tasks, or dismiss it",
         "parameters": [
           {
             "schema": {
@@ -1883,18 +1801,18 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ItemProcessing"
+                "$ref": "#/components/schemas/CaptureProcessing"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "The processed item and any tasks it created",
+            "description": "The processed capture and every task it created",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ItemDetail"
+                  "$ref": "#/components/schemas/CaptureProcessed"
                 }
               }
             }
@@ -1930,7 +1848,7 @@
             }
           },
           "404": {
-            "description": "The item does not exist",
+            "description": "The capture does not exist",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1940,7 +1858,7 @@
             }
           },
           "409": {
-            "description": "The item is not in the inbox",
+            "description": "The capture has already been processed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1982,9 +1900,9 @@
         }
       }
     },
-    "/v1/items/{id}/reopen": {
+    "/v1/captures/{id}/reopen": {
       "post": {
-        "summary": "Reopen a processed item",
+        "summary": "Reopen a processed capture",
         "parameters": [
           {
             "schema": {
@@ -1998,17 +1916,17 @@
         ],
         "responses": {
           "200": {
-            "description": "The reopened item",
+            "description": "The reopened capture",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ItemDetail"
+                  "$ref": "#/components/schemas/Capture"
                 }
               }
             }
           },
           "400": {
-            "description": "An invalid item id",
+            "description": "An invalid capture id",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2038,7 +1956,7 @@
             }
           },
           "404": {
-            "description": "The item does not exist",
+            "description": "The capture does not exist",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2048,7 +1966,7 @@
             }
           },
           "409": {
-            "description": "The item cannot be reopened from its current outcome",
+            "description": "The capture was never processed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2205,7 +2123,9 @@
               "enum": [
                 "today",
                 "backlog",
-                "done"
+                "done",
+                "drafts",
+                "deleted"
               ],
               "default": "today"
             },
@@ -2877,6 +2797,104 @@
           },
           "409": {
             "description": "The task cannot be reopened from its current status",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Request timed out",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/{id}/promote": {
+      "post": {
+        "summary": "Take a draft to open",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The promoted task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An invalid task id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Address not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The task does not exist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The task is not a draft, or has no step to start on",
             "content": {
               "application/problem+json": {
                 "schema": {

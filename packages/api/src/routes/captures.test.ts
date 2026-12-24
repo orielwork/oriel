@@ -17,7 +17,7 @@ beforeEach(async () => {
 
 const captureJson = (body: unknown) =>
   app.request(
-    "/v1/items",
+    "/v1/captures",
     authorized({
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -27,13 +27,13 @@ const captureJson = (body: unknown) =>
 
 const captureText = (body: string) =>
   app.request(
-    "/v1/items",
+    "/v1/captures",
     authorized({ method: "POST", headers: { "content-type": "text/plain" }, body }),
   );
 
 const captureForm = (fields: Record<string, string>) =>
   app.request(
-    "/v1/items",
+    "/v1/captures",
     authorized({
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -41,9 +41,9 @@ const captureForm = (fields: Record<string, string>) =>
     }),
   );
 
-const processItem = (id: string, body: unknown) =>
+const processCapture = (id: string, body: unknown) =>
   app.request(
-    `/v1/items/${id}/process`,
+    `/v1/captures/${id}/process`,
     authorized({
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -51,11 +51,11 @@ const processItem = (id: string, body: unknown) =>
     }),
   );
 
-const reopenItem = (id: string) =>
-  app.request(`/v1/items/${id}/reopen`, authorized({ method: "POST" }));
+const reopenCapture = (id: string) =>
+  app.request(`/v1/captures/${id}/reopen`, authorized({ method: "POST" }));
 
-describe("POST /v1/items", () => {
-  it("captures JSON text and returns the item with parsed links", async () => {
+describe("POST /v1/captures", () => {
+  it("captures JSON text and returns the capture with parsed links", async () => {
     const res = await captureJson({
       text: "Read https://example.com/a and https://example.com/a again",
       payload: { shared: true },
@@ -68,7 +68,7 @@ describe("POST /v1/items", () => {
       source: "http",
       payload: { shared: true },
       payload_expires_at: null,
-      outcome: null,
+      title: null,
       processed_at: null,
       deleted_at: null,
       deletion_token: null,
@@ -190,7 +190,7 @@ describe("POST /v1/items", () => {
     expect(outOfRange.status).toBe(400);
   });
 
-  it("returns the existing item when a capture reuses its id", async () => {
+  it("returns the existing capture when a capture reuses its id", async () => {
     const first = await captureJson({ id: ITEM_ID, text: "Original" });
     expect(first.status).toBe(201);
 
@@ -204,11 +204,11 @@ describe("POST /v1/items", () => {
       created_at: TEST_NOW,
       updated_at: TEST_NOW,
     });
-    const list = await app.request("/v1/items", authorized());
-    await expect(list.json()).resolves.toMatchObject({ items: [{ id: ITEM_ID }] });
+    const list = await app.request("/v1/captures", authorized());
+    await expect(list.json()).resolves.toMatchObject({ captures: [{ id: ITEM_ID }] });
   });
 
-  it("treats a case-only id retry as the same item", async () => {
+  it("treats a case-only id retry as the same capture", async () => {
     const first = await captureJson({ id: ITEM_ID, text: "Original" });
     expect(first.status).toBe(201);
 
@@ -219,7 +219,7 @@ describe("POST /v1/items", () => {
 
   it("accepts JSON content types with parameters", async () => {
     const res = await app.request(
-      "/v1/items",
+      "/v1/captures",
       authorized({
         method: "POST",
         headers: { "content-type": "application/json ; charset=utf-8" },
@@ -231,7 +231,7 @@ describe("POST /v1/items", () => {
 
   it("refuses malformed JSON, unsupported content types and missing content types", async () => {
     const malformed = await app.request(
-      "/v1/items",
+      "/v1/captures",
       authorized({
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -241,13 +241,13 @@ describe("POST /v1/items", () => {
     expect(malformed.status).toBe(400);
 
     const missing = await app.request(
-      "/v1/items",
+      "/v1/captures",
       authorized({ method: "POST", body: new Uint8Array([104, 105]) }),
     );
     expect(missing.status).toBe(400);
 
     const unsupported = await app.request(
-      "/v1/items",
+      "/v1/captures",
       authorized({
         method: "POST",
         headers: { "content-type": "application/octet-stream" },
@@ -259,42 +259,42 @@ describe("POST /v1/items", () => {
   });
 });
 
-describe("GET /v1/items", () => {
-  it("lists the inbox oldest first and hides other outcomes", async () => {
+describe("GET /v1/captures", () => {
+  it("lists the inbox oldest first and keeps processed captures out of it", async () => {
     await captureJson({ text: "Older", captured_at: TEST_NOW - 2000 });
     await captureJson({ text: "Newer", captured_at: TEST_NOW - 1000 });
-    const processed = await captureJson({ text: "Reference" });
-    const reference = (await processed.json()) as { id: string };
-    await processItem(reference.id, { outcome: "reference" });
+    const captured = await captureJson({ text: "Dealt with" });
+    const dismissed = (await captured.json()) as { id: string };
+    await processCapture(dismissed.id, {});
 
-    const inbox = await app.request("/v1/items", authorized());
+    const inbox = await app.request("/v1/captures", authorized());
     expect(inbox.status).toBe(200);
     await expect(inbox.json()).resolves.toMatchObject({
-      items: [
+      captures: [
         { text: "Older", links: [] },
         { text: "Newer", links: [] },
       ],
       next_cursor: null,
     });
 
-    const archive = await app.request("/v1/items?view=archive", authorized());
-    await expect(archive.json()).resolves.toMatchObject({
-      items: [{ id: reference.id, outcome: "reference", processed_at: TEST_NOW }],
+    const processed = await app.request("/v1/captures?view=processed", authorized());
+    await expect(processed.json()).resolves.toMatchObject({
+      captures: [{ id: dismissed.id, processed_at: TEST_NOW }],
     });
   });
 
-  it("moves old unprocessed items to the archive and leaves references there", async () => {
+  it("moves unprocessed captures past the cutoff into the older list", async () => {
     await captureJson({ text: "Old", captured_at: TEST_NOW - 15 * DAY });
     await captureJson({ text: "At the cutoff", captured_at: TEST_NOW - 14 * DAY });
     await captureJson({ text: "Recent" });
-    const old = await app.request("/v1/items?view=archive", authorized());
+    const old = await app.request("/v1/captures?view=older", authorized());
 
     await expect(old.json()).resolves.toMatchObject({
-      items: [{ text: "Old", outcome: null, links: [] }],
+      captures: [{ text: "Old", processed_at: null, links: [] }],
     });
-    const inbox = await app.request("/v1/items?view=inbox", authorized());
-    const body = (await inbox.json()) as { items: { text: string }[] };
-    expect(body.items.map((item) => item.text)).toEqual(["At the cutoff", "Recent"]);
+    const inbox = await app.request("/v1/captures?view=inbox", authorized());
+    const body = (await inbox.json()) as { captures: { text: string }[] };
+    expect(body.captures.map((capture) => capture.text)).toEqual(["At the cutoff", "Recent"]);
   });
 
   it("paginates with an opaque cursor", async () => {
@@ -302,51 +302,51 @@ describe("GET /v1/items", () => {
     await captureJson({ text: "Second", captured_at: TEST_NOW - 2000 });
     await captureJson({ text: "Third", captured_at: TEST_NOW - 1000 });
 
-    const first = await app.request("/v1/items?limit=2", authorized());
+    const first = await app.request("/v1/captures?limit=2", authorized());
     const firstBody = (await first.json()) as {
-      items: { text: string }[];
+      captures: { text: string }[];
       next_cursor: string | null;
     };
-    expect(firstBody.items.map((item) => item.text)).toEqual(["First", "Second"]);
+    expect(firstBody.captures.map((capture) => capture.text)).toEqual(["First", "Second"]);
     expect(firstBody.next_cursor).toEqual(expect.any(String));
 
     const second = await app.request(
-      `/v1/items?limit=2&cursor=${encodeURIComponent(firstBody.next_cursor ?? "")}`,
+      `/v1/captures?limit=2&cursor=${encodeURIComponent(firstBody.next_cursor ?? "")}`,
       authorized(),
     );
     await expect(second.json()).resolves.toMatchObject({
-      items: [{ text: "Third" }],
+      captures: [{ text: "Third" }],
       next_cursor: null,
     });
   });
 
-  it("breaks cursor ties by item id", async () => {
+  it("breaks cursor ties by capture id", async () => {
     await captureJson({ text: "First at the same time" });
     await captureJson({ text: "Second at the same time" });
 
-    const first = await app.request("/v1/items?limit=1", authorized());
+    const first = await app.request("/v1/captures?limit=1", authorized());
     const firstBody = (await first.json()) as {
-      items: { text: string }[];
+      captures: { text: string }[];
       next_cursor: string | null;
     };
-    expect(firstBody.items.map((item) => item.text)).toEqual(["First at the same time"]);
+    expect(firstBody.captures.map((capture) => capture.text)).toEqual(["First at the same time"]);
     expect(firstBody.next_cursor).toEqual(expect.any(String));
 
     const second = await app.request(
-      `/v1/items?limit=1&cursor=${encodeURIComponent(firstBody.next_cursor ?? "")}`,
+      `/v1/captures?limit=1&cursor=${encodeURIComponent(firstBody.next_cursor ?? "")}`,
       authorized(),
     );
     await expect(second.json()).resolves.toMatchObject({
-      items: [{ text: "Second at the same time" }],
+      captures: [{ text: "Second at the same time" }],
       next_cursor: null,
     });
   });
 
   it("treats an empty cursor as the first page", async () => {
     await captureJson({ text: "Only" });
-    const res = await app.request("/v1/items?cursor=", authorized());
+    const res = await app.request("/v1/captures?cursor=", authorized());
     expect(res.status).toBe(200);
-    await expect(res.json()).resolves.toMatchObject({ items: [{ text: "Only" }] });
+    await expect(res.json()).resolves.toMatchObject({ captures: [{ text: "Only" }] });
   });
 
   it.each([
@@ -360,97 +360,83 @@ describe("GET /v1/items", () => {
     "cursor=v1:notanint:id",
     "deleted=yes",
   ])("refuses %s", async (query) => {
-    const res = await app.request(`/v1/items?${query}`, authorized());
+    const res = await app.request(`/v1/captures?${query}`, authorized());
 
     expect(res.status).toBe(400);
   });
 });
 
-describe("GET /v1/items/{id}", () => {
-  it("returns the item and its tasks", async () => {
+describe("GET /v1/captures/{id}", () => {
+  it("returns the capture with its links and nothing about any task", async () => {
     const captured = await captureJson({
       text: "Write https://example.com",
       url: "https://example.org",
     });
-    const item = (await captured.json()) as { id: string };
-    await processItem(item.id, {
-      outcome: "task",
-      tasks: [{ title: "Draft", next_action: "Open a file" }],
+    const capture = (await captured.json()) as { id: string };
+    await processCapture(capture.id, {
+      tasks: [{ title: "Draft", first_step: "Open a file" }],
     });
 
-    const res = await app.request(`/v1/items/${item.id}`, authorized());
+    const res = await app.request(`/v1/captures/${capture.id}`, authorized());
     expect(res.status).toBe(200);
-    await expect(res.json()).resolves.toMatchObject({
-      id: item.id,
-      outcome: "task",
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({
+      id: capture.id,
+      processed_at: TEST_NOW,
       links: ["https://example.com", "https://example.org"],
-      tasks: [
-        {
-          item_id: item.id,
-          title: "Draft",
-          next_action: "Open a file",
-          status: "open",
-          times_carried: 0,
-        },
-      ],
     });
+    expect(body).not.toHaveProperty("tasks");
   });
 
-  it("answers 404 for an unknown item", async () => {
-    const res = await app.request("/v1/items/0193c0de-0000-7000-8000-000000000999", authorized());
+  it("answers 404 for an unknown capture", async () => {
+    const res = await app.request(
+      "/v1/captures/0193c0de-0000-7000-8000-000000000999",
+      authorized(),
+    );
     expect(res.status).toBe(404);
     expect(res.headers.get("content-type")).toContain("application/problem+json");
   });
 });
 
-describe("POST /v1/items/{id}/process", () => {
-  it("moves an item to reference, discarded or done_now and reopens it", async () => {
-    for (const outcome of ["reference", "discarded", "done_now"] as const) {
-      const captured = await captureJson({ text: `Item for ${outcome}` });
-      const item = (await captured.json()) as { id: string };
+describe("POST /v1/captures/{id}/process", () => {
+  it("dismisses a capture by processing it into no tasks, then reopens it", async () => {
+    const captured = await captureJson({ text: "Nothing to do" });
+    const capture = (await captured.json()) as { id: string };
 
-      now = TEST_NOW + 1000;
-      const processed = await processItem(item.id, { outcome });
-      expect(processed.status).toBe(200);
-      await expect(processed.json()).resolves.toMatchObject({
-        id: item.id,
-        outcome,
-        processed_at: now,
-        updated_at: now,
-        tasks: [],
-      });
+    now = TEST_NOW + 1000;
+    const processed = await processCapture(capture.id, {});
+    expect(processed.status).toBe(200);
+    await expect(processed.json()).resolves.toMatchObject({
+      capture: { id: capture.id, processed_at: now, updated_at: now },
+      tasks: [],
+    });
 
-      const again = await processItem(item.id, { outcome: "reference" });
-      expect(again.status).toBe(409);
+    const again = await processCapture(capture.id, {});
+    expect(again.status).toBe(409);
 
-      now = TEST_NOW + 2000;
-      const reopened = await reopenItem(item.id);
-      expect(reopened.status).toBe(200);
-      await expect(reopened.json()).resolves.toMatchObject({
-        id: item.id,
-        outcome: null,
-        processed_at: null,
-        updated_at: now,
-        tasks: [],
-      });
-    }
+    now = TEST_NOW + 2000;
+    const reopened = await reopenCapture(capture.id);
+    expect(reopened.status).toBe(200);
+    await expect(reopened.json()).resolves.toMatchObject({
+      id: capture.id,
+      processed_at: null,
+      updated_at: now,
+    });
   });
 
-  it("creates tasks for the task outcome", async () => {
+  it("converts a capture into tasks, each with its own first step", async () => {
     const captured = await captureJson({ text: "A project" });
-    const item = (await captured.json()) as { id: string };
+    const capture = (await captured.json()) as { id: string };
 
-    const res = await processItem(item.id, {
-      outcome: "task",
+    const res = await processCapture(capture.id, {
       tasks: [
         {
           title: "Write the draft",
-          next_action: "Open the notes",
-          trigger: "morning",
+          description: "What the capture said",
+          first_step: "Open the notes",
           deadline: "2026-12-20",
-          planned_for: "2026-12-21",
         },
-        { title: "Send it" },
+        { title: "Send it", first_step: "Attach the file" },
       ],
     });
 
@@ -459,13 +445,13 @@ describe("POST /v1/items/{id}/process", () => {
     expect(body.tasks).toHaveLength(2);
     expect(body.tasks[0]).toEqual({
       id: expect.any(String),
-      item_id: item.id,
       title: "Write the draft",
+      description: "What the capture said",
       next_action: "Open the notes",
-      trigger: "morning",
+      trigger: null,
       deadline: "2026-12-20",
-      planned_for: "2026-12-21",
-      rank: expect.any(String),
+      planned_for: null,
+      rank: null,
       status: "open",
       times_carried: 0,
       completed_at: null,
@@ -476,70 +462,88 @@ describe("POST /v1/items/{id}/process", () => {
     });
     expect(body.tasks[1]).toMatchObject({
       title: "Send it",
-      next_action: "Send it",
+      next_action: "Attach the file",
+      description: null,
       trigger: null,
       deadline: null,
       planned_for: null,
     });
     expect(body.tasks[0]?.id).not.toBe(body.tasks[1]?.id);
 
-    const again = await processItem(item.id, {
-      outcome: "task",
-      tasks: [{ title: "Another" }],
+    const again = await processCapture(capture.id, {
+      tasks: [{ title: "Another", first_step: "x" }],
     });
     expect(again.status).toBe(409);
-    expect((await reopenItem(item.id)).status).toBe(409);
+    expect((await reopenCapture(capture.id)).status).toBe(200);
   });
 
-  it("refuses reopening an item still in the inbox", async () => {
-    const captured = await captureJson({ text: "Inbox item" });
-    const item = (await captured.json()) as { id: string };
-    expect((await reopenItem(item.id)).status).toBe(409);
+  it("records a job already done as a completed task", async () => {
+    const captured = await captureJson({ text: "Reply to the landlord" });
+    const capture = (await captured.json()) as { id: string };
+
+    const res = await processCapture(capture.id, {
+      tasks: [
+        {
+          title: "Reply to the landlord",
+          first_step: "Send the reply",
+          already_done: true,
+        },
+      ],
+    });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      tasks: [{ status: "done", completed_at: TEST_NOW, next_action: null }],
+    });
+  });
+
+  it("refuses reopening a capture that was never processed", async () => {
+    const captured = await captureJson({ text: "Inbox capture" });
+    const capture = (await captured.json()) as { id: string };
+    expect((await reopenCapture(capture.id)).status).toBe(409);
   });
 
   it.each([
-    [{ outcome: "task" }],
-    [{ outcome: "task", tasks: [] }],
-    [{ outcome: "reference", tasks: [{ title: "Nope" }] }],
-    [{ outcome: "task", tasks: [{ title: "   " }] }],
-    [{ outcome: "task", tasks: [{ title: "Okay", next_action: " " }] }],
-    [{ outcome: "task", tasks: [{ title: "a\u0000b" }] }],
-    [{ outcome: "task", tasks: [{ title: "Okay", next_action: "a\u0000b" }] }],
-    [{ outcome: "task", tasks: [{ title: "Okay", deadline: "next week" }] }],
-    [{ outcome: "nonsense" }],
-    [{ outcome: "reference", extra: true }],
+    [{ tasks: [{ title: "Nope" }] }],
+    [{ tasks: [{ title: "   ", first_step: "Start" }] }],
+    [{ tasks: [{ title: "Okay", first_step: " " }] }],
+    [{ tasks: [{ title: "a\u0000b", first_step: "Start" }] }],
+    [{ tasks: [{ title: "Okay", first_step: "a\u0000b" }] }],
+    [{ tasks: [{ title: "Okay", first_step: "Start", deadline: "next week" }] }],
+    [{ tasks: [{ title: "Okay", first_step: "Start", planned_for: "2026-12-20" }] }],
+    [{ tasks: [{ title: "Okay", first_step: "Start", extra: true }] }],
+    [{ outcome: "reference" }],
+    [{ extra: true }],
   ])("refuses %j", async (body) => {
-    const captured = await captureJson({ text: "An item" });
-    const item = (await captured.json()) as { id: string };
+    const captured = await captureJson({ text: "A capture" });
+    const capture = (await captured.json()) as { id: string };
 
-    const res = await processItem(item.id, body);
+    const res = await processCapture(capture.id, body);
 
     expect(res.status).toBe(400);
     expect(res.headers.get("content-type")).toContain("application/problem+json");
   });
 
   it("requires a JSON content type", async () => {
-    const captured = await captureJson({ text: "An item" });
-    const item = (await captured.json()) as { id: string };
+    const captured = await captureJson({ text: "A capture" });
+    const capture = (await captured.json()) as { id: string };
     const res = await app.request(
-      `/v1/items/${item.id}/process`,
-      authorized({ method: "POST", body: JSON.stringify({ outcome: "reference" }) }),
+      `/v1/captures/${capture.id}/process`,
+      authorized({ method: "POST", body: JSON.stringify({}) }),
     );
     expect(res.status).toBe(400);
     expect(res.headers.get("content-type")).toContain("application/problem+json");
   });
 
-  it("answers 404 for an unknown item", async () => {
-    const res = await processItem("0193c0de-0000-7000-8000-000000000999", {
-      outcome: "reference",
-    });
+  it("answers 404 for an unknown capture", async () => {
+    const res = await processCapture("0193c0de-0000-7000-8000-000000000999", {});
     expect(res.status).toBe(404);
   });
 });
 
-describe("POST /v1/items/{id}/reopen", () => {
-  it("answers 404 for an unknown item", async () => {
-    const res = await reopenItem("0193c0de-0000-7000-8000-000000000999");
+describe("POST /v1/captures/{id}/reopen", () => {
+  it("answers 404 for an unknown capture", async () => {
+    const res = await reopenCapture("0193c0de-0000-7000-8000-000000000999");
     expect(res.status).toBe(404);
   });
 });

@@ -24,8 +24,8 @@ const jsonRequest = (path: string, method: string, body: unknown) =>
     }),
   );
 
-async function createdTask(body: unknown = { title: "Task" }): Promise<string> {
-  const res = await jsonRequest("/v1/tasks", "POST", body);
+async function createdTask(body: Record<string, unknown> = { title: "Task" }): Promise<string> {
+  const res = await jsonRequest("/v1/tasks", "POST", { first_step: "Start", ...body });
   if (res.status !== 201) {
     throw new Error(`Creating a task failed with ${res.status}: ${await res.text()}`);
   }
@@ -78,7 +78,7 @@ describe("POST /v1/sessions", () => {
           session_id: session.id,
           type: "start",
           at: TEST_NOW,
-          item_id: null,
+          capture_id: null,
           created_at: TEST_NOW,
         },
       ],
@@ -226,12 +226,12 @@ describe("POST /v1/sessions/{id}/events", () => {
     expect(interrupted.status).toBe(200);
     const interruptedBody = (await interrupted.json()) as {
       state: string;
-      events: { type: string; item_id: string | null }[];
+      events: { type: string; capture_id: string | null }[];
       durations: Record<string, number>;
     };
     expect(interruptedBody.state).toBe("interrupted");
     expect(interruptedBody.events.map((event) => event.type)).toEqual(["start", "interrupt"]);
-    expect(interruptedBody.events[1]?.item_id).toEqual(expect.any(String));
+    expect(interruptedBody.events[1]?.capture_id).toEqual(expect.any(String));
     expect(interruptedBody.durations).toEqual({
       focus_ms: 10 * MINUTE,
       interrupted_ms: 0,
@@ -239,14 +239,14 @@ describe("POST /v1/sessions/{id}/events", () => {
       interruptions: 1,
     });
 
-    const inbox = await app.request("/v1/items?view=inbox", authorized());
+    const inbox = await app.request("/v1/captures?view=inbox", authorized());
     await expect(inbox.json()).resolves.toMatchObject({
-      items: [
+      captures: [
         {
-          id: interruptedBody.events[1]?.item_id,
+          id: interruptedBody.events[1]?.capture_id,
           text: "Call the bank",
           source: "interruption",
-          outcome: null,
+          processed_at: null,
         },
       ],
     });
@@ -299,13 +299,13 @@ describe("POST /v1/sessions/{id}/events", () => {
     await expect(interrupted.json()).resolves.toMatchObject({
       state: "interrupted",
       events: [
-        { type: "start", at: TEST_NOW, item_id: null },
-        { type: "interrupt", at: TEST_NOW, item_id: null },
+        { type: "start", at: TEST_NOW, capture_id: null },
+        { type: "interrupt", at: TEST_NOW, capture_id: null },
       ],
     });
 
-    const inbox = await app.request("/v1/items?view=inbox", authorized());
-    await expect(inbox.json()).resolves.toMatchObject({ items: [] });
+    const inbox = await app.request("/v1/captures?view=inbox", authorized());
+    await expect(inbox.json()).resolves.toMatchObject({ captures: [] });
   });
 
   it("clamps a future event time within 5 minutes and rejects one beyond it", async () => {

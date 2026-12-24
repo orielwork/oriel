@@ -15,7 +15,7 @@ export function isHttpUrl(value: string): boolean {
   }
 }
 
-export function itemLinks(text: string): string[] {
+export function captureLinks(text: string): string[] {
   const seen = new Set<string>();
   const links: string[] = [];
   for (const match of linkify.match(text) ?? []) {
@@ -28,7 +28,7 @@ export function itemLinks(text: string): string[] {
 }
 
 export function appendUrl(text: string, url: string): string {
-  if (itemLinks(text).includes(url)) {
+  if (captureLinks(text).includes(url)) {
     return text;
   }
   if (text.length === 0) {

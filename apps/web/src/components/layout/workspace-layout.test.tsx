@@ -200,12 +200,12 @@ describe("workspace layout", () => {
     expect(localStorage.getItem("oriel.theme")).toBe("dark");
   });
 
-  it("counts unprocessed items on the inbox row", async () => {
+  it("counts unprocessed captures on the inbox row", async () => {
     matchViewport(true);
     rememberToken("test-token");
     server.use(
-      http.get("*/v1/items", () =>
-        HttpResponse.json({ items: [{ id: "a" }, { id: "b" }], next_cursor: null }),
+      http.get("*/v1/captures", () =>
+        HttpResponse.json({ captures: [{ id: "a" }, { id: "b" }], next_cursor: null }),
       ),
     );
     renderApp(["/tasks"]);

@@ -1,13 +1,13 @@
 import { inboxScreen } from "@/routes/screens";
-import type { ItemView } from "./use-items";
+import type { CaptureView } from "./use-captures";
 
-export function inboxHref(view: ItemView, id?: string): string {
+export function inboxHref(view: CaptureView, id?: string): string {
   const params = new URLSearchParams();
-  if (view === "archive") {
+  if (view !== "inbox") {
     params.set("view", view);
   }
   if (id !== undefined) {
-    params.set("item", id);
+    params.set("capture", id);
   }
 
   const query = params.toString();

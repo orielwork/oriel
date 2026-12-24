@@ -28,9 +28,12 @@ const jsonRequest = (path: string, method: string, body: unknown) =>
     }),
   );
 
-const createTask = (body: unknown) => jsonRequest("/v1/tasks", "POST", body);
+const createTask = (body: Record<string, unknown>) =>
+  jsonRequest("/v1/tasks", "POST", { first_step: "Start", ...body });
 
-async function createdTask(body: unknown): Promise<Record<string, unknown> & { id: string }> {
+async function createdTask(
+  body: Record<string, unknown>,
+): Promise<Record<string, unknown> & { id: string }> {
   const res = await createTask(body);
   if (res.status !== 201) {
     throw new Error(`Creating a task failed with ${res.status}: ${await res.text()}`);
@@ -206,7 +209,7 @@ describe("the activity endpoints", () => {
       stats: [
         {
           day: TODAY,
-          items_captured: 0,
+          captures_captured: 0,
           tasks_planned: null,
           tasks_carried: null,
           tasks_returned: null,
