@@ -41,6 +41,170 @@ async function openPlan() {
 }
 
 describe("plan mode", () => {
+  it("re-reads the day before opening, so a tab left open past midnight plans today", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const seen: string[] = [];
+    let day = TODAY;
+    server.use(
+      http.get("*/v1/workspace", () =>
+        HttpResponse.json({
+          id: "workspace-1",
+          name: "My Workspace",
+          time_zone: "UTC",
+          day_start_hour: 0,
+          older_after_days: 30,
+          purge_after_days: null,
+          payload_retention_days: 30,
+          last_purged_at: null,
+          current_day: day,
+          created_at: 0,
+          updated_at: 0,
+        }),
+      ),
+      ...withDays(
+        {
+          [`planned@${TOMORROW}`]: [{ id: "t1", title: "Ring the dentist" }],
+        },
+        seen,
+      ),
+    );
+    renderApp(["/tasks"]);
+
+    // The tab has been sitting here since yesterday: nothing refetches the workspace on its own.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Plan the day" })).toBeEnabled());
+    day = TOMORROW;
+
+    await openPlan();
+
+    await waitFor(() => expect(seen).toContain(`planned@${TOMORROW}`));
+    expect(seen).not.toContain(`planned@${TODAY}`);
+    expect(await screen.findByDisplayValue(TOMORROW)).toBeInTheDocument();
+  });
+
+  it("says which column failed and offers that column a retry", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    let failing = true;
+    server.use(
+      http.get("*/v1/tasks", ({ request }) => {
+        const view = new URL(request.url).searchParams.get("view") ?? "planned";
+        if (view === "planned" && failing) {
+          return HttpResponse.json(
+            { title: "Server error", status: 500, detail: "The database is busy." },
+            { status: 500 },
+          );
+        }
+        return HttpResponse.json(
+          taskList(
+            view === "planned"
+              ? [{ id: "t1", title: "Ring the dentist" }]
+              : [{ id: "b1", title: "Sort the loft" }],
+          ),
+        );
+      }),
+    );
+    renderApp(["/tasks"]);
+
+    const user = await openPlan();
+    const planner = within(screen.getByRole("dialog"));
+
+    // The day failed, so it must not read as a day with nothing in it.
+    expect(await planner.findByText("The database is busy.")).toBeInTheDocument();
+    expect(planner.queryByText("Nothing planned yet.")).not.toBeInTheDocument();
+    // The other column loaded, and says so.
+    const pool = within(await planner.findByRole("list", { name: "Candidates" })).getAllByRole(
+      "listitem",
+    );
+    expect(pool[0]).toHaveTextContent("Sort the loft");
+
+    failing = false;
+    await user.click(await planner.findByRole("button", { name: "Try again" }));
+
+    const planned = within(await planner.findByRole("list", { name: "Planned" })).getAllByRole(
+      "listitem",
+    );
+    expect(planned[0]).toHaveTextContent("Ring the dentist");
+  });
+
+  it("follows a cue changed elsewhere, and never writes the old text back over it", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const patches: unknown[] = [];
+    let trigger = "after lunch";
+    server.use(
+      http.get("*/v1/tasks", ({ request }) => {
+        const view = new URL(request.url).searchParams.get("view") ?? "planned";
+        return HttpResponse.json(
+          taskList(
+            view === "planned"
+              ? [
+                  { id: "t1", title: "Ring the dentist", trigger },
+                  { id: "t2", title: "Sort the loft", trigger: null },
+                ]
+              : [],
+          ),
+        );
+      }),
+      http.patch("*/v1/tasks/:id", async ({ request, params }) => {
+        patches.push({ id: params.id, ...((await request.json()) as object) });
+        return HttpResponse.json(taskList([{}]).tasks[0]);
+      }),
+    );
+    renderApp(["/tasks"]);
+
+    const user = await openPlan();
+    const field = await screen.findByLabelText("Cue for Ring the dentist");
+    expect(field).toHaveValue("after lunch");
+
+    // Anything that writes refetches both columns, which is when the stale field would surface.
+    trigger = "after coffee";
+    await user.click(screen.getByRole("button", { name: "Take Sort the loft off 2026-12-19" }));
+
+    await waitFor(() => expect(field).toHaveValue("after coffee"));
+
+    await user.click(field);
+    await user.tab();
+
+    expect(patches).toHaveLength(1);
+    expect(patches[0]).toMatchObject({ id: "t2" });
+  });
+
+  it("keeps an edit that has not been saved when the list refetches under it", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    let trigger: string | null = null;
+    server.use(
+      http.get("*/v1/tasks", ({ request }) => {
+        const view = new URL(request.url).searchParams.get("view") ?? "planned";
+        return HttpResponse.json(
+          taskList(
+            view === "planned"
+              ? [
+                  { id: "t1", title: "Ring the dentist", trigger: null },
+                  { id: "t2", title: "Sort the loft", trigger },
+                ]
+              : [],
+          ),
+        );
+      }),
+      http.patch("*/v1/tasks/:id", () => HttpResponse.json(taskList([{}]).tasks[0])),
+    );
+    renderApp(["/tasks"]);
+
+    const user = await openPlan();
+    const field = await screen.findByLabelText("Cue for Ring the dentist");
+    await user.type(field, "after the school run");
+
+    trigger = "whenever";
+    await user.click(screen.getByRole("button", { name: "Take Sort the loft off 2026-12-19" }));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("Cue for Sort the loft")).toHaveValue("whenever"),
+    );
+    expect(field).toHaveValue("after the school run");
+  });
+
   it("asks about the day being planned, not the day it happens to be", async () => {
     matchViewport(true);
     rememberToken("test-token");

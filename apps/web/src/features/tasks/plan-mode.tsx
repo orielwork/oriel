@@ -9,12 +9,23 @@ import { pagedTasks, type Task, useTasks } from "./use-tasks";
 // The cue only works if it names an occasion that comes before the opportunity, so the form is
 // laid out as the sentence it produces rather than as a field called "trigger".
 function CueForm({ task }: { task: Task }) {
-  const [cue, setCue] = useState(task.trigger ?? "");
+  const trigger = task.trigger ?? "";
+  const [cue, setCue] = useState(trigger);
+  const [lastSeen, setLastSeen] = useState(trigger);
   const plan = usePlanTask(task.id);
+
+  // The row survives a refetch, so a cue changed elsewhere would otherwise leave the field showing
+  // the old text and blur would write it straight back over the new one. An unsaved edit still wins.
+  if (lastSeen !== trigger) {
+    setLastSeen(trigger);
+    if (cue === lastSeen) {
+      setCue(trigger);
+    }
+  }
 
   function save() {
     const next = cue.trim();
-    if (plan.isPending || next === (task.trigger ?? "")) {
+    if (plan.isPending || next === trigger) {
       return;
     }
     plan.mutate({ changes: { trigger: next === "" ? null : next } });
@@ -130,6 +141,17 @@ function CandidateRow({ task, day }: { task: Task; day: string }) {
   );
 }
 
+function ColumnError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-1.5">
+      <p className="text-[13px] text-muted-foreground">{message}</p>
+      <Button variant="outline" size="xs" onClick={onRetry}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
 function MoreButton({
   label,
   onClick,
@@ -148,6 +170,87 @@ function MoreButton({
   );
 }
 
+type TasksQuery = ReturnType<typeof useTasks>;
+
+function PlannedColumn({ query, day }: { query: TasksQuery; day: string }) {
+  if (query.isPending) {
+    return <p className="text-[13px] text-muted-foreground">Loading the day.</p>;
+  }
+  if (query.isError) {
+    return <ColumnError message={query.error.message} onRetry={() => void query.refetch()} />;
+  }
+
+  const tasks = pagedTasks(query.data);
+  if (tasks.length === 0) {
+    return <p className="text-[13px] text-muted-foreground">Nothing planned yet.</p>;
+  }
+
+  return (
+    <>
+      <ul aria-label="Planned" className="flex flex-col gap-1">
+        {tasks.map((task, index) => (
+          <DayRow
+            key={task.id}
+            task={task}
+            above={tasks[index - 1]}
+            below={tasks[index + 1]}
+            day={day}
+          />
+        ))}
+      </ul>
+      <MorePages query={query} label="More planned" />
+    </>
+  );
+}
+
+function CandidatesColumn({ query, day }: { query: TasksQuery; day: string }) {
+  if (query.isPending) {
+    return <p className="text-[13px] text-muted-foreground">Loading the candidates.</p>;
+  }
+  if (query.isError) {
+    return <ColumnError message={query.error.message} onRetry={() => void query.refetch()} />;
+  }
+
+  const tasks = pagedTasks(query.data);
+  if (tasks.length === 0) {
+    return <p className="text-[13px] text-muted-foreground">Nothing waiting.</p>;
+  }
+
+  return (
+    <>
+      <ul aria-label="Candidates" className="flex flex-col gap-1">
+        {tasks.map((task) => (
+          <CandidateRow key={task.id} task={task} day={day} />
+        ))}
+      </ul>
+      <MorePages query={query} label="More candidates" />
+    </>
+  );
+}
+
+// Without this the surface whose point is seeing everything at once shows fifty.
+function MorePages({ query, label }: { query: TasksQuery; label: string }) {
+  if (query.isFetchNextPageError) {
+    return (
+      <ColumnError
+        message={query.error?.message ?? "Could not load more."}
+        onRetry={() => void query.fetchNextPage()}
+      />
+    );
+  }
+  if (!query.hasNextPage) {
+    return null;
+  }
+
+  return (
+    <MoreButton
+      label={label}
+      busy={query.isFetchingNextPage}
+      onClick={() => void query.fetchNextPage()}
+    />
+  );
+}
+
 export function PlanMode({
   day,
   onDayChange,
@@ -161,9 +264,6 @@ export function PlanMode({
   // Both columns read the day being planned, not the day it happens to be.
   const planned = useTasks("planned", day);
   const pool = useTasks("backlog", day);
-
-  const dayTasks = pagedTasks(planned.data);
-  const candidates = pagedTasks(pool.data);
 
   function changeDay(value: string) {
     setTyped(value);
@@ -207,49 +307,12 @@ export function PlanMode({
             <h3 className="text-xs text-muted-foreground">
               The day, in the order you mean to work
             </h3>
-            {dayTasks.length === 0 ? (
-              <p className="text-[13px] text-muted-foreground">Nothing planned yet.</p>
-            ) : (
-              <ul aria-label="Planned" className="flex flex-col gap-1">
-                {dayTasks.map((task, index) => (
-                  <DayRow
-                    key={task.id}
-                    task={task}
-                    above={dayTasks[index - 1]}
-                    below={dayTasks[index + 1]}
-                    day={day}
-                  />
-                ))}
-              </ul>
-            )}
-            {planned.hasNextPage ? (
-              <MoreButton
-                label="More planned"
-                busy={planned.isFetchingNextPage}
-                onClick={() => void planned.fetchNextPage()}
-              />
-            ) : null}
+            <PlannedColumn query={planned} day={day} />
           </section>
 
           <section className="flex flex-col gap-2">
             <h3 className="text-xs text-muted-foreground">Candidates, newest first</h3>
-            {candidates.length === 0 ? (
-              <p className="text-[13px] text-muted-foreground">Nothing waiting.</p>
-            ) : (
-              <ul aria-label="Candidates" className="flex flex-col gap-1">
-                {candidates.map((task) => (
-                  <CandidateRow key={task.id} task={task} day={day} />
-                ))}
-              </ul>
-            )}
-            {/* Without this the surface whose point is seeing everything at once shows fifty. */}
-            {pool.hasNextPage ? (
-              <MoreButton
-                label="More candidates"
-                busy={pool.isFetchingNextPage}
-                onClick={() => void pool.fetchNextPage()}
-              />
-            ) : null}
+            <CandidatesColumn query={pool} day={day} />
           </section>
         </div>
 

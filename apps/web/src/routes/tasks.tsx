@@ -20,7 +20,8 @@ export function TasksRoute() {
   const view = toView(searchParams.get("view"));
   const selected = searchParams.get("task");
   // The workspace decides what today is; a deep link naming something else never opens.
-  const today = useWorkspace().data?.current_day;
+  const workspace = useWorkspace();
+  const today = workspace.data?.current_day;
   const asked = searchParams.get("plan");
   const planning = isCalendarDate(asked) ? asked : null;
 
@@ -46,10 +47,13 @@ export function TasksRoute() {
           <Button
             variant="outline"
             size="sm"
-            disabled={today === undefined}
-            onClick={() => {
-              if (today !== undefined) {
-                setPlan(today);
+            disabled={today === undefined || workspace.isFetching}
+            // A tab left open past midnight holds a stale day, and nothing refetches the workspace
+            // on its own, so the planner asks again before it decides which day it is opening.
+            onClick={async () => {
+              const fresh = await workspace.refetch();
+              if (fresh.isSuccess) {
+                setPlan(fresh.data.current_day);
               }
             }}
           >
