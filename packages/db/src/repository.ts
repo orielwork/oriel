@@ -12,6 +12,7 @@ import {
   steps,
   type TaskRow,
   tasks,
+  tombstones,
   workspaces,
 } from "@db/schema";
 import {
@@ -447,13 +448,21 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
 
     async createCapture(workspace, capture) {
       return db.transaction(async (tx) => {
+        const [tombstone] = await tx
+          .select({ id: tombstones.id })
+          .from(tombstones)
+          .where(and(eq(tombstones.workspaceId, workspace.id), eq(tombstones.id, capture.id)))
+          .limit(1);
+        if (tombstone) {
+          return { kind: "tombstone" } as const;
+        }
         const [existing] = await tx
           .select()
           .from(captures)
           .where(and(eq(captures.id, capture.id), eq(captures.workspaceId, workspace.id)))
           .limit(1);
         if (existing) {
-          return { capture: existing, created: false };
+          return { kind: "ok", capture: existing, created: false } as const;
         }
         const [row] = await tx
           .insert(captures)
@@ -480,7 +489,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           captureId: capture.id,
           source: capture.source,
         });
-        return { capture: row, created: true };
+        return { kind: "ok", capture: row, created: true } as const;
       });
     },
 
@@ -700,6 +709,14 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
 
     async createTask(workspace, task, at) {
       return db.transaction(async (tx): Promise<TaskCreate> => {
+        const [tombstone] = await tx
+          .select({ id: tombstones.id })
+          .from(tombstones)
+          .where(and(eq(tombstones.workspaceId, workspace.id), eq(tombstones.id, task.id)))
+          .limit(1);
+        if (tombstone) {
+          return { kind: "tombstone" };
+        }
         const [existing] = await tx
           .select()
           .from(tasks)
@@ -1255,6 +1272,14 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
 
     async createSession(workspace, session, now) {
       return db.transaction(async (tx): Promise<SessionCreate> => {
+        const [tombstone] = await tx
+          .select({ id: tombstones.id })
+          .from(tombstones)
+          .where(and(eq(tombstones.workspaceId, workspace.id), eq(tombstones.id, session.id)))
+          .limit(1);
+        if (tombstone) {
+          return { kind: "tombstone" };
+        }
         const [existing] = await tx
           .select()
           .from(sessions)
@@ -1759,6 +1784,9 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           at,
           captureId: id,
         });
+        await tx
+          .insert(tombstones)
+          .values({ id, workspaceId: workspace.id, kind: "capture", deletedAt: at });
         await movePurgeMarker(tx, workspace.id, at);
         return { kind: "ok" };
       });
@@ -1928,6 +1956,17 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
             taskId: id,
           });
         }
+        await tx
+          .insert(tombstones)
+          .values({ id, workspaceId: workspace.id, kind: "task", deletedAt: effectiveAt });
+        for (const session of removedSessions) {
+          await tx.insert(tombstones).values({
+            id: session.id,
+            workspaceId: workspace.id,
+            kind: "session",
+            deletedAt: effectiveAt,
+          });
+        }
         await movePurgeMarker(tx, workspace.id, effectiveAt);
         return { kind: "ok" };
       });
@@ -2063,6 +2102,9 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           at: effectiveAt,
           sessionId: id,
         });
+        await tx
+          .insert(tombstones)
+          .values({ id, workspaceId: workspace.id, kind: "session", deletedAt: effectiveAt });
         await movePurgeMarker(tx, workspace.id, effectiveAt);
         return { kind: "ok" };
       });

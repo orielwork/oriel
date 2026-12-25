@@ -151,7 +151,7 @@ const createTaskRoute = createRoute({
     401: problemResponse("Missing or invalid token"),
     403: problemResponse("Address not allowed"),
     404: problemResponse("The task to position against does not exist"),
-    409: problemResponse("The task cannot be positioned there"),
+    409: problemResponse("The task cannot be created with that id or position"),
     413: problemResponse("Request body too large"),
     429: problemResponse("Too many requests"),
     504: problemResponse("Request timed out"),
@@ -418,6 +418,9 @@ export function tasksRoutes() {
       }
       if (result.kind === "invalid-position") {
         throw new HTTPException(409, { message: "The task cannot be positioned there" });
+      }
+      if (result.kind === "tombstone") {
+        throw new HTTPException(409, { message: "The task id was permanently deleted" });
       }
       return c.json(toTask(result.details), result.created ? 201 : 200);
     })

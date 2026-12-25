@@ -233,6 +233,13 @@ export const dailyStats = sqliteTable(
   (t) => [primaryKey({ columns: [t.workspaceId, t.day] })],
 );
 
+export const tombstones = sqliteTable("tombstones", {
+  id: id(),
+  workspaceId: workspaceId(),
+  kind: text("kind", { enum: ["capture", "task", "session"] }).notNull(),
+  deletedAt: integer("deleted_at").notNull(),
+});
+
 export type WorkspaceRow = typeof workspaces.$inferSelect;
 export type CaptureRow = typeof captures.$inferSelect;
 export type NewCapture = typeof captures.$inferInsert;

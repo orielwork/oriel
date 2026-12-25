@@ -139,7 +139,8 @@ export type TaskCreate =
   | { kind: "missing-step" }
   | { kind: "planned-draft" }
   | { kind: "missing-reference" }
-  | { kind: "invalid-position" };
+  | { kind: "invalid-position" }
+  | { kind: "tombstone" };
 
 export type StepCreate =
   | { kind: "ok"; details: TaskDetails; step: Step }
@@ -156,10 +157,8 @@ export type StepMutation =
 
 export type StepDeletion = { kind: "ok" } | { kind: "missing-task" } | { kind: "missing" };
 
-export interface CaptureCreate {
-  capture: Capture;
-  created: boolean;
-}
+export type CaptureCreate =
+  { kind: "ok"; capture: Capture; created: boolean } | { kind: "tombstone" };
 
 export interface ClearedCaptures {
   cleared: number;
@@ -189,7 +188,8 @@ export type SessionCreate =
   | { kind: "missing-task" }
   | { kind: "task-not-open" }
   | { kind: "active" }
-  | { kind: "id-taken" };
+  | { kind: "id-taken" }
+  | { kind: "tombstone" };
 
 export type SessionMutation =
   | { kind: "ok"; details: SessionDetails }

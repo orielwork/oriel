@@ -1593,6 +1593,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The capture id was permanently deleted",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       },
@@ -2477,7 +2487,7 @@
             }
           },
           "409": {
-            "description": "The task cannot be positioned there",
+            "description": "The task cannot be created with that id or position",
             "content": {
               "application/problem+json": {
                 "schema": {
