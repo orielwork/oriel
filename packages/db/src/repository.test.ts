@@ -2324,3 +2324,74 @@ describe("deleting, restoring and clean-up", () => {
     });
   });
 });
+
+describe("permanent deletes", () => {
+  it("writes task_deleted and one session_deleted per removed session when a task is deleted permanently", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task-1"), NOW);
+
+    await repo.createSession(
+      ws,
+      { id: "session-ended", taskId: "task-1", plannedFocusMinutes: 25, at: NOW },
+      NOW,
+    );
+    await repo.applySessionEvent(
+      ws,
+      "session-ended",
+      { type: "end", completeTask: false, at: NOW + MINUTE },
+      NOW + MINUTE,
+    );
+
+    await repo.createSession(
+      ws,
+      { id: "session-deleted", taskId: "task-1", plannedFocusMinutes: 25, at: NOW + 2 * MINUTE },
+      NOW + 2 * MINUTE,
+    );
+    await repo.deleteSession(ws, "session-deleted", NOW + 3 * MINUTE);
+
+    await repo.createSession(
+      ws,
+      { id: "session-running", taskId: "task-1", plannedFocusMinutes: 25, at: NOW + 4 * MINUTE },
+      NOW + 4 * MINUTE,
+    );
+
+    await expect(repo.deleteTaskPermanently(ws, "task-1", NOW + 5 * MINUTE)).resolves.toEqual({
+      kind: "ok",
+    });
+
+    const events = await db.select().from(activityEvents);
+    const deleted = events.filter(
+      (event) => event.type === "task_deleted" || event.type === "session_deleted",
+    );
+    expect(deleted.filter((event) => event.type === "task_deleted")).toEqual([
+      expect.objectContaining({ type: "task_deleted", taskId: "task-1" }),
+    ]);
+    expect(deleted.filter((event) => event.type === "session_deleted")).toHaveLength(3);
+    expect(deleted).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: "session_deleted", sessionId: "session-ended" }),
+        expect.objectContaining({ type: "session_deleted", sessionId: "session-deleted" }),
+        expect.objectContaining({ type: "session_deleted", sessionId: "session-running" }),
+      ]),
+    );
+  });
+
+  it("writes one session_deleted event when a session is deleted permanently directly", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task-1"), NOW);
+    await repo.createSession(
+      ws,
+      { id: "session-1", taskId: "task-1", plannedFocusMinutes: 25, at: NOW },
+      NOW,
+    );
+
+    await expect(repo.deleteSessionPermanently(ws, "session-1", NOW + MINUTE)).resolves.toEqual({
+      kind: "ok",
+    });
+
+    const events = await db.select().from(activityEvents);
+    expect(events.filter((event) => event.type === "session_deleted")).toEqual([
+      expect.objectContaining({ type: "session_deleted", sessionId: "session-1" }),
+    ]);
+  });
+});
