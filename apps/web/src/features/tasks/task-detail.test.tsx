@@ -128,6 +128,25 @@ describe("a task's description and steps", () => {
     expect(field).toHaveValue("Find the stopcock");
   });
 
+  it("reports a refused step write even when the error body is empty", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      ...taskWith({ id: "t1", title: "Fix the tap" }, []),
+      http.post("*/v1/tasks/:id/steps", () => new HttpResponse(null, { status: 500 })),
+    );
+    renderApp(["/tasks"]);
+
+    const user = await openTask(/Fix the tap/);
+    const field = await screen.findByLabelText("Add a step");
+    await user.type(field, "Find the stopcock{Enter}");
+
+    // An empty refusal answers with no error object, so the status has to decide the outcome
+    // rather than the body.
+    expect(await screen.findByText("The step was not added.")).toBeInTheDocument();
+    expect(field).toHaveValue("Find the stopcock");
+  });
+
   it("keeps an ordered list starting where the description says", async () => {
     matchViewport(true);
     rememberToken("test-token");

@@ -222,7 +222,6 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   names waiting on it (#104), what a downgrade promises (#105), the docs root (#7), where urgency
   comes from (#116), and ordering questions #44 to #46. Known gaps with issues: held processing
   drafts are lost when processing fails (#113), no task view returns every open task so the
-  picker misses deferred ones (#114), four copies of the request helper to converge (#134), and
-  step reordering is unbuilt.
+  picker misses deferred ones (#114), and step reordering is unbuilt.
 - **Blocked:** the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` cannot push or
   open its pull request (#11). Nothing in the repo can route around it.

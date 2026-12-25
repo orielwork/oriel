@@ -2,27 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
+import { type Answer, send } from "@/api/send";
 import { useAuth } from "@/features/auth/auth-provider";
 import { invalidateTasks } from "./invalidate";
 
 export type Step = components["schemas"]["Step"];
-
-const UNREACHABLE = "Could not reach the server. The list will refresh in a moment.";
-
-async function send(
-  call: Promise<{ error?: { detail?: string } | undefined }>,
-  refused: string,
-): Promise<void> {
-  let answer: { error?: { detail?: string } | undefined };
-  try {
-    answer = await call;
-  } catch {
-    throw new Error(UNREACHABLE);
-  }
-  if (answer.error) {
-    throw new Error(answer.error.detail ?? refused);
-  }
-}
 
 export function stepsKey(taskId: string) {
   return ["steps", taskId] as const;
@@ -51,11 +35,7 @@ export function useSteps(taskId: string, pollMs?: number) {
 
 // Adding a step can revive a done task and completing one moves the next action, so a step
 // change refreshes the task lists as well as the step list.
-function useStepMutation<T>(
-  taskId: string,
-  run: (input: T) => Promise<{ error?: { detail?: string } | undefined }>,
-  refused: string,
-) {
+function useStepMutation<T>(taskId: string, run: (input: T) => Promise<Answer>, refused: string) {
   const client = useQueryClient();
 
   return useMutation({
