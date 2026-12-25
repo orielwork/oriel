@@ -1,6 +1,6 @@
-import { ChevronDown, ChevronRight, ListChecks, Plus, SquarePen } from "lucide-react";
+import { ChevronDown, ChevronRight, ListChecks, Plus, Search, SquarePen, X } from "lucide-react";
 import { type ReactNode, useRef } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -66,6 +66,20 @@ export function ScreenHeader({
 }: ScreenHeaderProps) {
   const tabs = screen?.views !== undefined && screen.viewsInSidebar !== true;
   const caret = useRef<HTMLButtonElement | null>(null);
+  const [params, setParams] = useSearchParams();
+  const q = params.get("q") ?? "";
+  const canFilter = screen?.path === "/inbox" || screen?.path === "/tasks";
+
+  function setQuery(next: string) {
+    const copy = new URLSearchParams(params);
+    const value = next.trimStart();
+    if (value.length > 0) {
+      copy.set("q", value);
+    } else {
+      copy.delete("q");
+    }
+    setParams(copy, { replace: true });
+  }
 
   return (
     <div className="flex shrink-0 flex-col border-b">
@@ -161,6 +175,38 @@ export function ScreenHeader({
       {tabs && screen ? (
         <div className="flex h-10 items-center gap-2 border-t px-2">
           <ViewTabs screen={screen} active={view?.value} />
+          {canFilter ? (
+            <div className="ml-auto flex min-w-0 items-center gap-1">
+              {q.length > 0 ? (
+                <span className="hidden shrink-0 text-[11px] text-muted-foreground lg:block">
+                  Filtering loaded rows
+                </span>
+              ) : null}
+              <label className="relative flex min-w-0 items-center">
+                <Search
+                  className="pointer-events-none absolute left-2 size-3.5 text-muted-foreground"
+                  aria-hidden
+                />
+                <input
+                  value={q}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Filter loaded rows"
+                  aria-label="Filter loaded rows"
+                  className="h-7 w-36 min-w-0 rounded-md border bg-background py-1 pr-2 pl-7 text-xs outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:w-44"
+                />
+              </label>
+              {q.length > 0 ? (
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Clear filter"
+                  onClick={() => setQuery("")}
+                >
+                  <X />
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

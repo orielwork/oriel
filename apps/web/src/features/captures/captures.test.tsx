@@ -142,6 +142,35 @@ describe("inbox list", () => {
   });
 });
 
+describe("inbox filter", () => {
+  it("filters loaded captures by text and clears the filter", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const user = userEvent.setup();
+    server.use(
+      listOf([
+        { id: "a", text: "Buy milk", created_at: Date.now() - 2 * HOUR },
+        { id: "b", text: "Call dentist", created_at: Date.now() - HOUR },
+      ]),
+    );
+    const { router } = renderApp(["/inbox"]);
+
+    await inboxList();
+    const filter = screen.getByRole("textbox", { name: "Filter loaded rows" });
+    await user.type(filter, "milk");
+
+    expect(screen.getByText("Buy milk")).toBeInTheDocument();
+    expect(screen.queryByText("Call dentist")).not.toBeInTheDocument();
+    expect(screen.getByText("Filtering loaded rows")).toBeInTheDocument();
+
+    await user.click(screen.getByText("Buy milk"));
+    await waitFor(() => {
+      expect(router.state.location.search).toContain("q=milk");
+      expect(router.state.location.search).toContain("capture=a");
+    });
+  });
+});
+
 describe("processing", () => {
   it("processes a capture into a task with its first step", async () => {
     matchViewport(true);

@@ -1,5 +1,5 @@
 import { Check, CircleSlash, Ellipsis, Flame, Play, Undo2 } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -51,11 +51,13 @@ export function TaskRow({
   const inTrash = task.deleted_at !== null;
   const open = task.status === "open" && !inTrash;
   const label = statusLabels[task.status];
+  const [params] = useSearchParams();
+  const q = params.get("q")?.trim() || undefined;
 
   return (
     <li className="group/row flex items-start gap-1">
       <Link
-        to={tasksHref(view, task.id)}
+        to={tasksHref(view, task.id, q)}
         aria-current={selected ? "page" : undefined}
         className={cn(
           "flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg px-2 py-1.5 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50",

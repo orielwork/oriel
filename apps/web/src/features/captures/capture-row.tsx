@@ -1,5 +1,5 @@
 import { CircleSlash, Ellipsis, Flame, Link2, Trash2, Undo2 } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -42,11 +42,13 @@ export function CaptureRow({
   const processedAt = capture.processed_at;
   const unprocessed = processedAt === null;
   const inTrash = view === "deleted";
+  const [params] = useSearchParams();
+  const q = params.get("q")?.trim() || undefined;
 
   return (
     <li className="group/row flex items-start gap-1">
       <Link
-        to={inboxHref(view, capture.id)}
+        to={inboxHref(view, capture.id, q)}
         aria-current={selected ? "page" : undefined}
         className={cn(
           "flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg px-2 py-1.5 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50",

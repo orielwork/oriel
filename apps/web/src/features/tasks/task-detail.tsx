@@ -1,6 +1,6 @@
 import { ArrowLeft, X } from "lucide-react";
 import { type ReactNode, useRef } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Markdown } from "@/components/ui/markdown";
@@ -9,10 +9,13 @@ import { StepList } from "./step-list";
 import { useTask } from "./use-task";
 import type { TaskView } from "./use-tasks";
 
-export function tasksHref(view: TaskView, task?: string): string {
+export function tasksHref(view: TaskView, task?: string, q?: string): string {
   const params = new URLSearchParams();
   if (view !== "planned") {
     params.set("view", view);
+  }
+  if (q) {
+    params.set("q", q);
   }
   if (task !== undefined) {
     params.set("task", task);
@@ -81,10 +84,12 @@ function TaskBody({ id }: { id: string }) {
 }
 
 export function TaskPage({ id, view }: { id: string; view: TaskView }) {
+  const [params] = useSearchParams();
+  const q = params.get("q")?.trim() || undefined;
   return (
     <div className="flex flex-col gap-4 p-4">
       <Link
-        to={tasksHref(view)}
+        to={tasksHref(view, undefined, q)}
         className="flex w-fit items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="size-4" />
@@ -97,6 +102,8 @@ export function TaskPage({ id, view }: { id: string; view: TaskView }) {
 
 export function TaskSheet({ id, view }: { id: string | null; view: TaskView }) {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const q = params.get("q")?.trim() || undefined;
   const shown = useRef<string | null>(null);
   const openedFrom = useRef<HTMLElement | null>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -117,7 +124,7 @@ export function TaskSheet({ id, view }: { id: string | null; view: TaskView }) {
       open={id !== null}
       onOpenChange={(open) => {
         if (!open) {
-          navigate(tasksHref(view), { replace: true });
+          navigate(tasksHref(view, undefined, q), { replace: true });
         }
       }}
     >

@@ -1,5 +1,6 @@
 import { Check, Clock, Inbox, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
@@ -86,6 +87,8 @@ function ListError({ message, onRetry }: { message: string; onRetry: () => void 
 export function CaptureList({ view, selected }: { view: CaptureView; selected: string | null }) {
   const query = useCaptures(view);
   const process = useProcessCapture(view);
+  const [params] = useSearchParams();
+  const q = (params.get("q") ?? "").trim().toLowerCase();
   const reopen = useReopenCapture();
   const remove = useDeleteCapture(view);
   const removeForever = useDeleteCapturePermanently(view);
@@ -102,7 +105,39 @@ export function CaptureList({ view, selected }: { view: CaptureView; selected: s
   }
 
   const captures = pagedCaptures(query.data);
-  if (captures.length === 0) {
+  const visible = q
+    ? captures.filter((capture) => (capture.title ?? capture.text).toLowerCase().includes(q))
+    : captures;
+
+  if (visible.length === 0) {
+    if (q && captures.length > 0) {
+      return (
+        <div className="flex flex-col gap-2 p-2">
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Inbox />
+              </EmptyMedia>
+              <EmptyTitle>No matches</EmptyTitle>
+              <EmptyDescription>No loaded captures match this filter.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+          {query.hasNextPage ? (
+            <div className="flex justify-center py-2">
+              <Button
+                variant="outline"
+                size="sm"
+                aria-busy={query.isFetchingNextPage}
+                disabled={query.isFetchingNextPage}
+                onClick={() => void query.fetchNextPage()}
+              >
+                Load more
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      );
+    }
     const { icon: Icon, title, description } = emptyCopy[view];
 
     return (
@@ -121,7 +156,7 @@ export function CaptureList({ view, selected }: { view: CaptureView; selected: s
   return (
     <div className="flex flex-col gap-2 p-2">
       <ul aria-label={viewLabels[view]} className="flex flex-col gap-0.5">
-        {captures.map((capture) => (
+        {visible.map((capture) => (
           <CaptureRow
             key={capture.id}
             capture={capture}

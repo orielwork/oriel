@@ -213,8 +213,9 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   since a menu item unmounts on selection.
 - **Next, in Step order:** the release (#33), which #11 blocks. Nothing else in v0.1 is stepped;
   #64 (quick actions and filters) remains unstepped and has been re-scoped (#137 blocks bulk
-  actions; loaded-record filtering is the only feasible client slice). The quick-actions ellipsis
-  placeholder is hidden until a real list-level action exists. **Issue bodies here go stale faster than the code, and #69 was
+  actions). The quick-actions ellipsis placeholder is hidden until a real list-level action exists,
+  and Inbox/Tasks can filter loaded rows by text through a URL-backed `q` filter (client-side,
+  loaded records only). **Issue bodies here go stale faster than the code, and #69 was
   the worst case yet**: it claimed to reverse a decision already reversed in the frontend log,
   was marked blocked by an issue that had closed, and described captures in pre-rebuild
   vocabulary, when most of what it asked for was already built and only needed reaching. #70

@@ -1,6 +1,6 @@
 import { CircleCheck, ListChecks, ListTodo, PenLine, TriangleAlert } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
@@ -96,6 +96,8 @@ export function TaskList({ view, selected }: { view: TaskView; selected: string 
   const restore = useRestoreTask();
   const removeForever = useDeleteTaskPermanently();
   const [confirming, setConfirming] = useState<Task | null>(null);
+  const [params] = useSearchParams();
+  const q = (params.get("q") ?? "").trim().toLowerCase();
   // Not knowing whether a session is running is not the same as knowing none is, and a start sent
   // during that gap is the 409 the control exists to avoid.
   const canStart = session.isSuccess && session.data === null && !start.isPending;
@@ -109,7 +111,37 @@ export function TaskList({ view, selected }: { view: TaskView; selected: string 
   }
 
   const tasks = pagedTasks(query.data);
-  if (tasks.length === 0) {
+  const visible = q ? tasks.filter((task) => task.title.toLowerCase().includes(q)) : tasks;
+
+  if (visible.length === 0) {
+    if (q && tasks.length > 0) {
+      return (
+        <div className="flex flex-col gap-2 p-2">
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <ListTodo />
+              </EmptyMedia>
+              <EmptyTitle>No matches</EmptyTitle>
+              <EmptyDescription>No loaded tasks match this filter.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+          {query.hasNextPage ? (
+            <div className="flex justify-center py-2">
+              <Button
+                variant="outline"
+                size="sm"
+                aria-busy={query.isFetchingNextPage}
+                disabled={query.isFetchingNextPage}
+                onClick={() => void query.fetchNextPage()}
+              >
+                Load more
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      );
+    }
     const { icon: Icon, title, description } = emptyCopy[view];
 
     return (
@@ -128,7 +160,7 @@ export function TaskList({ view, selected }: { view: TaskView; selected: string 
   return (
     <div className="flex flex-col gap-2 p-2">
       <ul aria-label={viewLabels[view]} className="flex flex-col gap-0.5">
-        {tasks.map((task) => (
+        {visible.map((task) => (
           <TaskRow
             key={task.id}
             task={task}
