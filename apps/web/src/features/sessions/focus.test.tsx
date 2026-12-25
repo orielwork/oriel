@@ -32,7 +32,10 @@ describe("the focus screen", () => {
     server.use(...running(three, { title: "Reply to the landlord" }));
     renderApp(["/focus"]);
 
-    expect(await screen.findByText("Reply to the landlord")).toBeInTheDocument();
+    // Scoped to the screen, because the session bar in the sidebar now names the task too.
+    expect(
+      await within(screen.getByRole("main")).findByText("Reply to the landlord"),
+    ).toBeInTheDocument();
 
     // The first incomplete step is the next action, so it is the one under Now.
     const now = await screen.findByText("Draft it");
