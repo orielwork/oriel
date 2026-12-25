@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { rememberToken } from "@/lib/token";
 import { matchViewport, renderApp } from "@/test/render";
-import { captureList, server, taskList } from "@/test/server";
+import { captureFixture, captureList, server, taskList } from "@/test/server";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -68,6 +68,12 @@ describe("the deleted view", () => {
     renderApp(["/inbox?view=deleted"]);
 
     await screen.findByText("Buy stamps");
+
+    // Asserted before the menu opens: an open dropdown marks the rest of the page aria-hidden, so
+    // a role query would find no row buttons either way and prove nothing.
+    expect(screen.queryByRole("button", { name: "Process" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reopen" })).not.toBeInTheDocument();
+
     await user.click(screen.getByRole("button", { name: "Capture actions" }));
 
     // Deleting a row that is already deleted, or processing it, are not things the trash offers.
@@ -147,6 +153,91 @@ describe("the deleted view", () => {
     expect(screen.queryByRole("button", { name: "Done" })).not.toBeInTheDocument();
   });
 
+  it("asks for the tombstone when opening a capture from the trash", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const asked: (string | null)[] = [];
+    server.use(
+      ...oneOfEach,
+      http.get("*/v1/captures/:id", ({ request, params }) => {
+        const deleted = new URL(request.url).searchParams.get("deleted");
+        asked.push(deleted);
+        // The API hides a tombstone from a request that did not ask for one.
+        if (deleted !== "true") {
+          return HttpResponse.json(
+            { title: "Not found", status: 404, detail: "The capture does not exist" },
+            { status: 404 },
+          );
+        }
+        return HttpResponse.json(
+          captureFixture({ id: String(params.id), text: "Buy stamps", deleted_at: 5 }),
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp(["/inbox?view=deleted"]);
+
+    await user.click(await screen.findByRole("link", { name: /Buy stamps/ }));
+
+    await waitFor(() => expect(asked).toContain("true"));
+    expect(asked).not.toContain(null);
+    // The detail answers for the same two actions the row does.
+    const panel = await screen.findByRole("dialog");
+    expect(within(panel).getByRole("button", { name: "Restore" })).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "Process" })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  });
+
+  it("takes a restored task out of the trash before the request answers", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      ...oneOfEach,
+      http.post("*/v1/tasks/:id/restore", async () => {
+        await held;
+        return HttpResponse.json({});
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp(["/inbox?view=deleted"]);
+
+    await screen.findByText("Ring the dentist");
+    await user.click(screen.getByRole("button", { name: "Task actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Restore" }));
+
+    // The list it is leaving is the only place the action is visible, so the row goes at once
+    // rather than sitting there looking untouched until the request lands.
+    await waitFor(() => expect(screen.queryByText("Ring the dentist")).not.toBeInTheDocument());
+    release?.();
+  });
+
+  it("puts a task back when the restore is refused", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      ...oneOfEach,
+      http.post("*/v1/tasks/:id/restore", () =>
+        HttpResponse.json(
+          { title: "Conflict", status: 409, detail: "The task is not deleted." },
+          { status: 409 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp(["/inbox?view=deleted"]);
+
+    await screen.findByText("Ring the dentist");
+    await user.click(screen.getByRole("button", { name: "Task actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Restore" }));
+
+    expect(await screen.findByText("The task is not deleted.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Ring the dentist")).toBeInTheDocument());
+  });
+
   it("says the trash is empty once, not once for each half", async () => {
     matchViewport(true);
     rememberToken("test-token");
@@ -175,5 +266,16 @@ describe("the deleted view", () => {
 
     // The default workspace purges nothing, and must not be told that it does.
     expect(await screen.findByText(/Nothing here is removed on a timer/)).toBeInTheDocument();
+  });
+
+  it("keeps the retention in view once the last record has gone", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(...trash([], []));
+    renderApp(["/inbox?view=deleted"]);
+
+    // What happens to the next thing deleted is worth knowing when there is nothing here yet.
+    expect(await screen.findByText(/Nothing here is removed on a timer/)).toBeInTheDocument();
+    expect(screen.getByText("The trash is empty")).toBeInTheDocument();
   });
 });

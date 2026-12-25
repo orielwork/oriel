@@ -2,11 +2,10 @@ import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-q
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
+import { send } from "@/api/send";
 import { type Capture, type CapturePages, type CaptureView, capturesKey } from "./use-captures";
 
 export type Processing = components["schemas"]["CaptureProcessing"];
-
-const UNREACHABLE = "Could not reach the server. The list will refresh in a moment.";
 
 function processedMessage(processing: Processing): string {
   if ("task_id" in processing) {
@@ -25,22 +24,6 @@ function processedMessage(processing: Processing): string {
     return open === 1 ? "Task created, in the backlog." : `${open} tasks created, in the backlog.`;
   }
   return `${open} in the backlog, ${done} recorded as done.`;
-}
-
-// A rejected request answers nothing, so it cannot claim the server refused the change.
-async function send(
-  call: Promise<{ error?: { detail?: string } | undefined }>,
-  refused: string,
-): Promise<void> {
-  let answer: { error?: { detail?: string } | undefined };
-  try {
-    answer = await call;
-  } catch {
-    throw new Error(UNREACHABLE);
-  }
-  if (answer.error) {
-    throw new Error(answer.error.detail ?? refused);
-  }
 }
 
 interface DroppedCapture {

@@ -1,8 +1,9 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { send } from "@/api/send";
 import { invalidateTasks } from "./invalidate";
+import { type Task, type TaskPages, tasksKey } from "./use-tasks";
 
 type StatusAction = "complete" | "drop" | "reopen" | "promote";
 
@@ -53,8 +54,66 @@ export function useTaskStatus() {
   });
 }
 
+interface DroppedTask {
+  task: Task;
+  page: number;
+  index: number;
+}
+
+async function dropTask(client: QueryClient, id: string): Promise<DroppedTask | undefined> {
+  const key = tasksKey("deleted");
+  await client.cancelQueries({ queryKey: key });
+
+  let dropped: DroppedTask | undefined;
+  client.setQueryData<TaskPages>(key, (current) => {
+    if (current === undefined) {
+      return current;
+    }
+    return {
+      ...current,
+      pages: current.pages.map((page, pageIndex) => {
+        const index = page.tasks.findIndex((candidate) => candidate.id === id);
+        const task = page.tasks[index];
+        if (task !== undefined) {
+          dropped = { task, page: pageIndex, index };
+        }
+        return { ...page, tasks: page.tasks.filter((candidate) => candidate.id !== id) };
+      }),
+    };
+  });
+
+  return dropped;
+}
+
+// Only the one task goes back, so a change that landed while the request was in flight stays.
+function putTaskBack(client: QueryClient, dropped: DroppedTask | undefined): void {
+  if (dropped === undefined) {
+    return;
+  }
+
+  client.setQueryData<TaskPages>(tasksKey("deleted"), (current) => {
+    const page = current?.pages[dropped.page];
+    if (current === undefined || page === undefined) {
+      return current;
+    }
+    if (page.tasks.some((candidate) => candidate.id === dropped.task.id)) {
+      return current;
+    }
+
+    const tasks = [...page.tasks];
+    tasks.splice(Math.min(dropped.index, tasks.length), 0, dropped.task);
+    return {
+      ...current,
+      pages: current.pages.map((candidate, index) =>
+        index === dropped.page ? { ...candidate, tasks } : candidate,
+      ),
+    };
+  });
+}
+
 // The trash restores by picking a row, so it sends no token: the id identifies the record, and
-// the task's sessions come back with it.
+// the task's sessions come back with it. The row leaves the trash before the request answers,
+// because the list it is leaving is the only place the action is visible.
 export function useRestoreTask() {
   const client = useQueryClient();
 
@@ -64,8 +123,12 @@ export function useRestoreTask() {
         api.POST("/v1/tasks/{id}/restore", { params: { path: { id } } }),
         "The task was not restored.",
       ),
+    onMutate: (id) => dropTask(client, id),
     onSuccess: () => toast("Task restored."),
-    onError: (reason: Error) => toast.error(reason.message),
+    onError: (reason: Error, _id, dropped) => {
+      putTaskBack(client, dropped);
+      toast.error(reason.message);
+    },
     onSettled: async (_result, _error, id) => {
       await invalidateTasks(client, id);
     },
@@ -82,8 +145,12 @@ export function useDeleteTaskPermanently() {
         api.DELETE("/v1/tasks/{id}/permanent", { params: { path: { id } } }),
         "The task was not deleted.",
       ),
+    onMutate: (id) => dropTask(client, id),
     onSuccess: () => toast("Task deleted permanently."),
-    onError: (reason: Error) => toast.error(reason.message),
+    onError: (reason: Error, _id, dropped) => {
+      putTaskBack(client, dropped);
+      toast.error(reason.message);
+    },
     onSettled: async (_result, _error, id) => {
       await invalidateTasks(client, id);
     },

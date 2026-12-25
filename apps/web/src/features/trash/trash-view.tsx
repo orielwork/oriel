@@ -51,20 +51,24 @@ export function TrashView({ selected }: { selected: string | null }) {
   const showTasks = !noTasks || tasks.isPending || tasks.isError;
 
   // One empty state for an empty trash, rather than each list answering for its own half and
-  // stacking two panels that say the same thing.
+  // stacking two panels that say the same thing. The retention outlives it, because what happens
+  // to the next thing deleted is worth knowing when there is nothing here yet.
   if (!showCaptures && !showTasks) {
     return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <Trash2 />
-          </EmptyMedia>
-          <EmptyTitle>The trash is empty</EmptyTitle>
-          <EmptyDescription>
-            Deleted captures and tasks wait here, and can be put back at any time.
-          </EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 py-2">
+        <Retention />
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Trash2 />
+            </EmptyMedia>
+            <EmptyTitle>The trash is empty</EmptyTitle>
+            <EmptyDescription>
+              Deleted captures and tasks wait here, and can be put back at any time.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      </div>
     );
   }
 

@@ -15,6 +15,7 @@ import {
   useDeleteCapturePermanently,
   useProcessCapture,
   useReopenCapture,
+  useRestoreCapture,
 } from "./use-capture-actions";
 import { type Capture, type CaptureView, canReopen } from "./use-captures";
 
@@ -35,12 +36,14 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function CaptureBody({ id, view, onGone }: { id: string; view: CaptureView; onGone: () => void }) {
-  const query = useCapture(id);
+  const inTrash = view === "deleted";
+  const query = useCapture(id, inTrash);
   const timeZone = useWorkspace().data?.time_zone;
   const process = useProcessCapture(view);
   const reopen = useReopenCapture();
   const remove = useDeleteCapture(view);
   const removeForever = useDeleteCapturePermanently(view);
+  const restore = useRestoreCapture(view);
   const [processing, setProcessing] = useState<Capture | null>(null);
   const [confirming, setConfirming] = useState<Capture | null>(null);
 
@@ -72,38 +75,56 @@ function CaptureBody({ id, view, onGone }: { id: string; view: CaptureView; onGo
       {capture.title === null ? null : <h2 className="text-sm font-medium">{capture.title}</h2>}
       <p className="text-sm break-words whitespace-pre-wrap">{capture.text}</p>
 
+      {/* Opened from the trash the record is a tombstone, so it answers for the same two actions
+          the row does and not for the ones that only make sense on a live capture. */}
       <div className="flex flex-wrap gap-2">
-        {capture.processed_at === null ? (
-          <Button variant="outline" size="sm" onClick={() => setProcessing(capture)}>
-            Process
-          </Button>
-        ) : null}
-        {canReopen(capture) ? (
+        {inTrash ? (
           <Button
             variant="outline"
             size="sm"
-            aria-busy={reopen.isPending}
-            disabled={reopen.isPending}
             onClick={() => {
-              reopen.mutate(capture.id);
+              restore.mutate(capture.id);
               onGone();
             }}
           >
             <Undo2 />
-            Reopen
+            Restore
           </Button>
-        ) : null}
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            remove.mutate(capture.id);
-            onGone();
-          }}
-        >
-          <Trash2 />
-          Delete
-        </Button>
+        ) : (
+          <>
+            {capture.processed_at === null ? (
+              <Button variant="outline" size="sm" onClick={() => setProcessing(capture)}>
+                Process
+              </Button>
+            ) : null}
+            {canReopen(capture) ? (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-busy={reopen.isPending}
+                disabled={reopen.isPending}
+                onClick={() => {
+                  reopen.mutate(capture.id);
+                  onGone();
+                }}
+              >
+                <Undo2 />
+                Reopen
+              </Button>
+            ) : null}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                remove.mutate(capture.id);
+                onGone();
+              }}
+            >
+              <Trash2 />
+              Delete
+            </Button>
+          </>
+        )}
         <Button variant="ghost" size="sm" onClick={() => setConfirming(capture)}>
           <Flame />
           Delete permanently

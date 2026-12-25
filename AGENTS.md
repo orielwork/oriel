@@ -146,7 +146,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   `apps/server` migrates, seeds `My Workspace`, cleans up, serves the web build at `/` with an SPA
   fallback, and drains on shutdown. **Web:** login, shell, settings, all three capture views, the
   processing form, Tasks and its four views, task detail with steps, Plan mode, the day-progress
-  readout, Focus and the trash. Close is the last placeholder. `pnpm check` is green (561 tests).
+  readout, Focus and the trash. Close is the last placeholder. `pnpm check` is green (565 tests).
 - **Invariants that are easy to break by accident.** Each one cost something to arrive at:
   - **Nothing links a capture to a task, in either direction.** The association is an activity
     row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -189,9 +189,13 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   answering for itself. A row there offers restore and delete-permanently and nothing else:
   **a deleted record keeps the status it was deleted with**, so anything keyed off status alone
   would offer to process a deleted capture or start a session on a deleted task. Restoring sends
-  no token, since picking a row identifies the record. Retention is read from the workspace, so
-  one that purges nothing says exactly that. **Emptying the trash in one action is not built**:
-  the API permanently deletes one named record only, and the bulk shape is a decision (#137).
+  no token, since picking a row identifies the record, and the row leaves the list before the
+  request answers, because that list is the only place the action is visible. **Opening a row
+  there asks for the tombstone**: a capture detail that does not say `deleted=true` answers 404
+  for the very record it has a row for, and the two live under different cache keys. Retention is
+  read from the workspace, so one that purges nothing says exactly that, and it outlives the empty
+  state. **Emptying the trash in one action is not built**: the API permanently deletes one named
+  record only, and the bulk shape is a decision (#137).
 - **Next, in Step order:** capturing a task from the capture control (#70), then the release
   (#33). **Issue bodies here go stale faster than the code, and #69 was the worst case yet**: it
   claimed to reverse a decision that F13 had already reversed, was marked blocked by an issue

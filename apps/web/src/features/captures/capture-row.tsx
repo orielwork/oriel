@@ -74,12 +74,12 @@ export function CaptureRow({
       </Link>
 
       <div className="flex shrink-0 items-center gap-0.5 py-1.5">
-        {unprocessed ? (
+        {unprocessed && !inTrash ? (
           <Button variant="outline" size="xs" onClick={() => onProcess(capture)}>
             Process
           </Button>
         ) : null}
-        {canReopen(capture) ? (
+        {canReopen(capture) && !inTrash ? (
           <Button
             variant="ghost"
             size="xs"
