@@ -196,7 +196,7 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
   const drawerMounted = useExitDelay(!isDesktop && drawerOpen, DRAWER_EXIT_MS);
   const [capturing, setCapturing] = useState(false);
   const [composingTask, setComposingTask] = useState(false);
-  useFocusTrap(sidebarRef, !isDesktop && drawerOpen && !capturing, closeSidebar);
+  useFocusTrap(sidebarRef, !isDesktop && drawerOpen && !capturing && !composingTask, closeSidebar);
   const capturedFrom = useRef<HTMLElement | null>(null);
   const capture = () => {
     capturedFrom.current =

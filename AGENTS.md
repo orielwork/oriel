@@ -204,7 +204,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
 - **Next, in Step order:** the release (#33), which #11 blocks. Nothing else in v0.1 is stepped;
   #60 (command palette) and #64 (quick actions and filters) remain unstepped and have not been
   checked against the rebuilt flow. **Issue bodies here go stale faster than the code, and #69 was
-  the worst case yet**: it claimed to reverse a decision that F13 had already reversed, was marked
+  the worst case yet**: it claimed to reverse a decision already reversed in the frontend log, was marked
   blocked by an issue that had closed, and described captures in pre-rebuild vocabulary, when most
   of what it asked for was already built and only needed reaching. #70 named a route that no
   longer exists. Read the source before the issue, every time.
