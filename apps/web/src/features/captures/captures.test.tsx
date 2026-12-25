@@ -77,7 +77,40 @@ describe("inbox list", () => {
     expect(await screen.findByText("Buy milk")).toBeInTheDocument();
   });
 
-  it("loads the next page from the cursor and caps the count until then", async () => {
+  it("shows the count up to nine and overflows past it", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      listOf(
+        Array.from({ length: 9 }, (_, index) => ({ id: `c${index}`, text: `Waiting ${index}` })),
+      ),
+    );
+    renderApp(["/inbox"]);
+
+    const nav = screen.getByRole("navigation", { name: "Screens" });
+    expect(await within(nav).findByRole("link", { name: "Inbox, 9 unprocessed" })).toBeVisible();
+  });
+
+  it("stops counting past the ceiling rather than reporting arrears", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      listOf(
+        Array.from({ length: 23 }, (_, index) => ({ id: `c${index}`, text: `Waiting ${index}` })),
+      ),
+    );
+    renderApp(["/inbox"]);
+
+    // The badge is a cue that something is waiting, not a measure of how far behind you are, so
+    // the exact figure stops at the ceiling.
+    const nav = screen.getByRole("navigation", { name: "Screens" });
+    expect(await within(nav).findByRole("link", { name: "Inbox, 9+ unprocessed" })).toBeVisible();
+    expect(
+      within(nav).queryByRole("link", { name: "Inbox, 23 unprocessed" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("loads the next page from the cursor without moving the count", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
@@ -94,12 +127,18 @@ describe("inbox list", () => {
     renderApp(["/inbox"]);
 
     const nav = screen.getByRole("navigation", { name: "Screens" });
-    expect(await within(nav).findByRole("link", { name: "Inbox, 1+ unprocessed" })).toBeVisible();
+    expect(await within(nav).findByRole("link", { name: "Inbox, 1 unprocessed" })).toBeVisible();
 
     await user.click(await screen.findByRole("button", { name: "Load more" }));
 
     expect(await screen.findByText("Second page")).toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: "Inbox, 2 unprocessed" })).toBeInTheDocument();
+    // One capture per page keeps the ceiling out of this test, so summing loaded pages would
+    // move the badge from 1 to 2 and fail here. This replaces the earlier contract, where
+    // loading the last page turned "1+" into "2".
+    expect(within(nav).getByRole("link", { name: "Inbox, 1 unprocessed" })).toBeInTheDocument();
+    expect(
+      within(nav).queryByRole("link", { name: "Inbox, 2 unprocessed" }),
+    ).not.toBeInTheDocument();
   });
 });
 

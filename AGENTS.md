@@ -146,7 +146,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   `apps/server` migrates, seeds `My Workspace`, cleans up, serves the web build at `/` with an SPA
   fallback, and drains on shutdown. **Web:** login, shell, settings, all three capture views, the
   processing form, Tasks and its four views, task detail with steps, Plan mode, the day-progress
-  readout, Focus and the trash. Close is the last placeholder. `pnpm check` is green (576 tests).
+  readout, Focus and the trash. Close is the last placeholder. `pnpm check` is green (579 tests).
 - **Invariants that are easy to break by accident.** Each one cost something to arrive at:
   - **Nothing links a capture to a task, in either direction.** The association is an activity
     row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -174,7 +174,12 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
     no fraction. Its wording and presentation have to stay on that side of the line.
   - **Reading the day writes nothing**, including the hourly clean-up that runs in middleware
     ahead of every other authenticated request.
-- **Repo furniture.** CI runs the two-branch flow and fails when either generated file is stale,
+  - **The Inbox badge is bounded and independent of browsing.** Exact from 1 to 9, then `9+`,
+    counted from the first page only, so loading another page never moves it. Nine is a design
+    judgement about a state cue rather than an arrears figure, not a pagination limit or a research
+    finding.
+- **Repo furniture.** The README opens with `assets/banner.png`, which is checked in beside it.
+  CI runs the two-branch flow and fails when either generated file is stale,
   `packages/api/openapi.json` or `apps/web/src/api/schema.d.ts`; regenerate the second with
   `pnpm --filter @oriel/web api:types`. Deferred work lives on the project board, never in a file
   here. `pnpm branches:tidy` clears merged local branches. **`apps/web` and `packages/db` set
@@ -218,7 +223,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   spec says out and the code serves it tested, and which is why the sidebar keeps a Stats row the
   frontend log says to drop; whether a cascaded session removal writes its own delete event
   (#121); what reserves an id after a permanent delete (#122). Smaller: the undo-to-delete tie
-  (#68), the inbox count (#61), pointers on superseded decision rows (#24), the stale activity
+  (#68), pointers on superseded decision rows (#24), the stale activity
   names waiting on it (#104), what a downgrade promises (#105), the docs root (#7), where urgency
   comes from (#116), and ordering questions #44 to #46. Known gaps with issues: held processing
   drafts are lost when processing fails (#113), no task view returns every open task so the

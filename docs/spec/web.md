@@ -62,9 +62,10 @@ open, and while Focus or Close is open, Tasks stays marked. A row in Views takes
 quieter mark, the text colour alone, when it is the surface you are on. So switching views
 never moves the full mark.
 
-**Counts.** The Inbox row carries a count of unprocessed captures, and **Older is excluded
-from it**, because returning after a gap to a badge reading 200 is what makes people abandon a
-system. No other row carries a count. Separately, a **quiet day-progress readout sits in the
+**Counts.** The Inbox row carries a **bounded count** of unprocessed captures: exact from 1 to 9
+and `9+` beyond, read from the first page only so loading more never moves it [F24]. **Older is
+excluded from it**, because returning after a gap to a badge reading 200 is what makes people
+abandon a system. No other row carries a count. Separately, a **quiet day-progress readout sits in the
 shell**, reading "3 of 7 done" with focus time optional: no streaks, no celebration, no
 colour. It is not a row, which is why it does not break the rule above, and it reads the tasks
 table directly rather than any deferred stats machinery [F14]. It sits in the **persistent screen
