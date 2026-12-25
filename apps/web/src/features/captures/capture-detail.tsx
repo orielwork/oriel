@@ -1,6 +1,6 @@
 import { ArrowLeft, Flame, Trash2, Undo2, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -200,6 +200,8 @@ function CaptureBody({ id, view, onGone }: { id: string; view: CaptureView; onGo
 
 export function CaptureSheet({ id, view }: { id: string | null; view: CaptureView }) {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const q = params.get("q")?.trim() || undefined;
   const shown = useRef<string | null>(null);
   const openedFrom = useRef<HTMLElement | null>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -214,7 +216,7 @@ export function CaptureSheet({ id, view }: { id: string | null; view: CaptureVie
     shown.current = id;
   }
   const subject = shown.current;
-  const close = () => navigate(inboxHref(view), { replace: true });
+  const close = () => navigate(inboxHref(view, undefined, q), { replace: true });
 
   return (
     <Dialog
@@ -264,12 +266,14 @@ export function CaptureSheet({ id, view }: { id: string | null; view: CaptureVie
 
 export function CapturePage({ id, view }: { id: string; view: CaptureView }) {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const q = params.get("q")?.trim() || undefined;
 
   return (
     <div className="flex flex-col gap-4 p-2">
       <div className="flex items-center">
         <Button variant="ghost" size="sm" asChild>
-          <Link to={inboxHref(view)}>
+          <Link to={inboxHref(view, undefined, q)}>
             <ArrowLeft />
             {viewLabels[view]}
           </Link>
@@ -278,7 +282,7 @@ export function CapturePage({ id, view }: { id: string; view: CaptureView }) {
       <CaptureBody
         id={id}
         view={view}
-        onGone={() => navigate(inboxHref(view), { replace: true })}
+        onGone={() => navigate(inboxHref(view, undefined, q), { replace: true })}
       />
     </div>
   );

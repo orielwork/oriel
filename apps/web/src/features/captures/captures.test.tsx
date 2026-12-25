@@ -153,7 +153,7 @@ describe("inbox filter", () => {
         { id: "b", text: "Call dentist", created_at: Date.now() - HOUR },
       ]),
     );
-    renderApp(["/inbox"]);
+    const { router } = renderApp(["/inbox"]);
 
     await inboxList();
     const filter = screen.getByRole("textbox", { name: "Filter loaded rows" });
@@ -163,8 +163,11 @@ describe("inbox filter", () => {
     expect(screen.queryByText("Call dentist")).not.toBeInTheDocument();
     expect(screen.getByText("Filtering loaded rows")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Clear filter" }));
-    expect(screen.getByText("Call dentist")).toBeInTheDocument();
+    await user.click(screen.getByText("Buy milk"));
+    await waitFor(() => {
+      expect(router.state.location.search).toContain("q=milk");
+      expect(router.state.location.search).toContain("capture=a");
+    });
   });
 });
 

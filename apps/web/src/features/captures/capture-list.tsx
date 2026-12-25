@@ -112,15 +112,30 @@ export function CaptureList({ view, selected }: { view: CaptureView; selected: s
   if (visible.length === 0) {
     if (q && captures.length > 0) {
       return (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Inbox />
-            </EmptyMedia>
-            <EmptyTitle>No matches</EmptyTitle>
-            <EmptyDescription>No loaded captures match this filter.</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <div className="flex flex-col gap-2 p-2">
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Inbox />
+              </EmptyMedia>
+              <EmptyTitle>No matches</EmptyTitle>
+              <EmptyDescription>No loaded captures match this filter.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+          {query.hasNextPage ? (
+            <div className="flex justify-center py-2">
+              <Button
+                variant="outline"
+                size="sm"
+                aria-busy={query.isFetchingNextPage}
+                disabled={query.isFetchingNextPage}
+                onClick={() => void query.fetchNextPage()}
+              >
+                Load more
+              </Button>
+            </div>
+          ) : null}
+        </div>
       );
     }
     const { icon: Icon, title, description } = emptyCopy[view];
