@@ -87,7 +87,8 @@ back to the app above them. Switching between the app's rows and the settings se
 animates.
 
 The sidebar's header carries the collapse toggle, search and the capture action, which is
-available from every screen. On a phone the sidebar is behind the drawer, so the screen
+available from every screen. The search control and the `Ctrl K` shortcut open the command
+palette [F25]. On a phone the sidebar is behind the drawer, so the screen
 header carries the capture action as well. The foot carries the session bar and the
 workspace menu. While a session is active the bar shows its elapsed time, its state and **the
 title of the task it is on**, and opens the Focus screen [F05, F11, F21]. The state keeps its
