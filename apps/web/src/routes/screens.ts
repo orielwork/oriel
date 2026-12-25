@@ -22,7 +22,7 @@ export interface ScreenView {
   value: string;
   label: string;
   summary: string;
-  icon?: LucideIcon;
+  icon?: LucideIcon | undefined;
   shortcut?: string;
 }
 
@@ -199,6 +199,32 @@ export const navViews: NavTarget[] = [
   { screen: focusScreen },
   { screen: closeScreen },
 ];
+
+export interface PaletteTarget {
+  key: string;
+  label: string;
+  path: string;
+  icon?: LucideIcon | undefined;
+}
+
+export function paletteTargets(): PaletteTarget[] {
+  const targets: PaletteTarget[] = [];
+  for (const screen of screens) {
+    targets.push({ key: screen.path, label: screen.label, path: screen.path, icon: screen.icon });
+    for (const view of screen.views ?? []) {
+      const path = viewPath(screen, view);
+      if (path !== screen.path) {
+        targets.push({
+          key: `${screen.path}:${view.value}`,
+          label: view.label,
+          path,
+          icon: view.icon,
+        });
+      }
+    }
+  }
+  return targets;
+}
 
 export function screenView(screen: Screen, value: string | null): ScreenView | undefined {
   return screen.views?.find((view) => view.value === value) ?? screen.views?.[0];

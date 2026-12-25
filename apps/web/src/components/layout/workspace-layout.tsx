@@ -14,6 +14,7 @@ import { SidebarContent } from "@/components/sidebar";
 import { Button } from "@/components/ui/button";
 import { CaptureDialog } from "@/features/captures/capture-dialog";
 import { useInboxCount } from "@/features/captures/use-inbox-count";
+import { CommandPalette } from "@/features/command-palette/command-palette";
 import { TaskDialog } from "@/features/tasks/task-dialog";
 import { useWorkspace } from "@/features/workspace/use-workspace";
 import { useExitDelay } from "@/hooks/use-exit-delay";
@@ -196,6 +197,7 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
   const drawerMounted = useExitDelay(!isDesktop && drawerOpen, DRAWER_EXIT_MS);
   const [capturing, setCapturing] = useState(false);
   const [composingTask, setComposingTask] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   useFocusTrap(sidebarRef, !isDesktop && drawerOpen && !capturing && !composingTask, closeSidebar);
   const dialogFrom = useRef<HTMLElement | null>(null);
   const rememberOrigin = (origin?: HTMLElement) => {
@@ -217,7 +219,7 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
   const closeCapture = (open: boolean) => closeDialog(setCapturing, open);
   const closeTask = (open: boolean) => closeDialog(setComposingTask, open);
   const onInbox = current?.path === inboxScreen.path;
-  const search = () => toast("Search arrives with the command palette.");
+  const search = () => setPaletteOpen(true);
   const newTask = (origin?: HTMLElement) => {
     rememberOrigin(origin);
     setComposingTask(true);
@@ -320,6 +322,7 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
 
       <CaptureDialog open={capturing} onOpenChange={closeCapture} />
       <TaskDialog open={composingTask} onOpenChange={closeTask} />
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
 
       <div
         style={{ marginLeft: docked ? width : 0 }}

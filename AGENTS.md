@@ -146,7 +146,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   `apps/server` migrates, seeds `My Workspace`, cleans up, serves the web build at `/` with an SPA
   fallback, and drains on shutdown. **Web:** login, shell, settings, all three capture views, the
   processing form, Tasks and its four views, task detail with steps, Plan mode, the day-progress
-  readout, Focus and the trash. Close is the last placeholder. `pnpm check` is green (579 tests).
+  readout, Focus and the trash. Close is the last placeholder. The sidebar search opens a command palette for screens and views. `pnpm check` is green (583 tests).
 - **Invariants that are easy to break by accident.** Each one cost something to arrive at:
   - **Nothing links a capture to a task, in either direction.** The association is an activity
     row, for analysis only. A foreign key would undo the point of the rebuild.
