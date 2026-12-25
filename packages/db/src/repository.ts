@@ -1896,6 +1896,10 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           }
           await endSession(tx, workspace, active, effectiveAt, effectiveAt);
         }
+        const removedSessions = await tx
+          .select({ id: sessions.id })
+          .from(sessions)
+          .where(and(eq(sessions.workspaceId, workspace.id), eq(sessions.taskId, id)));
         // Steps, sessions and session events all cascade from the task, so nothing is retained,
         // and the cascade reaches live sessions as well as tombstoned ones.
         const rows = await tx
@@ -1913,6 +1917,17 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           at: effectiveAt,
           taskId: id,
         });
+        for (const session of removedSessions) {
+          await tx.insert(activityEvents).values({
+            id: ids.next(),
+            workspaceId: workspace.id,
+            type: "session_deleted",
+            day: workspaceDay(effectiveAt, workspace),
+            at: effectiveAt,
+            sessionId: session.id,
+            taskId: id,
+          });
+        }
         await movePurgeMarker(tx, workspace.id, effectiveAt);
         return { kind: "ok" };
       });

@@ -147,7 +147,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   fallback, and drains on shutdown. **Web:** login, shell, settings, all three capture views, the
   processing form, Tasks and its four views, task detail with steps, Plan mode, the day-progress
   readout, Focus and the trash. Close is the last placeholder. The sidebar search opens a command
-  palette for screens and views and for captures and tasks already loaded in this session. `pnpm check` is green (586 tests).
+  palette for screens and views and for captures and tasks already loaded in this session. `pnpm check` is green (588 tests).
 - **Invariants that are easy to break by accident.** Each one cost something to arrive at:
   - **Nothing links a capture to a task, in either direction.** The association is an activity
     row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -213,7 +213,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   since a menu item unmounts on selection.
 - **Next, in Step order:** the release (#33), which #11 blocks. Nothing else in v0.1 is stepped.
   #64 bulk actions are deferred for v0.1 (D113); the feasible client slices shipped (ellipsis hidden,
-  loaded-row `q` filter). D115 and D116 are decided but not implemented in code yet. **Issue bodies here go stale faster than the code, and #69 was
+  loaded-row `q` filter). D116 is decided but not implemented in code yet (#122). **Issue bodies here go stale faster than the code, and #69 was
   the worst case yet**: it claimed to reverse a decision already reversed in the frontend log,
   was marked blocked by an issue that had closed, and described captures in pre-rebuild
   vocabulary, when most of what it asked for was already built and only needed reaching. #70
@@ -228,7 +228,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   is unbuilt.
 - **Decided this cycle (docs recorded, code may still follow).** #64 bulk actions deferred for v0.1
   (D113). #137 empty-trash endpoint shape decided but implementation deferred (D114). #121 cascaded
-  session removals write one `session_deleted` event per removed session (D115, code pending).
+  session removals now write one `session_deleted` event per removed session (D115 implemented).
   #122 permanent deletes reserve ids with minimal tombstones that survive activity erasure (D116,
   code pending). #101 stats stays in v0.1 and docs reconciled (D117, F26).
 - **Blocked:** the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` cannot push or
