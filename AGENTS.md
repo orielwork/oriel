@@ -174,7 +174,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
     no fraction. Its wording and presentation have to stay on that side of the line.
   - **Reading the day writes nothing**, including the hourly clean-up that runs in middleware
     ahead of every other authenticated request.
-- **Repo furniture.** CI runs the two-branch flow and fails when either generated file is stale,
+- **Repo furniture.** The README opens with `assets/banner.png`, which is checked in beside it. CI runs the two-branch flow and fails when either generated file is stale,
   `packages/api/openapi.json` or `apps/web/src/api/schema.d.ts`; regenerate the second with
   `pnpm --filter @oriel/web api:types`. Deferred work lives on the project board, never in a file
   here. `pnpm branches:tidy` clears merged local branches. **`apps/web` and `packages/db` set
