@@ -126,7 +126,7 @@ in the Tasks header opens that same composer [F23].
 | Task detail | Inbox, Tasks | Title, markdown description, and the ordered **steps**. The first incomplete step is the next action. Steps are added as the work reveals them; the form never asks you to enumerate them |
 | Focus | Sidebar, session bar | Active session on the task's current step, elapsed time, interrupt with a note, break, resume, end, complete the task, and add a step as it is discovered. The current step stands under **Now** with the only Done control, the ones behind it under **Then**, and finished steps are counted rather than listed; adding one is a disclosure, not a standing field [F20] |
 | Close | Sidebar, action on Tasks | Day summary, carry unfinished tasks to future dates, return the rest, close. Renamed from Triage, and its sweep and review controls are gone with the endpoints [F13] |
-| Stats | Sidebar | Daily counts for a chosen date range, read from `GET /v1/stats` [D80, D117] |
+| Stats | Sidebar | Daily stats for a chosen date range from `GET /v1/stats` (screen UI still pending) [D80, D117, F26] |
 | Settings | Workspace menu | Sections, each a view in the URL: General, Appearance, Workspace and Activity |
 | Settings, General | Settings | The browser's session and its token, and logging out |
 | Settings, Appearance | Settings | Theme and motion for this browser, each system, or set by hand [F12] |
