@@ -1,8 +1,10 @@
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
   Info,
+  ListChecks,
   LogOut,
   type LucideIcon,
   PanelLeft,
@@ -176,6 +178,7 @@ interface SidebarContentProps {
   viewsOpen: boolean;
   onViewsOpenChange: (open: boolean) => void;
   onCapture: () => void;
+  onNewTask: () => void;
   onSearch: () => void;
   onNavigate?: (() => void) | undefined;
   onMenuOpenChange?: ((open: boolean) => void) | undefined;
@@ -189,6 +192,7 @@ export function SidebarContent({
   viewsOpen,
   onViewsOpenChange,
   onCapture,
+  onNewTask,
   onSearch,
   onNavigate,
   onMenuOpenChange,
@@ -209,13 +213,43 @@ export function SidebarContent({
 
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <IconAction label="Search" icon={Search} shortcut={SEARCH_SHORTCUT} onClick={onSearch} />
+          {/* The button captures and nothing else, because capture is meant to take seconds and
+              involve no decisions. Choosing a task instead is a decision, so it lives behind the
+              caret where it costs a deliberate second click. */}
           <IconAction
             label="Capture"
             icon={SquarePen}
             shortcut={CAPTURE_SHORTCUT}
             onClick={onCapture}
-            className="border border-border bg-muted/40 text-foreground hover:bg-muted/60"
+            className="rounded-r-none border border-border bg-muted/40 text-foreground hover:bg-muted/60"
           />
+          <DropdownMenu onOpenChange={onMenuOpenChange}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Capture options"
+                    className="-ml-px w-5 rounded-l-none border border-border bg-muted/40 text-foreground hover:bg-muted/60"
+                  >
+                    <ChevronDown className="size-3 text-muted-foreground" />
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent>Capture options</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={onCapture}>
+                <SquarePen />
+                Capture
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onNewTask}>
+                <ListChecks />
+                New task
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
 

@@ -1,7 +1,13 @@
-import { ChevronRight, Ellipsis, Plus, SquarePen } from "lucide-react";
+import { ChevronDown, ChevronRight, Ellipsis, ListChecks, Plus, SquarePen } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DayProgress } from "@/features/close/day-progress";
 import { CAPTURE_SHORTCUT, shortcutLabel } from "@/lib/shortcuts";
@@ -45,6 +51,7 @@ interface ScreenHeaderProps {
   onAction: () => void;
   onQuickActions: () => void;
   onCapture?: (() => void) | undefined;
+  onNewTask?: (() => void) | undefined;
 }
 
 export function ScreenHeader({
@@ -57,6 +64,7 @@ export function ScreenHeader({
   onAction,
   onQuickActions,
   onCapture,
+  onNewTask,
 }: ScreenHeaderProps) {
   const tabs = screen?.views !== undefined && screen.viewsInSidebar !== true;
 
@@ -125,6 +133,37 @@ export function ScreenHeader({
                 </kbd>
               </TooltipContent>
             </Tooltip>
+          ) : null}
+          {/* The phone offers the same split the sidebar does: the button captures, the caret is
+              where choosing a task instead costs a deliberate second tap. */}
+          {onCapture && onNewTask ? (
+            <DropdownMenu>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="-ml-1.5 w-5 shrink-0"
+                      aria-label="Capture options"
+                    >
+                      <ChevronDown className="size-3 text-muted-foreground" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </TooltipTrigger>
+                <TooltipContent>Capture options</TooltipContent>
+              </Tooltip>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={onCapture}>
+                  <SquarePen />
+                  Capture
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={onNewTask}>
+                  <ListChecks />
+                  New task
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : null}
           {screen?.action ? (
             <Button variant="outline" size="sm" className="shrink-0" onClick={onAction}>

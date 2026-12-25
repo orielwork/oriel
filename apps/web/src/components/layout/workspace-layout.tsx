@@ -14,6 +14,7 @@ import { SidebarContent } from "@/components/sidebar";
 import { Button } from "@/components/ui/button";
 import { CaptureDialog } from "@/features/captures/capture-dialog";
 import { useInboxCount } from "@/features/captures/use-inbox-count";
+import { TaskDialog } from "@/features/tasks/task-dialog";
 import { useWorkspace } from "@/features/workspace/use-workspace";
 import { useExitDelay } from "@/hooks/use-exit-delay";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
@@ -194,6 +195,7 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
 
   const drawerMounted = useExitDelay(!isDesktop && drawerOpen, DRAWER_EXIT_MS);
   const [capturing, setCapturing] = useState(false);
+  const [composingTask, setComposingTask] = useState(false);
   useFocusTrap(sidebarRef, !isDesktop && drawerOpen && !capturing, closeSidebar);
   const capturedFrom = useRef<HTMLElement | null>(null);
   const capture = () => {
@@ -211,7 +213,7 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
   };
   const onInbox = current?.path === inboxScreen.path;
   const search = () => toast("Search arrives with the command palette.");
-  const newTask = () => toast("Creating tasks arrives with the Tasks screen.");
+  const newTask = () => setComposingTask(true);
   const quickActions = () => toast("Filters and bulk actions arrive with a later slice.");
   useShortcut(CAPTURE_SHORTCUT, capture);
   useShortcut(SEARCH_SHORTCUT, search);
@@ -256,6 +258,7 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
           viewsOpen={viewsOpen}
           onViewsOpenChange={(open) => update({ viewsOpen: open })}
           onCapture={capture}
+          onNewTask={newTask}
           onSearch={search}
           onNavigate={isDesktop ? closeReveal : closeSidebar}
           onMenuOpenChange={(open) => {
@@ -308,6 +311,7 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
       ) : null}
 
       <CaptureDialog open={capturing} onOpenChange={closeCapture} />
+      <TaskDialog open={composingTask} onOpenChange={setComposingTask} />
 
       <div
         style={{ marginLeft: docked ? width : 0 }}
@@ -325,6 +329,7 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
             count={onInbox && activeView?.value === "inbox" ? inboxCount : undefined}
             onAction={onInbox ? capture : newTask}
             onCapture={!isDesktop && !onInbox ? capture : undefined}
+            onNewTask={!isDesktop && !onInbox ? newTask : undefined}
             onQuickActions={quickActions}
             toggle={
               docked ? null : (
