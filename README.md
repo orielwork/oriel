@@ -1,6 +1,6 @@
 # Oriel
 
-<!-- <img src="assets/banner.png" alt="Oriel" style="width:100%; height:auto; display:block;"> -->
+<img src="assets/banner.png" alt="Oriel" style="width:100%; height:auto; display:block;">
 
 <div>
   <a href="https://github.com/orielwork/oriel/actions/workflows/check.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/orielwork/oriel/check.yml?branch=main&style=for-the-badge" alt="CI status"></a>
