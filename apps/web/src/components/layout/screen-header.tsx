@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Ellipsis, ListChecks, Plus, SquarePen } from "lucide-react";
+import { ChevronDown, ChevronRight, ListChecks, Plus, SquarePen } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
@@ -49,7 +49,6 @@ interface ScreenHeaderProps {
   count?: string | undefined;
   toggle?: ReactNode;
   onAction: () => void;
-  onQuickActions: () => void;
   onCapture?: ((origin?: HTMLElement) => void) | undefined;
   onNewTask?: ((origin?: HTMLElement) => void) | undefined;
 }
@@ -62,7 +61,6 @@ export function ScreenHeader({
   count,
   toggle,
   onAction,
-  onQuickActions,
   onCapture,
   onNewTask,
 }: ScreenHeaderProps) {
@@ -93,23 +91,6 @@ export function ScreenHeader({
           <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
             {count}
           </span>
-        ) : null}
-
-        {screen?.action ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="shrink-0"
-                aria-label="Quick actions"
-                onClick={onQuickActions}
-              >
-                <Ellipsis className="size-4 text-muted-foreground" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Quick actions</TooltipContent>
-          </Tooltip>
         ) : null}
 
         <div className="ml-auto flex min-w-0 shrink items-center gap-2">

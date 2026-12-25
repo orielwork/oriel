@@ -237,7 +237,6 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
     rememberOrigin(origin);
     setComposingTask(true);
   };
-  const quickActions = () => toast("Filters and bulk actions arrive with a later slice.");
   useShortcut(CAPTURE_SHORTCUT, capture);
   useShortcut(SEARCH_SHORTCUT, search);
   useSequence(
@@ -361,7 +360,6 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
             onAction={onInbox ? capture : newTask}
             onCapture={!isDesktop ? capture : undefined}
             onNewTask={!isDesktop ? newTask : undefined}
-            onQuickActions={quickActions}
             toggle={
               docked ? null : (
                 <Button
