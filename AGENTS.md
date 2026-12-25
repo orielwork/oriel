@@ -178,10 +178,6 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
     counted from the first page only, so loading another page never moves it. Nine is a design
     judgement about a state cue rather than an arrears figure, not a pagination limit or a research
     finding.
-  - **The Inbox badge is bounded and independent of browsing.** Exact from 1 to 9, then `9+`,
-    counted from the first page only, so loading another page never moves it. Nine is a design
-    judgement about a state cue rather than an arrears figure, not a pagination limit or a research
-    finding.
 - **Repo furniture.** CI runs the two-branch flow and fails when either generated file is stale,
   `packages/api/openapi.json` or `apps/web/src/api/schema.d.ts`; regenerate the second with
   `pnpm --filter @oriel/web api:types`. Deferred work lives on the project board, never in a file
