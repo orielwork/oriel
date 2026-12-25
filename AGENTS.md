@@ -211,25 +211,25 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   lost reply cannot make a retry create a second task, and global shortcuts yield while a dialog
   or menu is open. Closing either dialog returns focus to the caret when it was opened from one,
   since a menu item unmounts on selection.
-- **Next, in Step order:** the release (#33), which #11 blocks. Nothing else in v0.1 is stepped;
-  #64 (quick actions and filters) remains unstepped and has been re-scoped (#137 blocks bulk
-  actions). The quick-actions ellipsis placeholder is hidden until a real list-level action exists,
-  and Inbox/Tasks can filter loaded rows by text through a URL-backed `q` filter (client-side,
-  loaded records only). **Issue bodies here go stale faster than the code, and #69 was
+- **Next, in Step order:** the release (#33), which #11 blocks. Nothing else in v0.1 is stepped.
+  #64 bulk actions are deferred for v0.1 (D113); the feasible client slices shipped (ellipsis hidden,
+  loaded-row `q` filter). D115 and D116 are decided but not implemented in code yet. **Issue bodies here go stale faster than the code, and #69 was
   the worst case yet**: it claimed to reverse a decision already reversed in the frontend log,
   was marked blocked by an issue that had closed, and described captures in pre-rebuild
   vocabulary, when most of what it asked for was already built and only needed reaching. #70
   named a route that no longer exists. Read the source before the issue, every time.
 - **Open questions, each an issue on the board, none to be settled in code.** Which step changes
   move a task's status (#98); whether a session records the step it opened on (#100), which is
-  why Focus records nothing of the kind; whether `GET /v1/stats` stays in v0.1 (#101), where the
-  spec says out and the code serves it tested, and which is why the sidebar keeps a Stats row the
-  frontend log says to drop; whether a cascaded session removal writes its own delete event
-  (#121); what reserves an id after a permanent delete (#122). Smaller: the undo-to-delete tie
-  (#68), pointers on superseded decision rows (#24), the stale activity
-  names waiting on it (#104), what a downgrade promises (#105), the docs root (#7), where urgency
-  comes from (#116), and ordering questions #44 to #46. Known gaps with issues: held processing
-  drafts are lost when processing fails (#113), no task view returns every open task so the
-  picker misses deferred ones (#114), and step reordering is unbuilt.
+  why Focus records nothing of the kind. Smaller: the undo-to-delete tie (#68), pointers on
+  superseded decision rows (#24), the stale activity names waiting on it (#104), what a downgrade
+  promises (#105), the docs root (#7), where urgency comes from (#116), and ordering questions #44
+  to #46. Known gaps with issues: held processing drafts are lost when processing fails (#113), no
+  task view returns every open task so the picker misses deferred ones (#114), and step reordering
+  is unbuilt.
+- **Decided this cycle (docs recorded, code may still follow).** #64 bulk actions deferred for v0.1
+  (D113). #137 empty-trash endpoint shape decided but implementation deferred (D114). #121 cascaded
+  session removals write one `session_deleted` event per removed session (D115, code pending).
+  #122 permanent deletes reserve ids with minimal tombstones that survive activity erasure (D116,
+  code pending). #101 stats stays in v0.1 and docs reconciled (D117, F26).
 - **Blocked:** the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` cannot push or
   open its pull request (#11). Nothing in the repo can route around it.

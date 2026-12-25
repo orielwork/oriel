@@ -36,11 +36,11 @@ The sidebar has two groups and the workspace menu [F11]:
 
 | Group | Rows |
 | --- | --- |
-| Primary | Inbox, Tasks: the screens you work in |
+| Primary | Inbox, Tasks, Stats: the screens you work in |
 | Views | Older, Processed, Deleted, Backlog, Done, Focus, Close |
 
-**Stats loses its row** along with the screen, which moves past v0.1 [F18]. The monitoring it
-carried is now the day-progress readout below.
+**Stats stays in v0.1** [D117, F26]. Its row stays in the primary group, and the day-progress
+readout below remains the always-visible monitoring in the shell.
 
 The Views group is collapsible and sits below the primary rows. Every row in it is also
 reached from the screen that owns it: Older, Processed and Deleted are views of Inbox,
@@ -126,6 +126,7 @@ in the Tasks header opens that same composer [F23].
 | Task detail | Inbox, Tasks | Title, markdown description, and the ordered **steps**. The first incomplete step is the next action. Steps are added as the work reveals them; the form never asks you to enumerate them |
 | Focus | Sidebar, session bar | Active session on the task's current step, elapsed time, interrupt with a note, break, resume, end, complete the task, and add a step as it is discovered. The current step stands under **Now** with the only Done control, the ones behind it under **Then**, and finished steps are counted rather than listed; adding one is a disclosure, not a standing field [F20] |
 | Close | Sidebar, action on Tasks | Day summary, carry unfinished tasks to future dates, return the rest, close. Renamed from Triage, and its sweep and review controls are gone with the endpoints [F13] |
+| Stats | Sidebar | Daily stats for a chosen date range from `GET /v1/stats` (screen UI still pending) [D80, D117, F26] |
 | Settings | Workspace menu | Sections, each a view in the URL: General, Appearance, Workspace and Activity |
 | Settings, General | Settings | The browser's session and its token, and logging out |
 | Settings, Appearance | Settings | Theme and motion for this browser, each system, or set by hand [F12] |
