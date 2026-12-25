@@ -24,6 +24,7 @@ interface CaptureRowProps {
   onReopen: (capture: Capture) => void;
   onDelete: (capture: Capture) => void;
   onDeleteForever: (capture: Capture) => void;
+  onRestore: (capture: Capture) => void;
 }
 
 export function CaptureRow({
@@ -36,9 +37,11 @@ export function CaptureRow({
   onReopen,
   onDelete,
   onDeleteForever,
+  onRestore,
 }: CaptureRowProps) {
   const processedAt = capture.processed_at;
   const unprocessed = processedAt === null;
+  const inTrash = view === "deleted";
 
   return (
     <li className="group/row flex items-start gap-1">
@@ -71,12 +74,12 @@ export function CaptureRow({
       </Link>
 
       <div className="flex shrink-0 items-center gap-0.5 py-1.5">
-        {unprocessed ? (
+        {unprocessed && !inTrash ? (
           <Button variant="outline" size="xs" onClick={() => onProcess(capture)}>
             Process
           </Button>
         ) : null}
-        {canReopen(capture) ? (
+        {canReopen(capture) && !inTrash ? (
           <Button
             variant="ghost"
             size="xs"
@@ -106,23 +109,41 @@ export function CaptureRow({
             <TooltipContent>Capture actions</TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end">
-            {unprocessed ? (
+            {/* In the trash the row is already deleted, so processing it or deleting it again are
+                not things to offer: what is left is putting it back or finishing the job. */}
+            {inTrash ? (
               <>
-                <DropdownMenuItem onSelect={() => onDismiss(capture)}>
-                  <CircleSlash />
-                  Not relevant
+                <DropdownMenuItem onSelect={() => onRestore(capture)}>
+                  <Undo2 />
+                  Restore
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onSelect={() => onDeleteForever(capture)}>
+                  <Flame />
+                  Delete permanently
+                </DropdownMenuItem>
               </>
-            ) : null}
-            <DropdownMenuItem variant="destructive" onSelect={() => onDelete(capture)}>
-              <Trash2 />
-              Delete
-            </DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onSelect={() => onDeleteForever(capture)}>
-              <Flame />
-              Delete permanently
-            </DropdownMenuItem>
+            ) : (
+              <>
+                {unprocessed ? (
+                  <>
+                    <DropdownMenuItem onSelect={() => onDismiss(capture)}>
+                      <CircleSlash />
+                      Not relevant
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                  </>
+                ) : null}
+                <DropdownMenuItem variant="destructive" onSelect={() => onDelete(capture)}>
+                  <Trash2 />
+                  Delete
+                </DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onSelect={() => onDeleteForever(capture)}>
+                  <Flame />
+                  Delete permanently
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

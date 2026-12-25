@@ -15,6 +15,7 @@ import {
   SlidersHorizontal,
   Sunset,
   Timer,
+  Trash2,
 } from "lucide-react";
 
 export interface ScreenView {
@@ -63,6 +64,13 @@ export const inboxScreen: Screen = {
       summary: "What you have already dealt with, newest first.",
       icon: Check,
       shortcut: "c",
+    },
+    {
+      value: "deleted",
+      label: "Deleted",
+      summary: "Deleted captures and tasks, restorable until retention removes them.",
+      icon: Trash2,
+      shortcut: "x",
     },
   ],
 };

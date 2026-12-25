@@ -2,11 +2,10 @@ import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-q
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
+import { send } from "@/api/send";
 import { type Capture, type CapturePages, type CaptureView, capturesKey } from "./use-captures";
 
 export type Processing = components["schemas"]["CaptureProcessing"];
-
-const UNREACHABLE = "Could not reach the server. The list will refresh in a moment.";
 
 function processedMessage(processing: Processing): string {
   if ("task_id" in processing) {
@@ -25,22 +24,6 @@ function processedMessage(processing: Processing): string {
     return open === 1 ? "Task created, in the backlog." : `${open} tasks created, in the backlog.`;
   }
   return `${open} in the backlog, ${done} recorded as done.`;
-}
-
-// A rejected request answers nothing, so it cannot claim the server refused the change.
-async function send(
-  call: Promise<{ error?: { detail?: string } | undefined }>,
-  refused: string,
-): Promise<void> {
-  let answer: { error?: { detail?: string } | undefined };
-  try {
-    answer = await call;
-  } catch {
-    throw new Error(UNREACHABLE);
-  }
-  if (answer.error) {
-    throw new Error(answer.error.detail ?? refused);
-  }
 }
 
 interface DroppedCapture {
@@ -157,6 +140,27 @@ async function restoreCapture(client: QueryClient, id: string): Promise<void> {
   } finally {
     await client.invalidateQueries({ queryKey: ["captures"] });
   }
+}
+
+// The trash restores by picking a row, so it sends no token: the id it already holds is what
+// identifies the record, and the row leaves the list as it goes back.
+export function useRestoreCapture(view: CaptureView) {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) =>
+      send(
+        api.POST("/v1/captures/{id}/restore", { params: { path: { id } } }),
+        "The capture was not restored.",
+      ),
+    onMutate: (id) => dropCapture(client, view, id),
+    onSuccess: () => toast("Capture restored."),
+    onError: (reason: Error, _id, dropped) => {
+      putBack(client, view, dropped);
+      toast.error(reason.message);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: ["captures"] }),
+  });
 }
 
 // Nothing is retained, so there is no undo to offer and the row must not come back on failure.

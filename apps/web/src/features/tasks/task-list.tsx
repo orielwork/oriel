@@ -1,6 +1,8 @@
 import { CircleCheck, ListChecks, ListTodo, PenLine, TriangleAlert } from "lucide-react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Empty,
   EmptyContent,
@@ -13,8 +15,8 @@ import { useActiveSession } from "@/features/sessions/use-active-session";
 import { useStartSession } from "@/features/sessions/use-session-actions";
 import { focusScreen } from "@/routes/screens";
 import { TaskRow } from "./task-row";
-import { useTaskStatus } from "./use-task-actions";
-import { pagedTasks, type TaskView, useTasks } from "./use-tasks";
+import { useDeleteTaskPermanently, useRestoreTask, useTaskStatus } from "./use-task-actions";
+import { pagedTasks, type Task, type TaskView, useTasks } from "./use-tasks";
 
 const viewLabels: Record<TaskView, string> = {
   planned: "Today",
@@ -91,6 +93,9 @@ export function TaskList({ view, selected }: { view: TaskView; selected: string 
   const start = useStartSession();
   const session = useActiveSession();
   const navigate = useNavigate();
+  const restore = useRestoreTask();
+  const removeForever = useDeleteTaskPermanently();
+  const [confirming, setConfirming] = useState<Task | null>(null);
   // Not knowing whether a session is running is not the same as knowing none is, and a start sent
   // during that gap is the 409 the control exists to avoid.
   const canStart = session.isSuccess && session.data === null && !start.isPending;
@@ -141,6 +146,8 @@ export function TaskList({ view, selected }: { view: TaskView; selected: string 
             onDrop={(subject) => status.mutate({ id: subject.id, action: "drop" })}
             onReopen={(subject) => status.mutate({ id: subject.id, action: "reopen" })}
             onPromote={(subject) => status.mutate({ id: subject.id, action: "promote" })}
+            onRestore={(subject) => restore.mutate(subject.id)}
+            onDeleteForever={setConfirming}
           />
         ))}
       </ul>
@@ -158,6 +165,30 @@ export function TaskList({ view, selected }: { view: TaskView; selected: string 
           </Button>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={confirming !== null}
+        title="Delete permanently?"
+        confirmLabel="Delete permanently"
+        onOpenChange={(open) => {
+          if (!open) {
+            setConfirming(null);
+          }
+        }}
+        onConfirm={() => {
+          if (confirming !== null) {
+            removeForever.mutate(confirming.id);
+            setConfirming(null);
+          }
+        }}
+      >
+        {/* The steps and sessions go with it, so the question names them rather than leaving the
+            user to find out afterwards. */}
+        <p className="text-sm text-muted-foreground">
+          "{confirming?.title}" goes for good, with its steps and any sessions it recorded. This
+          cannot be undone.
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }

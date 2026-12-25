@@ -1,10 +1,11 @@
-import { Check, CircleSlash, Ellipsis, Play, Undo2 } from "lucide-react";
+import { Check, CircleSlash, Ellipsis, Flame, Play, Undo2 } from "lucide-react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -22,6 +23,8 @@ interface TaskRowProps {
   onDrop: (task: Task) => void;
   onReopen: (task: Task) => void;
   onPromote: (task: Task) => void;
+  onRestore: (task: Task) => void;
+  onDeleteForever: (task: Task) => void;
 }
 
 const statusLabels: Record<string, string> = {
@@ -40,8 +43,13 @@ export function TaskRow({
   onDrop,
   onReopen,
   onPromote,
+  onRestore,
+  onDeleteForever,
 }: TaskRowProps) {
-  const open = task.status === "open";
+  // A deleted task keeps the status it was deleted with, so the trash decides what the row
+  // offers rather than the status doing it.
+  const inTrash = task.deleted_at !== null;
+  const open = task.status === "open" && !inTrash;
   const label = statusLabels[task.status];
 
   return (
@@ -81,14 +89,12 @@ export function TaskRow({
       </Link>
 
       <div className="flex shrink-0 items-center gap-0.5 py-1.5">
-        {task.status === "draft" ? (
+        {task.status === "draft" && !inTrash ? (
           <Button variant="outline" size="xs" onClick={() => onPromote(task)}>
             Promote
           </Button>
         ) : null}
-        {/* A deleted task keeps the status it was deleted with, so being open is not enough: a
-            session cannot be started on a row in the trash. */}
-        {open && task.deleted_at === null ? (
+        {open ? (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -130,18 +136,34 @@ export function TaskRow({
             <TooltipContent>Task actions</TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end">
-            {open ? (
-              <DropdownMenuItem onSelect={() => onDrop(task)}>
-                <CircleSlash />
-                Drop
-              </DropdownMenuItem>
-            ) : null}
-            {view === "done" ? (
-              <DropdownMenuItem onSelect={() => onReopen(task)}>
-                <Undo2 />
-                Reopen
-              </DropdownMenuItem>
-            ) : null}
+            {inTrash ? (
+              <>
+                <DropdownMenuItem onSelect={() => onRestore(task)}>
+                  <Undo2 />
+                  Restore
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onSelect={() => onDeleteForever(task)}>
+                  <Flame />
+                  Delete permanently
+                </DropdownMenuItem>
+              </>
+            ) : (
+              <>
+                {open ? (
+                  <DropdownMenuItem onSelect={() => onDrop(task)}>
+                    <CircleSlash />
+                    Drop
+                  </DropdownMenuItem>
+                ) : null}
+                {view === "done" ? (
+                  <DropdownMenuItem onSelect={() => onReopen(task)}>
+                    <Undo2 />
+                    Reopen
+                  </DropdownMenuItem>
+                ) : null}
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
