@@ -57,6 +57,97 @@ const closeDay = (body?: unknown) =>
 const stats = (from: string, to: string) =>
   app.request(`/v1/stats?from=${from}&to=${to}`, authorized());
 
+const closePreview = () => app.request("/v1/close", authorized());
+
+describe("GET /v1/close", () => {
+  it("answers for a day with nothing in it", async () => {
+    const res = await closePreview();
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      day: TODAY,
+      tasks_planned: 0,
+      tasks_done: 0,
+      tasks_dropped: 0,
+      tasks_open: 0,
+    });
+  });
+
+  it("counts the day the way the close records it, split by what each task became", async () => {
+    await createdTask({ title: "Still open", planned_for: TODAY });
+    await createdTask({ title: "Also open", planned_for: TODAY });
+    const done = await createdTask({ title: "Done", planned_for: TODAY });
+    const dropped = await createdTask({ title: "Dropped", planned_for: TODAY });
+    await app.request(`/v1/tasks/${done.id}/complete`, authorized({ method: "POST" }));
+    await app.request(`/v1/tasks/${dropped.id}/drop`, authorized({ method: "POST" }));
+    // Not planned for the day, so it belongs to none of these numbers.
+    await createdTask({ title: "Backlog" });
+
+    const res = await closePreview();
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      day: TODAY,
+      tasks_planned: 4,
+      tasks_done: 1,
+      tasks_dropped: 1,
+      tasks_open: 2,
+    });
+  });
+
+  it("reports tasks_planned as the close reports it, and the open ones as what it would move", async () => {
+    const carried = await createdTask({ title: "Carried", planned_for: TODAY });
+    await createdTask({ title: "Returned", planned_for: TODAY });
+    const done = await createdTask({ title: "Done", planned_for: TODAY });
+    await app.request(`/v1/tasks/${done.id}/complete`, authorized({ method: "POST" }));
+
+    const before = (await (await closePreview()).json()) as {
+      tasks_planned: number;
+      tasks_open: number;
+    };
+    const closed = (await (
+      await closeDay({ tasks: [{ id: carried.id, planned_for: TOMORROW }] })
+    ).json()) as { tasks_planned: number; tasks_carried: number; tasks_returned: number };
+
+    // The preview is the same snapshot the close writes, and the open ones are exactly the pool
+    // the close splits between carried and returned.
+    expect(before.tasks_planned).toBe(closed.tasks_planned);
+    expect(before.tasks_open).toBe(closed.tasks_carried + closed.tasks_returned);
+  });
+
+  it("changes nothing, so the close after it still has the day to act on", async () => {
+    const task = await createdTask({ title: "Still here", planned_for: TODAY });
+
+    await closePreview();
+
+    const after = await app.request(`/v1/tasks/${task.id}`, authorized());
+    await expect(after.json()).resolves.toMatchObject({ planned_for: TODAY, status: "open" });
+    const closed = await closeDay();
+    await expect(closed.json()).resolves.toMatchObject({ tasks_planned: 1, tasks_returned: 1 });
+  });
+
+  it("writes no close event, because nothing was closed", async () => {
+    await createdTask({ title: "Still here", planned_for: TODAY });
+
+    await closePreview();
+
+    // The day reads as closed once a close event exists for it, and reading must not do that.
+    const before = await stats(TODAY, TODAY);
+    await expect(before.json()).resolves.toMatchObject({ stats: [{ day: TODAY, closed: false }] });
+
+    await closeDay();
+
+    const after = await stats(TODAY, TODAY);
+    await expect(after.json()).resolves.toMatchObject({ stats: [{ day: TODAY, closed: true }] });
+  });
+
+  it("refuses an unauthenticated read", async () => {
+    const res = await app.request("/v1/close");
+
+    expect(res.status).toBe(401);
+  });
+});
+
 describe("POST /v1/close", () => {
   it("closes an empty day when no body is sent", async () => {
     const res = await closeDay();

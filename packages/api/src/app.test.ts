@@ -1,7 +1,7 @@
 import { createApp } from "@api/app";
 import { authorized, TEST_NOW, testAdapters } from "@api/testing";
 import type { Adapters } from "@oriel/core";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 let adapters: Adapters;
 
@@ -116,6 +116,25 @@ describe("createApp", () => {
     });
 
     expect(res.status).toBe(413);
+  });
+
+  it("cleans up before an ordinary request", async () => {
+    const cleanup = vi.fn(adapters.repo.cleanup);
+    const app = createApp({ ...adapters, repo: { ...adapters.repo, cleanup } });
+
+    await app.request("/v1/tasks", authorized());
+
+    expect(cleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not clean up before reading the day, which promises to write nothing", async () => {
+    const cleanup = vi.fn(adapters.repo.cleanup);
+    const app = createApp({ ...adapters, repo: { ...adapters.repo, cleanup } });
+
+    const res = await app.request("/v1/close", authorized());
+
+    expect(res.status).toBe(200);
+    expect(cleanup).not.toHaveBeenCalled();
   });
 });
 

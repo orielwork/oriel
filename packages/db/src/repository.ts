@@ -20,6 +20,7 @@ import {
   type CaptureMutation,
   type CaptureProcessed,
   type CloseMutation,
+  type ClosePreview,
   captureState,
   captureTransition,
   DAY_MS,
@@ -1454,6 +1455,31 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         }
         return { kind: "ok", details };
       });
+    },
+
+    async previewClose(workspace, at): Promise<ClosePreview> {
+      const day = workspaceDay(at, workspace);
+      const rows = await db
+        .select({ status: tasks.status, total: sql<number>`count(*)` })
+        .from(tasks)
+        .where(
+          and(
+            eq(tasks.workspaceId, workspace.id),
+            isNull(tasks.deletedAt),
+            eq(tasks.plannedFor, day),
+          ),
+        )
+        .groupBy(tasks.status);
+      const byStatus = new Map(rows.map((row) => [row.status, Number(row.total)]));
+      const total = rows.reduce((sum, row) => sum + Number(row.total), 0);
+
+      return {
+        day,
+        tasksPlanned: total,
+        tasksDone: byStatus.get("done") ?? 0,
+        tasksDropped: byStatus.get("dropped") ?? 0,
+        tasksOpen: byStatus.get("open") ?? 0,
+      };
     },
 
     async closeDay(workspace, carry, at) {

@@ -143,11 +143,11 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   capture/task/session state machines, steps, day and older-list logic, session durations, the
   client-time rule, rank generation and activity types. `packages/db` has
   eight tables, five migrations and the repository. `packages/api` serves workspace, captures,
-  tasks, steps, sessions, close, stats, activity erase and delete/restore, with bearer auth
+  tasks, steps, sessions, close and its preview, stats, activity erase and delete/restore, with bearer auth
   except health and OpenAPI. `apps/server` migrates, seeds `My Workspace`, cleans up, serves the
   web build at `/` with an SPA fallback, and drains on shutdown. **The capture and task surfaces
   are complete over HTTP**: all three processing shapes, the four capture views, clearing
-  Processed, and the six step endpoints. `pnpm check` is green (521 tests).
+  Processed, and the six step endpoints. `pnpm check` is green (535 tests).
 - **Five things that are easy to undo by accident:**
   - **Nothing links a capture to a task, in either direction.** The association lives in an
     activity row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -202,18 +202,40 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   `packages/db` set their own 15s test timeout**, because jsdom with user-event and two starts
   racing for one SQLite file both outlast vitest's 5s default once turbo tests every package at
   once; a timeout there means contention, so raise nothing further without reading the failure.
-- **The day-progress readout has no data source.** "3 of 7 done" needs today's planned tasks and
-  how many are finished, and nothing serves that: the `planned` view is open tasks only, `done`
-  is every finished task with no day filter, and `CloseResult` counts planned, carried and
-  returned but never done. It also cannot come from `POST /v1/close`, which ends the day. So the
-  readout waits on an API decision (#131) while the rename ships without it.
-- **Next, in Step order:** the readout half of Close (#82, waiting on #131), steps during a
-  session (#83), the Deleted view (#69) and capturing a task from the capture control (#70). The
-  release (#33) follows. A task's description and steps (#80), the Tasks screen (#123) and Plan
-  mode (#81) are done. **The Tasks screen was missing from the plan entirely**: #80, #81 and #82
-  all assume it and no issue owned it, so it was filed as #123, built, and the later steps
-  renumbered behind it. The web issues opened before the rebuild (#60, #62, #64, #70) have not
-  been checked against the new flow.
+- **`GET /v1/close` says what closing would record, and closes nothing.** It answers with the
+  day and `tasks_planned` exactly as the close writes them, plus that total split into
+  `tasks_done`, `tasks_dropped` and `tasks_open`, the open ones being the pool a close divides
+  between carried and returned. This is the data source the day-progress readout had none of, and
+  the Close screen needs the same numbers, so the day has one definition rather than two.
+  **Reading it must stay free of side effects**: no close event, no task change, no clean-up, and
+  a test asserts the day does not read as closed afterwards. Focus time is not in it, which the
+  frontend decision calling it optional allows. **The handler writing nothing was not enough**: the
+  hourly clean-up runs in middleware ahead of every authenticated request, so a read of the day
+  could be the request that purged tombstones and cleared payloads. `GET /v1/close` is excluded
+  from that middleware by method and path, with one test proving an ordinary request still cleans
+  up and one proving this one does not, since an exclusion no request exercises is worth nothing.
+- **The day-progress readout lives in the screen header**, because that is the only part of the
+  shell that survives a collapsed sidebar on desktop and a closed drawer on a phone, and always
+  visible is the whole reason it is a readout rather than a screen. **A day with nothing planned
+  gets no fraction at all**: it reads "Nothing planned for today.", never "0 of 0 done", because
+  zero planned is not zero achieved and a fraction implies an expectation that was missed. The
+  count appears only once the day holds a task. **It is feedback on where the day stands, not a
+  progress indicator meant to push towards finishing**, and that is the line its wording and
+  presentation have to stay on. Every task mutation invalidates the readout
+  alongside the lists, through one shared call, so a mutation added later cannot refresh the lists
+  and leave the readout showing a number that is no longer true. **The three invalidations start
+  together**, because each waits for its own refetch and the day read is the slowest and the least
+  urgent: in a row, a stalled read would hold the controls of a task whose write had already
+  landed. **It also polls**, which the lists do not need: the header is never unmounted, so a tab
+  left open past the workspace's day start would otherwise report yesterday until something
+  happened to be written. **The readout is what gives way on a narrow header**, truncating so the
+  capture and action buttons are never the thing pushed past the edge and clipped.
+- **Next, in Step order:** steps during a session (#83), the Deleted view (#69) and capturing a
+  task from the capture control (#70). The release (#33) follows. A task's description and steps
+  (#80), the Tasks screen (#123), Plan mode (#81) and Close (#82) are done. **The Tasks screen was
+  missing from the plan entirely**: #80, #81 and #82 all assume it and no issue owned it, so it
+  was filed as #123, built, and the later steps renumbered behind it. The web issues opened before
+  the rebuild (#60, #62, #64, #70) have not been checked against the new flow.
 - **Deleting is two operations, and both are built.** `DELETE …/permanent` on a capture, a task or
   a session removes it with everything that cascades from it, writes the one delete event, and
   moves the resync marker, which only ever goes forward even when several removals land on the

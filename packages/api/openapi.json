@@ -1260,6 +1260,34 @@
         ],
         "additionalProperties": false
       },
+      "ClosePreview": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "tasks_planned": {
+            "type": "integer"
+          },
+          "tasks_done": {
+            "type": "integer"
+          },
+          "tasks_dropped": {
+            "type": "integer"
+          },
+          "tasks_open": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "tasks_planned",
+          "tasks_done",
+          "tasks_dropped",
+          "tasks_open"
+        ]
+      },
       "Stats": {
         "type": "object",
         "properties": {
@@ -4893,6 +4921,71 @@
           },
           "413": {
             "description": "Request body too large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Request timed out",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Read what closing the day would record",
+        "responses": {
+          "200": {
+            "description": "The day's counts, as the close would record them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosePreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Address not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace no longer exists",
             "content": {
               "application/problem+json": {
                 "schema": {

@@ -27,7 +27,7 @@ export function renderApp(initialEntries: string[] = ["/"]) {
     </ThemeProvider>,
   );
 
-  return { router, ...result };
+  return { router, queryClient, ...result };
 }
 
 // For a hook whose effect is a toast, with no screen that reaches it yet.

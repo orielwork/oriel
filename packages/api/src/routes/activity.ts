@@ -34,6 +34,16 @@ const CloseResultJson = z
   })
   .openapi("CloseResult");
 
+const ClosePreviewJson = z
+  .object({
+    day: z.iso.date(),
+    tasks_planned: z.int(),
+    tasks_done: z.int(),
+    tasks_dropped: z.int(),
+    tasks_open: z.int(),
+  })
+  .openapi("ClosePreview");
+
 const StatsQuery = z.object({
   from: z.iso.date(),
   to: z.iso.date(),
@@ -113,6 +123,23 @@ const closeRoute = createRoute({
     404: problemResponse("The task or workspace does not exist"),
     409: problemResponse("The task cannot be carried from its current day or status"),
     413: problemResponse("Request body too large"),
+    429: problemResponse("Too many requests"),
+    504: problemResponse("Request timed out"),
+  },
+});
+
+const closePreviewRoute = createRoute({
+  method: "get",
+  path: "/close",
+  summary: "Read what closing the day would record",
+  responses: {
+    200: {
+      description: "The day's counts, as the close would record them",
+      content: { "application/json": { schema: ClosePreviewJson } },
+    },
+    401: problemResponse("Missing or invalid token"),
+    403: problemResponse("Address not allowed"),
+    404: problemResponse("The workspace no longer exists"),
     429: problemResponse("Too many requests"),
     504: problemResponse("Request timed out"),
   },
@@ -205,6 +232,21 @@ export function activityRoutes() {
           tasks_planned: result.summary.tasksPlanned,
           tasks_carried: result.summary.tasksCarried,
           tasks_returned: result.summary.tasksReturned,
+        },
+        200,
+      );
+    })
+    .openapi(closePreviewRoute, async (c) => {
+      const { repo, clock } = c.var.adapters;
+      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      const preview = await repo.previewClose(workspace, clock.now());
+      return c.json(
+        {
+          day: preview.day,
+          tasks_planned: preview.tasksPlanned,
+          tasks_done: preview.tasksDone,
+          tasks_dropped: preview.tasksDropped,
+          tasks_open: preview.tasksOpen,
         },
         200,
       );

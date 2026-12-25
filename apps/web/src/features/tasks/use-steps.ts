@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
 import { useAuth } from "@/features/auth/auth-provider";
+import { invalidateTasks } from "./invalidate";
 
 export type Step = components["schemas"]["Step"];
 
@@ -59,8 +60,7 @@ function useStepMutation<T>(
     onError: (reason: Error) => toast.error(reason.message),
     onSettled: async () => {
       await client.invalidateQueries({ queryKey: stepsKey(taskId) });
-      await client.invalidateQueries({ queryKey: ["tasks"] });
-      await client.invalidateQueries({ queryKey: ["task", taskId] });
+      await invalidateTasks(client, taskId);
     },
   });
 }

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/api/client";
+import { invalidateTasks } from "./invalidate";
 
 const UNREACHABLE = "Could not reach the server. The list will refresh in a moment.";
 
@@ -64,8 +65,7 @@ export function useTaskStatus() {
     // The open task detail holds its own cache entry, which would otherwise keep showing the
     // status the row has just changed until it went stale on its own.
     onSettled: async (_result, _error, { id }) => {
-      await client.invalidateQueries({ queryKey: ["tasks"] });
-      await client.invalidateQueries({ queryKey: ["task", id] });
+      await invalidateTasks(client, id);
     },
   });
 }
