@@ -172,7 +172,7 @@ function Activity() {
   return (
     <Section
       title="Activity"
-      description="Every capture, plan, session and triage is logged here, and the daily stats are counted from it. Erasing the log keeps your tasks and clears the history behind the numbers."
+      description="Every capture, plan, session and close is logged here, and the daily stats are counted from it. Erasing the log keeps your tasks and clears the history behind the numbers."
     >
       <p className="text-sm text-muted-foreground">
         The erase action arrives with the rest of the Settings screen, behind a confirmation.
