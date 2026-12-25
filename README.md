@@ -39,10 +39,7 @@ cp .env.example .env    # set ORIEL_TOKEN to a random secret
 pnpm dev
 ```
 
-The API is then on `http://127.0.0.1:8787`, with `/v1/openapi.json` describing
-it. The web client is part of v0.1, and mobile and shell clients follow. A
-container image and a hosted docs site also come
-[later](https://github.com/orgs/orielwork/projects/1).
+The web client runs on `http://127.0.0.1:5173`. The API runs on `http://127.0.0.1:8787`, with `/v1/openapi.json` describing it.
 
 ## Contributing
 
