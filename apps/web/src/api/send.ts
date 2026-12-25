@@ -1,6 +1,6 @@
 const UNREACHABLE = "Could not reach the server. The list will refresh in a moment.";
 
-interface Answer {
+export interface Answer {
   error?: unknown;
   response: Response;
 }

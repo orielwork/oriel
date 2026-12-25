@@ -146,7 +146,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   `apps/server` migrates, seeds `My Workspace`, cleans up, serves the web build at `/` with an SPA
   fallback, and drains on shutdown. **Web:** login, shell, settings, all three capture views, the
   processing form, Tasks and its four views, task detail with steps, Plan mode, the day-progress
-  readout, Focus and the trash. Close is the last placeholder. `pnpm check` is green (578 tests).
+  readout, Focus and the trash. Close is the last placeholder. `pnpm check` is green (579 tests).
 - **Invariants that are easy to break by accident.** Each one cost something to arrive at:
   - **Nothing links a capture to a task, in either direction.** The association is an activity
     row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -227,7 +227,6 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   names waiting on it (#104), what a downgrade promises (#105), the docs root (#7), where urgency
   comes from (#116), and ordering questions #44 to #46. Known gaps with issues: held processing
   drafts are lost when processing fails (#113), no task view returns every open task so the
-  picker misses deferred ones (#114), four copies of the request helper to converge (#134), and
-  step reordering is unbuilt.
+  picker misses deferred ones (#114), and step reordering is unbuilt.
 - **Blocked:** the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` cannot push or
   open its pull request (#11). Nothing in the repo can route around it.
