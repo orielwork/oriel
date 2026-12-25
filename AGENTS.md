@@ -147,7 +147,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   except health and OpenAPI. `apps/server` migrates, seeds `My Workspace`, cleans up, serves the
   web build at `/` with an SPA fallback, and drains on shutdown. **The capture and task surfaces
   are complete over HTTP**: all three processing shapes, the four capture views, clearing
-  Processed, and the six step endpoints. `pnpm check` is green (551 tests).
+  Processed, and the six step endpoints. `pnpm check` is green (553 tests).
 - **Five things that are easy to undo by accident:**
   - **Nothing links a capture to a task, in either direction.** The association lives in an
     activity row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -259,12 +259,20 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   nothing may still have been the one that created it. The shared request helper now decides on
   the response status rather than on the body: an empty error body reads as no error at all, which
   made a refused write look like a successful one.
+- **The session bar names the task it is on**, read from the task rather than carried in the
+  session payload, so renaming a task cannot leave a stale copy travelling with the session. It
+  went on a second line, which the bar grows only once the title has been read, because **the
+  state has to keep its own words**: a dot alone leaves a paused session looking like a running
+  one to anyone who cannot see the colour. The elapsed time stays wall-clock time since the
+  session started, which is what the spec means by elapsed, and the session's controls stay on
+  Focus rather than being repeated in the bar.
 - **Next, in Step order:** the Deleted view (#69) and capturing a task from the capture control
   (#70). The release (#33) follows. A task's description and steps (#80), the Tasks screen
-  (#123), Plan mode (#81), Close (#82) and steps during a session (#83) are done. **The Tasks
-  screen was missing from the plan entirely**: #80, #81 and #82 all assume it and no issue owned
-  it, so it was filed as #123, built, and the later steps renumbered behind it. The web issues
-  opened before the rebuild (#60, #62, #64, #70) have not been checked against the new flow.
+  (#123), Plan mode (#81), Close (#82), steps during a session (#83) and the session bar's task
+  name (#62) are done. The capture views (#78) were already built and the issue is now closed.
+  **The Tasks screen was missing from the plan entirely**: #80, #81 and #82 all assume it and no
+  issue owned it, so it was filed as #123, built, and the later steps renumbered behind it. The
+  web issues opened before the rebuild (#60, #64, #70) have not been checked against the new flow.
   **#69's body is stale twice over**: it is marked blocked by #58, which closed on 2026-12-22, and
   it still describes captures with the pre-rebuild vocabulary. It also reverses the no-Deleted-screen
   clause in the frontend log, so it needs its own pull request.

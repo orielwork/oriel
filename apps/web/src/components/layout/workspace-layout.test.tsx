@@ -6,7 +6,7 @@ import { readSidebarPreference, SIDEBAR_STORAGE_KEY } from "@/lib/sidebar-prefer
 import { rememberToken } from "@/lib/token";
 import { duplicateSequenceKeys } from "@/routes/screens";
 import { matchViewport, renderApp } from "@/test/render";
-import { server } from "@/test/server";
+import { server, sessionFixture, taskFixture } from "@/test/server";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -260,6 +260,44 @@ describe("workspace layout", () => {
     await user.click(bar);
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/focus"));
+  });
+
+  it("names the task the session is on", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      http.get("*/v1/sessions/active", () => HttpResponse.json(sessionFixture({ task_id: "t1" }))),
+      http.get("*/v1/tasks/:id", ({ params }) =>
+        HttpResponse.json(taskFixture({ id: String(params.id), title: "Ring the dentist" })),
+      ),
+    );
+    renderApp(["/inbox"]);
+
+    const bar = await screen.findByRole("link", { name: /In a session/ });
+    // Knowing a session is running without knowing what it is on is the thing this fixes.
+    await waitFor(() => expect(bar).toHaveTextContent("Ring the dentist"));
+  });
+
+  it("still says it is paused once it names the task", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      http.get("*/v1/sessions/active", () =>
+        HttpResponse.json(sessionFixture({ task_id: "t1", state: "break" })),
+      ),
+      http.get("*/v1/tasks/:id", ({ params }) =>
+        HttpResponse.json(taskFixture({ id: String(params.id), title: "Ring the dentist" })),
+      ),
+    );
+    renderApp(["/inbox"]);
+
+    // The task name must not have cost the state its words: a dot alone would leave a paused
+    // session looking like a running one to anyone who cannot see the colour. Asserted after the
+    // title has arrived, since before that the label is there whether it survives the title or not.
+    const bar = await screen.findByRole("link", { name: /session|break/ });
+    await waitFor(() => expect(bar).toHaveTextContent("Ring the dentist"));
+    expect(bar).toHaveTextContent("On a break");
+    expect(bar).not.toHaveTextContent("In a session");
   });
 
   it("sends the workspace root to today", async () => {

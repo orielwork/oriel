@@ -309,7 +309,12 @@ export function SidebarContent({
       </nav>
 
       {session ? (
-        <SessionBar startedAt={session.started_at} state={session.state} onNavigate={onNavigate} />
+        <SessionBar
+          taskId={session.task_id}
+          startedAt={session.started_at}
+          state={session.state}
+          onNavigate={onNavigate}
+        />
       ) : null}
 
       <footer className="flex items-center gap-0.5">
