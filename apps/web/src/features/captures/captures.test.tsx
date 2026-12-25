@@ -70,9 +70,7 @@ describe("inbox list", () => {
     );
     renderApp(["/inbox"]);
 
-    expect(
-      await screen.findByText("The database is busy.", {}, { timeout: 5000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("The database is busy.")).toBeInTheDocument();
     failing = false;
     await user.click(screen.getByRole("button", { name: "Try again" }));
 

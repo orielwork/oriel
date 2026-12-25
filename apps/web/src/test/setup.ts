@@ -1,9 +1,13 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
 import { forgetToken } from "@/lib/token";
 import { server } from "./server";
+
+// A query that retries a failed load does not settle inside the 1s default, and waiting for that
+// belongs here rather than on the one assertion that happens to need it.
+configure({ asyncUtilTimeout: 5000 });
 
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 
