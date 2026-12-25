@@ -146,7 +146,8 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   `apps/server` migrates, seeds `My Workspace`, cleans up, serves the web build at `/` with an SPA
   fallback, and drains on shutdown. **Web:** login, shell, settings, all three capture views, the
   processing form, Tasks and its four views, task detail with steps, Plan mode, the day-progress
-  readout, Focus and the trash. Close is the last placeholder. The sidebar search opens a command palette for screens and views. `pnpm check` is green (584 tests).
+  readout, Focus and the trash. Close is the last placeholder. The sidebar search opens a command
+  palette for screens and views and for captures and tasks already loaded in this session. `pnpm check` is green (586 tests).
 - **Invariants that are easy to break by accident.** Each one cost something to arrive at:
   - **Nothing links a capture to a task, in either direction.** The association is an activity
     row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -211,8 +212,10 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   or menu is open. Closing either dialog returns focus to the caret when it was opened from one,
   since a menu item unmounts on selection.
 - **Next, in Step order:** the release (#33), which #11 blocks. Nothing else in v0.1 is stepped;
-  #60 (command palette) and #64 (quick actions and filters) remain unstepped and have not been
-  checked against the rebuilt flow. **Issue bodies here go stale faster than the code, and #69 was
+  #64 (quick actions and filters) remains unstepped and has not been checked against the rebuilt
+  flow; its issue body is stale (trash exists, no tombstone-token undo, bulk endpoint missing per
+  #137), so re-scope it before coding. #60's remaining follow-up (search loaded captures and tasks
+  in the palette) is in this branch. **Issue bodies here go stale faster than the code, and #69 was
   the worst case yet**: it claimed to reverse a decision already reversed in the frontend log,
   was marked blocked by an issue that had closed, and described captures in pre-rebuild
   vocabulary, when most of what it asked for was already built and only needed reaching. #70
