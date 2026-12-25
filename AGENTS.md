@@ -143,11 +143,11 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   capture/task/session state machines, steps, day and older-list logic, session durations, the
   client-time rule, rank generation and activity types. `packages/db` has
   eight tables, five migrations and the repository. `packages/api` serves workspace, captures,
-  tasks, steps, sessions, close, stats, activity erase and delete/restore, with bearer auth
+  tasks, steps, sessions, close and its preview, stats, activity erase and delete/restore, with bearer auth
   except health and OpenAPI. `apps/server` migrates, seeds `My Workspace`, cleans up, serves the
   web build at `/` with an SPA fallback, and drains on shutdown. **The capture and task surfaces
   are complete over HTTP**: all three processing shapes, the four capture views, clearing
-  Processed, and the six step endpoints. `pnpm check` is green (519 tests).
+  Processed, and the six step endpoints. `pnpm check` is green (525 tests).
 - **Five things that are easy to undo by accident:**
   - **Nothing links a capture to a task, in either direction.** The association lives in an
     activity row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -205,6 +205,15 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   screen was missing from the plan entirely**: #80, #81 and #82 all assume it and no issue owned
   it, so it was filed as #123, built, and the later steps renumbered behind it. The web issues
   opened before the rebuild (#60, #62, #64, #70) have not been checked against the new flow.
+- **`GET /v1/close` says what closing would record, and closes nothing.** It answers with the
+  day and `tasks_planned` exactly as the close writes them, plus that total split into
+  `tasks_done`, `tasks_dropped` and `tasks_open`, the open ones being the pool a close divides
+  between carried and returned. This is the data source the day-progress readout had none of, and
+  the Close screen needs the same numbers, so the day has one definition rather than two.
+  **Reading it must stay free of side effects**: no close event, no task change, no clean-up, and
+  a test asserts the day does not read as closed afterwards. Focus time is not in it, which the
+  frontend decision calling it optional allows. The readout itself still needs the two display
+  calls in #131.
 - **Deleting is two operations, and both are built.** `DELETE …/permanent` on a capture, a task or
   a session removes it with everything that cascades from it, writes the one delete event, and
   moves the resync marker, which only ever goes forward even when several removals land on the

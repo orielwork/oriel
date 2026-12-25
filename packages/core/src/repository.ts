@@ -209,6 +209,16 @@ export interface CloseSummary {
   tasksReturned: number;
 }
 
+// What a close would record if it ran now. `tasksPlanned` is the number the close writes
+// verbatim; the open ones are the pool it would split between carried and returned.
+export interface ClosePreview {
+  day: CalendarDate;
+  tasksPlanned: number;
+  tasksDone: number;
+  tasksDropped: number;
+  tasksOpen: number;
+}
+
 export type CloseMutation =
   | { kind: "ok"; summary: CloseSummary }
   | { kind: "missing-task"; id: string }
@@ -293,6 +303,7 @@ export interface Repository {
     event: SessionEventInput,
     now: number,
   ): Promise<SessionMutation>;
+  previewClose(workspace: Workspace, at: number): Promise<ClosePreview>;
   closeDay(workspace: Workspace, carry: CarryTask[], at: number): Promise<CloseMutation>;
   dailyStats(
     workspaceId: string,

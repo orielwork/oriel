@@ -44,6 +44,7 @@ export type {
   CleanupResult,
   ClearedCaptures,
   CloseMutation,
+  ClosePreview,
   CloseSummary,
   DeleteMutation,
   NewCapture,
