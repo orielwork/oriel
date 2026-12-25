@@ -17,6 +17,7 @@ import {
   useDeleteCapturePermanently,
   useProcessCapture,
   useReopenCapture,
+  useRestoreCapture,
 } from "./use-capture-actions";
 import { type Capture, type CaptureView, pagedCaptures, useCaptures } from "./use-captures";
 
@@ -88,6 +89,7 @@ export function CaptureList({ view, selected }: { view: CaptureView; selected: s
   const reopen = useReopenCapture();
   const remove = useDeleteCapture(view);
   const removeForever = useDeleteCapturePermanently(view);
+  const restore = useRestoreCapture(view);
   const [processing, setProcessing] = useState<Capture | null>(null);
   const [confirming, setConfirming] = useState<Capture | null>(null);
 
@@ -131,6 +133,7 @@ export function CaptureList({ view, selected }: { view: CaptureView; selected: s
             onReopen={(subject) => reopen.mutate(subject.id)}
             onDelete={(subject) => remove.mutate(subject.id)}
             onDeleteForever={setConfirming}
+            onRestore={(subject) => restore.mutate(subject.id)}
           />
         ))}
       </ul>

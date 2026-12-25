@@ -146,7 +146,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   `apps/server` migrates, seeds `My Workspace`, cleans up, serves the web build at `/` with an SPA
   fallback, and drains on shutdown. **Web:** login, shell, settings, all three capture views, the
   processing form, Tasks and its four views, task detail with steps, Plan mode, the day-progress
-  readout and Focus. Close is the last placeholder. `pnpm check` is green (553 tests).
+  readout, Focus and the trash. Close is the last placeholder. `pnpm check` is green (561 tests).
 - **Invariants that are easy to break by accident.** Each one cost something to arrive at:
   - **Nothing links a capture to a task, in either direction.** The association is an activity
     row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -180,13 +180,24 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   here. `pnpm branches:tidy` clears merged local branches. **`apps/web` and `packages/db` set
   their own 15s test timeout**, because jsdom with user-event and two starts racing for one SQLite
   file both outlast vitest's 5s default once turbo tests every package at once; a timeout there
-  means contention, so raise nothing further without reading the failure.
-- **Next, in Step order:** the Deleted view (#69), then capturing a task from the capture control
-  (#70), then the release (#33). **Issue bodies here go stale faster than the code**: #69 is
-  marked blocked by #58, which closed on 2026-12-22, still uses the pre-rebuild capture
-  vocabulary, and reverses the no-Deleted-screen clause in the frontend log, so it needs its own
-  pull request. #70 names the old `/v1/items` route. #60 and #64 have not been checked against the
-  rebuilt flow. Verify any issue against the source before acting on it.
+  means contention, so raise nothing further without reading the failure. **`apps/web` also caps
+  its worker pool at four**: one worker per file on eight cores, beside four other suites, took
+  files that run in four seconds on their own past the timeout. If web tests start timing out
+  again, that cap is the thing to look at, not the timeout.
+- **The trash is one view, not one per kind.** Deleted captures and tasks sit under their own
+  headings in the Deleted view of Inbox, and an empty trash says so once rather than each half
+  answering for itself. A row there offers restore and delete-permanently and nothing else:
+  **a deleted record keeps the status it was deleted with**, so anything keyed off status alone
+  would offer to process a deleted capture or start a session on a deleted task. Restoring sends
+  no token, since picking a row identifies the record. Retention is read from the workspace, so
+  one that purges nothing says exactly that. **Emptying the trash in one action is not built**:
+  the API permanently deletes one named record only, and the bulk shape is a decision (#137).
+- **Next, in Step order:** capturing a task from the capture control (#70), then the release
+  (#33). **Issue bodies here go stale faster than the code, and #69 was the worst case yet**: it
+  claimed to reverse a decision that F13 had already reversed, was marked blocked by an issue
+  that closed on 2026-12-22, and described captures in pre-rebuild vocabulary, when most of what
+  it asked for was already built and only needed reaching. #70 names the old `/v1/items` route.
+  #60 and #64 have not been checked against the rebuilt flow. Read the source before the issue.
 - **Open questions, each an issue on the board, none to be settled in code.** Which step changes
   move a task's status (#98); whether a session records the step it opened on (#100), which is
   why Focus records nothing of the kind; whether `GET /v1/stats` stays in v0.1 (#101), where the

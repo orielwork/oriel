@@ -76,9 +76,10 @@ is never framed as failure, inactivity or a score. The numbers are `tasks_planne
 `tasks_done` from `GET /v1/close` [F19, D112].
 
 Every row has a two-key sequence, `G` then its letter, shown in the row's tooltip: Inbox
-`G then I`, Tasks `G then T`, Older `G then O`, Processed `G then P`, Deleted `G then X`,
-Backlog `G then B`, Done `G then D`, Focus `G then F`, Close `G then C`, Settings
-`G then S` [F08, F13].
+`G then I`, Tasks `G then T`, Older `G then O`, Processed `G then C`, Deleted `G then X`,
+Backlog `G then B`, Done `G then D`, Drafts `G then R`, Stats `G then P`, Focus `G then F`,
+Close `G then E`, Settings `G then S` [F08, F13]. No two rows share a letter, and a test
+fails on any repeat rather than leaving a row with a dead shortcut.
 
 Settings replaces the sidebar's rows with its own sections while it is open, with a way
 back to the app above them. Switching between the app's rows and the settings sections
@@ -108,7 +109,7 @@ offers, not something the composer collects [D93].
 | Inbox | Sidebar | Capture, oldest-first inbox, and processing: **make a task** (with an *already done* tick and a *create more* switch), **Not relevant**, or **add to a task** through a filterable picker [F16, F17] |
 | Inbox, Older view | Sidebar, Inbox | Unprocessed captures past the window. The same actions, deliberately dull, and **not counted** in the Inbox badge |
 | Inbox, Processed view | Sidebar, Inbox | Everything dealt with, **newest first**, with reopen and delete. For undo and checking an original, not for browsing: no badge, no count |
-| Inbox, Deleted view | Sidebar, Inbox | The trash: deleted captures and tasks, restorable indefinitely, with delete-permanently and empty-trash |
+| Inbox, Deleted view | Sidebar, Inbox | The trash: deleted captures and tasks in one view, each under its own heading, restorable indefinitely, with delete-permanently per row. Retention is read from the workspace, and a workspace that purges nothing says so. Emptying the trash in one action waits on an endpoint for it (#137) |
 | Tasks | Sidebar | The day's list, create and edit tasks, reorder, complete, drop, start a session. Drafts live here too, quietly |
 | Tasks, Plan mode | Action on Tasks | The chosen day's list and the candidate pool together. Writes the day, the order and the if-then cue, laid out as a sentence [F13, F15] |
 | Tasks, Backlog view | Sidebar, Tasks | Every open task that is unplanned or planned before the day being looked at, **newest first**, deadlines shown but not sorted on, with a plan-to-today action. A task planned for a later day is deferred rather than unplanned, so it is not here [D90, D111] |
@@ -137,7 +138,7 @@ is carried in the URL beside the view, as `?item=`, so a detail can be reloaded 
 - Deleting shows an undo in the toast. The delete answers `204` with no body, and the
   restore's token is optional, so the undo restores by id and reads nothing back [D108].
   **Past the toast, the Deleted view is how anything is restored**, indefinitely and
-  without a token, since picking a row identifies it [F13]. A session deleted on its own is
+  without a token, since picking a row identifies it [F13, F22]. A session deleted on its own is
   the exception: it is in no list, so it is reversible only while its toast is up. Reversing
   a Clear Processed is the one restore that sends a token, the batch token the clear
   returned, and it restores the trash rows carrying it one by one.

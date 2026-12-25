@@ -1,25 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/api/client";
+import { send } from "@/api/send";
 import { invalidateTasks } from "./invalidate";
-
-const UNREACHABLE = "Could not reach the server. The list will refresh in a moment.";
-
-// A rejected request answers nothing, so it cannot claim the server refused the change.
-async function send(
-  call: Promise<{ error?: { detail?: string } | undefined }>,
-  refused: string,
-): Promise<void> {
-  let answer: { error?: { detail?: string } | undefined };
-  try {
-    answer = await call;
-  } catch {
-    throw new Error(UNREACHABLE);
-  }
-  if (answer.error) {
-    throw new Error(answer.error.detail ?? refused);
-  }
-}
 
 type StatusAction = "complete" | "drop" | "reopen" | "promote";
 
@@ -65,6 +48,43 @@ export function useTaskStatus() {
     // The open task detail holds its own cache entry, which would otherwise keep showing the
     // status the row has just changed until it went stale on its own.
     onSettled: async (_result, _error, { id }) => {
+      await invalidateTasks(client, id);
+    },
+  });
+}
+
+// The trash restores by picking a row, so it sends no token: the id identifies the record, and
+// the task's sessions come back with it.
+export function useRestoreTask() {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) =>
+      send(
+        api.POST("/v1/tasks/{id}/restore", { params: { path: { id } } }),
+        "The task was not restored.",
+      ),
+    onSuccess: () => toast("Task restored."),
+    onError: (reason: Error) => toast.error(reason.message),
+    onSettled: async (_result, _error, id) => {
+      await invalidateTasks(client, id);
+    },
+  });
+}
+
+// Nothing is retained, so there is no undo to offer: the steps and sessions go with it.
+export function useDeleteTaskPermanently() {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) =>
+      send(
+        api.DELETE("/v1/tasks/{id}/permanent", { params: { path: { id } } }),
+        "The task was not deleted.",
+      ),
+    onSuccess: () => toast("Task deleted permanently."),
+    onError: (reason: Error) => toast.error(reason.message),
+    onSettled: async (_result, _error, id) => {
       await invalidateTasks(client, id);
     },
   });

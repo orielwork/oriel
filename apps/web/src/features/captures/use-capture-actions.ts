@@ -159,6 +159,27 @@ async function restoreCapture(client: QueryClient, id: string): Promise<void> {
   }
 }
 
+// The trash restores by picking a row, so it sends no token: the id it already holds is what
+// identifies the record, and the row leaves the list as it goes back.
+export function useRestoreCapture(view: CaptureView) {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) =>
+      send(
+        api.POST("/v1/captures/{id}/restore", { params: { path: { id } } }),
+        "The capture was not restored.",
+      ),
+    onMutate: (id) => dropCapture(client, view, id),
+    onSuccess: () => toast("Capture restored."),
+    onError: (reason: Error, _id, dropped) => {
+      putBack(client, view, dropped);
+      toast.error(reason.message);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: ["captures"] }),
+  });
+}
+
 // Nothing is retained, so there is no undo to offer and the row must not come back on failure.
 export function useDeleteCapturePermanently(view: CaptureView) {
   const client = useQueryClient();
