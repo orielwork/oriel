@@ -17,15 +17,19 @@ ready, plan one day at a time, and work in focused sessions.
 [Quick start](#quick-start) · [Docs](docs/README.md) · [FAQ](docs/faq.md)
 
 
-> **Early development.** Oriel is still taking shape. The API and initial client are under development, and the core workflow is being brought in line with the evolving specification. There is no release to run yet.
-> **Early.** The API serves the whole v0.1 contract, and the web client's shell and
-> inbox work. The capture-to-done flow has since been rebuilt in the spec, so the code
-> is being brought back in line with it. There is no release to run yet.
+> **Early development.** Oriel is still taking shape. The API and initial
+> client are under development, and the core workflow is being brought in line
+> with the evolving research and specification.
 
 ## Quick start
 
-Needs [Bun](https://bun.sh), Node 24 and pnpm. With Nix, `direnv allow` gets you
-all three.
+You need:
+
+- [Bun](https://bun.sh)
+- [Node.js 24](https://nodejs.org/)
+- [pnpm](https://pnpm.io/installation)
+
+With Nix, `direnv allow` gets you all of these.
 
 ```sh
 git clone https://github.com/orielwork/oriel.git
