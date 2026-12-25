@@ -7,8 +7,9 @@ import {
   CommandItem,
   CommandList,
 } from "cmdk";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import type { CapturePages, CaptureView } from "@/features/captures/use-captures";
+import type { Capture, CapturePages, CaptureView } from "@/features/captures/use-captures";
 import type { Task, TaskPages } from "@/features/tasks/use-tasks";
 import { paletteTargets } from "@/routes/screens";
 
@@ -33,45 +34,79 @@ function capturePath(view: CaptureView, id: string): string {
   return `/inbox?${params.toString()}`;
 }
 
+function captureView(capture: Capture): CaptureView {
+  if (capture.deleted_at) {
+    return "deleted";
+  }
+  if (capture.processed_at) {
+    return "processed";
+  }
+  return "inbox";
+}
+
 function loadedCaptures(client: ReturnType<typeof useQueryClient>): CaptureResult[] {
   const seen = new Set<string>();
   const results: CaptureResult[] = [];
+
+  const add = (capture: Capture, view: CaptureView) => {
+    if (seen.has(capture.id)) {
+      return;
+    }
+    seen.add(capture.id);
+    const label = capture.title?.trim() || capture.text.trim();
+    if (label.length === 0) {
+      return;
+    }
+    results.push({ id: capture.id, label, path: capturePath(view, capture.id) });
+  };
+
   for (const [key, data] of client.getQueriesData<CapturePages>({ queryKey: ["captures"] })) {
     const view = (key[1] as { view?: CaptureView } | undefined)?.view ?? "inbox";
     for (const page of data?.pages ?? []) {
       for (const capture of page.captures) {
-        if (seen.has(capture.id)) {
-          continue;
-        }
-        seen.add(capture.id);
-        const label = capture.title?.trim() || capture.text.trim();
-        if (label.length === 0) {
-          continue;
-        }
-        results.push({ id: capture.id, label, path: capturePath(view, capture.id) });
+        add(capture, view);
       }
     }
   }
+
+  for (const [, data] of client.getQueriesData<Capture>({ queryKey: ["capture"] })) {
+    if (data) {
+      add(data, captureView(data));
+    }
+  }
+
   return results;
 }
 
 function loadedTasks(client: ReturnType<typeof useQueryClient>): TaskResult[] {
   const seen = new Set<string>();
   const results: TaskResult[] = [];
+
+  const add = (task: Task) => {
+    if (seen.has(task.id)) {
+      return;
+    }
+    seen.add(task.id);
+    const label = task.title.trim();
+    if (label.length === 0) {
+      return;
+    }
+    results.push({ id: task.id, label, path: `/tasks?task=${encodeURIComponent(task.id)}` });
+  };
+
   for (const [, data] of client.getQueriesData<TaskPages | Task[]>({ queryKey: ["tasks"] })) {
     const entries = Array.isArray(data) ? data : (data?.pages ?? []).flatMap((page) => page.tasks);
     for (const task of entries) {
-      if (seen.has(task.id)) {
-        continue;
-      }
-      seen.add(task.id);
-      const label = task.title.trim();
-      if (label.length === 0) {
-        continue;
-      }
-      results.push({ id: task.id, label, path: `/tasks/${task.id}` });
+      add(task);
     }
   }
+
+  for (const [, data] of client.getQueriesData<Task>({ queryKey: ["task"] })) {
+    if (data) {
+      add(data);
+    }
+  }
+
   return results;
 }
 
@@ -86,6 +121,17 @@ export function CommandPalette({
 }) {
   const navigate = useNavigate();
   const client = useQueryClient();
+  const [, refresh] = useState(0);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    return client.getQueryCache().subscribe(() => {
+      refresh((value) => value + 1);
+    });
+  }, [open, client]);
+
   const captures = open ? loadedCaptures(client) : [];
   const tasks = open ? loadedTasks(client) : [];
   const go = (path: string) => {
@@ -126,7 +172,7 @@ export function CommandPalette({
             {captures.map((capture) => (
               <CommandItem
                 key={`capture:${capture.id}`}
-                value={capture.label}
+                value={`${capture.label} ${capture.id}`}
                 onSelect={() => go(capture.path)}
                 className="flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm outline-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"
               >
@@ -140,7 +186,7 @@ export function CommandPalette({
             {tasks.map((task) => (
               <CommandItem
                 key={`task:${task.id}`}
-                value={task.label}
+                value={`${task.label} ${task.id}`}
                 onSelect={() => go(task.path)}
                 className="flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm outline-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"
               >

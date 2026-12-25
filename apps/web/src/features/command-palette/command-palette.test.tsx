@@ -159,31 +159,30 @@ describe("command palette", () => {
     const user = userEvent.setup();
     const { router, queryClient } = renderApp(["/inbox"]);
 
+    const task = {
+      id: "task-9",
+      title: "Call dentist",
+      status: "open",
+      planned_for: "2026-12-25",
+      rank: "a",
+      deleted_at: null,
+      created_at: 1,
+      updated_at: 1,
+    };
     queryClient.setQueryData(["tasks", { view: "planned", date: null }], {
-      pages: [
-        {
-          tasks: [
-            {
-              id: "task-9",
-              title: "Call dentist",
-              status: "open",
-              planned_for: "2026-12-25",
-              rank: "a",
-              deleted_at: null,
-              created_at: 1,
-              updated_at: 1,
-            },
-          ],
-          next_cursor: null,
-        },
-      ],
+      pages: [{ tasks: [task], next_cursor: null }],
       pageParams: [null],
     } as never);
+    queryClient.setQueryData(["task", "task-9"], task as never);
 
     await user.click(await screen.findByRole("button", { name: "Search" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByText("Call dentist"));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/tasks/task-9"));
+    await waitFor(() =>
+      expect(router.state.location.pathname + router.state.location.search).toBe(
+        "/tasks?task=task-9",
+      ),
+    );
   });
 });
