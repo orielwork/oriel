@@ -77,6 +77,39 @@ describe("inbox list", () => {
     expect(await screen.findByText("Buy milk")).toBeInTheDocument();
   });
 
+  it("shows the count up to nine and overflows past it", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      listOf(
+        Array.from({ length: 9 }, (_, index) => ({ id: `c${index}`, text: `Waiting ${index}` })),
+      ),
+    );
+    renderApp(["/inbox"]);
+
+    const nav = screen.getByRole("navigation", { name: "Screens" });
+    expect(await within(nav).findByRole("link", { name: "Inbox, 9 unprocessed" })).toBeVisible();
+  });
+
+  it("stops counting past the ceiling rather than reporting arrears", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      listOf(
+        Array.from({ length: 23 }, (_, index) => ({ id: `c${index}`, text: `Waiting ${index}` })),
+      ),
+    );
+    renderApp(["/inbox"]);
+
+    // The badge is a cue that something is waiting, not a measure of how far behind you are, so
+    // the exact figure stops at the ceiling.
+    const nav = screen.getByRole("navigation", { name: "Screens" });
+    expect(await within(nav).findByRole("link", { name: "Inbox, 9+ unprocessed" })).toBeVisible();
+    expect(
+      within(nav).queryByRole("link", { name: "Inbox, 23 unprocessed" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("loads the next page from the cursor without moving the count", async () => {
     matchViewport(true);
     const user = userEvent.setup();
@@ -86,7 +119,13 @@ describe("inbox list", () => {
         const cursor = new URL(request.url).searchParams.get("cursor");
         return HttpResponse.json(
           cursor === null
-            ? captureList([{ id: "a", text: "First page" }], "cursor-1")
+            ? captureList(
+                Array.from({ length: 12 }, (_, index) => ({
+                  id: `a${index}`,
+                  text: index === 0 ? "First page" : `Waiting ${index}`,
+                })),
+                "cursor-1",
+              )
             : captureList([{ id: "b", text: "Second page" }]),
         );
       }),
@@ -94,16 +133,16 @@ describe("inbox list", () => {
     renderApp(["/inbox"]);
 
     const nav = screen.getByRole("navigation", { name: "Screens" });
-    expect(await within(nav).findByRole("link", { name: "Inbox, 1+ unprocessed" })).toBeVisible();
+    expect(await within(nav).findByRole("link", { name: "Inbox, 9+ unprocessed" })).toBeVisible();
 
     await user.click(await screen.findByRole("button", { name: "Load more" }));
 
     expect(await screen.findByText("Second page")).toBeInTheDocument();
     // The badge reports what is waiting, not what has been browsed, so a second page leaves it
     // alone. This replaces the earlier contract, where loading the last page turned "1+" into "2".
-    expect(within(nav).getByRole("link", { name: "Inbox, 1+ unprocessed" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Inbox, 9+ unprocessed" })).toBeInTheDocument();
     expect(
-      within(nav).queryByRole("link", { name: "Inbox, 2 unprocessed" }),
+      within(nav).queryByRole("link", { name: "Inbox, 13 unprocessed" }),
     ).not.toBeInTheDocument();
   });
 });
