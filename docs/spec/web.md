@@ -102,6 +102,13 @@ queries refresh when it saves [F11]. **The composer never asks for a title**: ca
 take seconds and involve no decisions, so a title is something collectors set and processing
 offers, not something the composer collects [D93].
 
+**The control is a split one, and the button half never asks a question**: clicking it captures
+and the `C` shortcut captures, while a caret beside it offers Capture or New task. The phone's
+screen-header control carries the same pair. **New task opens a composer over `POST /v1/tasks`
+asking for a title and a first step and nothing else**, since those are what a task cannot be
+open without; a day, a deadline and a cue are decided on the Tasks screen. The `New task` action
+in the Tasks header opens that same composer [F23].
+
 ## 4. Screens
 
 | Screen | Reached from | Does |

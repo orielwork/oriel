@@ -146,7 +146,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   `apps/server` migrates, seeds `My Workspace`, cleans up, serves the web build at `/` with an SPA
   fallback, and drains on shutdown. **Web:** login, shell, settings, all three capture views, the
   processing form, Tasks and its four views, task detail with steps, Plan mode, the day-progress
-  readout, Focus and the trash. Close is the last placeholder. `pnpm check` is green (567 tests).
+  readout, Focus and the trash. Close is the last placeholder. `pnpm check` is green (578 tests).
 - **Invariants that are easy to break by accident.** Each one cost something to arrive at:
   - **Nothing links a capture to a task, in either direction.** The association is an activity
     row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -178,6 +178,10 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
     counted from the first page only, so loading another page never moves it. Nine is a design
     judgement about a state cue rather than an arrears figure, not a pagination limit or a research
     finding.
+  - **The Inbox badge is bounded and independent of browsing.** Exact from 1 to 9, then `9+`,
+    counted from the first page only, so loading another page never moves it. Nine is a design
+    judgement about a state cue rather than an arrears figure, not a pagination limit or a research
+    finding.
 - **Repo furniture.** CI runs the two-branch flow and fails when either generated file is stale,
   `packages/api/openapi.json` or `apps/web/src/api/schema.d.ts`; regenerate the second with
   `pnpm --filter @oriel/web api:types`. Deferred work lives on the project board, never in a file
@@ -200,13 +204,22 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   read from the workspace, so one that purges nothing says exactly that, and it outlives the empty
   state. **Emptying the trash in one action is not built**: the API permanently deletes one named
   record only, and the bulk shape is a decision (#137).
-- **Next, in Step order:** capturing a task from the capture control (#70, up as PR #139), then
-  the release (#33). **Issue bodies here go stale faster than the code, and #69 was the worst case
-  yet**: it claimed to reverse a decision already reversed in the frontend log, was blocked by an
-  issue that closed on 2026-12-22, and described captures in pre-rebuild vocabulary, when most of
-  what it asked for was already built and only needed reaching. #70 names the old `/v1/items`
-  route. #60 and #64 have not been checked against the rebuilt flow. Read the source before the
-  issue.
+- **The capture control is split, and the button half never asks a question.** Clicking it
+  captures and `C` captures; a caret offers Capture or New task, on the phone header too, beside
+  Inbox's New capture action without a second capture button. The task composer asks for a title
+  and a first step and nothing else, which are what a task cannot be open without, and the Tasks
+  header's New task opens the same one. **Capture must stay a fork with no decision in it**: that
+  is the research rule the split exists to keep. The composer sends a client-generated id so a
+  lost reply cannot make a retry create a second task, and global shortcuts yield while a dialog
+  or menu is open. Closing either dialog returns focus to the caret when it was opened from one,
+  since a menu item unmounts on selection.
+- **Next, in Step order:** the release (#33), which #11 blocks. Nothing else in v0.1 is stepped;
+  #60 (command palette) and #64 (quick actions and filters) remain unstepped and have not been
+  checked against the rebuilt flow. **Issue bodies here go stale faster than the code, and #69 was
+  the worst case yet**: it claimed to reverse a decision already reversed in the frontend log,
+  was marked blocked by an issue that had closed, and described captures in pre-rebuild
+  vocabulary, when most of what it asked for was already built and only needed reaching. #70
+  named a route that no longer exists. Read the source before the issue, every time.
 - **Open questions, each an issue on the board, none to be settled in code.** Which step changes
   move a task's status (#98); whether a session records the step it opened on (#100), which is
   why Focus records nothing of the kind; whether `GET /v1/stats` stays in v0.1 (#101), where the
