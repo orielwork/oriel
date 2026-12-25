@@ -112,9 +112,13 @@ describe("the day-progress readout", () => {
         ),
       ),
     );
-    renderApp(["/tasks"]);
+    const { queryClient } = renderApp(["/tasks"]);
 
-    await screen.findByRole("navigation", { name: "Screens" });
+    // The navigation renders whatever the day answers, so waiting for it would assert nothing but
+    // the loading state. Wait for the read to have actually given up.
+    await waitFor(() => expect(queryClient.getQueryState(["close"])?.status).toBe("error"), {
+      timeout: 5_000,
+    });
     expect(screen.queryByText(/done$/)).not.toBeInTheDocument();
     expect(screen.queryByText("Nothing planned for today.")).not.toBeInTheDocument();
   });

@@ -101,7 +101,10 @@ export function createApp(adapters: Adapters, options: HttpOptions = {}) {
 
   let lastCleanupAt = 0;
   app.use("*", async (c, next) => {
-    if (!PUBLIC_PATHS.has(c.req.path)) {
+    // Reading the day answers for what a close would record and writes nothing, so it must not be
+    // the request that happens to carry an hour's retention work.
+    const readsTheDay = c.req.method === "GET" && c.req.path === "/v1/close";
+    if (!PUBLIC_PATHS.has(c.req.path) && !readsTheDay) {
       const now = adapters.clock.now();
       if (now - lastCleanupAt >= 3_600_000) {
         lastCleanupAt = now;

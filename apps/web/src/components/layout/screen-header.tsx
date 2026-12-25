@@ -76,7 +76,7 @@ export function ScreenHeader({
           </div>
         ) : null}
         {title ? (
-          <h1 className="min-w-0 shrink-0 truncate px-1 text-[13px] font-medium text-foreground">
+          <h1 className="min-w-0 shrink truncate px-1 text-[13px] font-medium text-foreground">
             {title}
           </h1>
         ) : null}
@@ -103,12 +103,18 @@ export function ScreenHeader({
           </Tooltip>
         ) : null}
 
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex min-w-0 shrink items-center gap-2">
           <DayProgress />
           {onCapture ? (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label="Capture" onClick={onCapture}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="shrink-0"
+                  aria-label="Capture"
+                  onClick={onCapture}
+                >
                   <SquarePen className="size-4 text-muted-foreground" />
                 </Button>
               </TooltipTrigger>
@@ -121,7 +127,7 @@ export function ScreenHeader({
             </Tooltip>
           ) : null}
           {screen?.action ? (
-            <Button variant="outline" size="sm" onClick={onAction}>
+            <Button variant="outline" size="sm" className="shrink-0" onClick={onAction}>
               <Plus className="size-4" />
               {screen.action}
             </Button>

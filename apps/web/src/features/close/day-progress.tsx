@@ -15,7 +15,7 @@ export function DayProgress() {
     // Only one of the two is ever displayed, so only one is ever announced. The short form is the
     // same neutral statement: a phone header cannot hold the sentence beside a title and a button.
     return (
-      <p className="shrink-0 text-xs text-muted-foreground" title={NOTHING_PLANNED}>
+      <p className="min-w-0 truncate text-xs text-muted-foreground" title={NOTHING_PLANNED}>
         <span className="hidden sm:inline">{NOTHING_PLANNED}</span>
         <span className="sm:hidden">Nothing planned</span>
       </p>
@@ -23,7 +23,7 @@ export function DayProgress() {
   }
 
   return (
-    <p className="shrink-0 text-xs text-muted-foreground tabular-nums">
+    <p className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">
       {data.tasks_done} of {data.tasks_planned} done
     </p>
   );
