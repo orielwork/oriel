@@ -147,7 +147,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   except health and OpenAPI. `apps/server` migrates, seeds `My Workspace`, cleans up, serves the
   web build at `/` with an SPA fallback, and drains on shutdown. **The capture and task surfaces
   are complete over HTTP**: all three processing shapes, the four capture views, clearing
-  Processed, and the six step endpoints. `pnpm check` is green (525 tests).
+  Processed, and the six step endpoints. `pnpm check` is green (533 tests).
 - **Five things that are easy to undo by accident:**
   - **Nothing links a capture to a task, in either direction.** The association lives in an
     activity row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -210,6 +210,14 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   **Reading it must stay free of side effects**: no close event, no task change, no clean-up, and
   a test asserts the day does not read as closed afterwards. Focus time is not in it, which the
   frontend decision calling it optional allows.
+- **The day-progress readout lives in the screen header**, because that is the only part of the
+  shell that survives a collapsed sidebar on desktop and a closed drawer on a phone, and always
+  visible is the whole reason it is a readout rather than a screen. **A day with nothing planned
+  gets no fraction at all**: it reads "Nothing planned for today.", never "0 of 0 done", because
+  zero planned is not zero achieved and a fraction implies an expectation that was missed. The
+  count appears only once the day holds a task. Every task mutation invalidates the readout
+  alongside the lists, through one shared call, so a mutation added later cannot refresh the lists
+  and leave the readout showing a number that is no longer true.
 - **Next, in Step order:** steps during a session (#83), the Deleted view (#69) and capturing a
   task from the capture control (#70). The release (#33) follows. A task's description and steps
   (#80), the Tasks screen (#123), Plan mode (#81) and Close (#82) are done. **The Tasks screen was

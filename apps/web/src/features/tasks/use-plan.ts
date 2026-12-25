@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
+import { invalidateTasks } from "./invalidate";
 
 export type TaskChanges = components["schemas"]["TaskChanges"];
 
@@ -51,8 +52,7 @@ export function usePlanTask(taskId: string) {
     },
     onError: (reason: Error) => toast.error(reason.message),
     onSettled: async () => {
-      await client.invalidateQueries({ queryKey: ["tasks"] });
-      await client.invalidateQueries({ queryKey: ["task", taskId] });
+      await invalidateTasks(client, taskId);
     },
   });
 }

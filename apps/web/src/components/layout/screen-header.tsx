@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { DayProgress } from "@/features/close/day-progress";
 import { CAPTURE_SHORTCUT, shortcutLabel } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { type Screen, type ScreenView, viewPath } from "@/routes/screens";
@@ -102,7 +103,8 @@ export function ScreenHeader({
           </Tooltip>
         ) : null}
 
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <DayProgress />
           {onCapture ? (
             <Tooltip>
               <TooltipTrigger asChild>

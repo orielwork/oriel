@@ -98,6 +98,19 @@ export const handlers = [
     });
   }),
 
+  http.get("*/v1/close", ({ request }) => {
+    if (!authorized(request)) {
+      return unauthorized;
+    }
+    return HttpResponse.json({
+      day: "2026-12-19",
+      tasks_planned: 0,
+      tasks_done: 0,
+      tasks_dropped: 0,
+      tasks_open: 0,
+    });
+  }),
+
   http.get("*/v1/captures", ({ request }) => {
     if (!authorized(request)) {
       return unauthorized;

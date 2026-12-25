@@ -67,7 +67,13 @@ from it**, because returning after a gap to a badge reading 200 is what makes pe
 system. No other row carries a count. Separately, a **quiet day-progress readout sits in the
 shell**, reading "3 of 7 done" with focus time optional: no streaks, no celebration, no
 colour. It is not a row, which is why it does not break the rule above, and it reads the tasks
-table directly rather than any deferred stats machinery [F14].
+table directly rather than any deferred stats machinery [F14]. It sits in the **persistent screen
+header** and stays visible across desktop and mobile layouts, whatever the sidebar or the drawer is
+doing: neither of those is always on screen, and always visible is the whole reason it is a readout
+rather than a screen. **When nothing is planned it shows no fraction**, reading "Nothing planned
+for today." instead; the count appears only once the day holds at least one task, so an empty day
+is never framed as failure, inactivity or a score. The numbers are `tasks_planned` and
+`tasks_done` from `GET /v1/close` [F19, D112].
 
 Every row has a two-key sequence, `G` then its letter, shown in the row's tooltip: Inbox
 `G then I`, Tasks `G then T`, Older `G then O`, Processed `G then P`, Deleted `G then X`,
