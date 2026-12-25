@@ -155,7 +155,8 @@ is carried in the URL beside the view, as `?item=`, so a detail can be reloaded 
 - The Focus screen hides everything that is not the session [F08]. Adding a step mid-session
   has to fit inside that rule rather than widen the screen.
 - No streak counters, guilt copy or overdue styling [D31, F08]. The day-progress readout is
-  monitoring, not a score: it never celebrates and never resets anything [F14].
+  monitoring, not a score: it reports where the day stands rather than pushing the user to
+  finish, and it never celebrates and never resets anything [F14, F19].
 - Text that comes from the user is rendered as text, never as HTML. A task's description is
   markdown, so it is rendered through a sanitising renderer rather than raw [D91].
 
