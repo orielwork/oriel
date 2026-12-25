@@ -119,13 +119,7 @@ describe("inbox list", () => {
         const cursor = new URL(request.url).searchParams.get("cursor");
         return HttpResponse.json(
           cursor === null
-            ? captureList(
-                Array.from({ length: 12 }, (_, index) => ({
-                  id: `a${index}`,
-                  text: index === 0 ? "First page" : `Waiting ${index}`,
-                })),
-                "cursor-1",
-              )
+            ? captureList([{ id: "a", text: "First page" }], "cursor-1")
             : captureList([{ id: "b", text: "Second page" }]),
         );
       }),
@@ -133,16 +127,17 @@ describe("inbox list", () => {
     renderApp(["/inbox"]);
 
     const nav = screen.getByRole("navigation", { name: "Screens" });
-    expect(await within(nav).findByRole("link", { name: "Inbox, 9+ unprocessed" })).toBeVisible();
+    expect(await within(nav).findByRole("link", { name: "Inbox, 1 unprocessed" })).toBeVisible();
 
     await user.click(await screen.findByRole("button", { name: "Load more" }));
 
     expect(await screen.findByText("Second page")).toBeInTheDocument();
-    // The badge reports what is waiting, not what has been browsed, so a second page leaves it
-    // alone. This replaces the earlier contract, where loading the last page turned "1+" into "2".
-    expect(within(nav).getByRole("link", { name: "Inbox, 9+ unprocessed" })).toBeInTheDocument();
+    // One capture per page keeps the ceiling out of this test, so summing loaded pages would
+    // move the badge from 1 to 2 and fail here. This replaces the earlier contract, where
+    // loading the last page turned "1+" into "2".
+    expect(within(nav).getByRole("link", { name: "Inbox, 1 unprocessed" })).toBeInTheDocument();
     expect(
-      within(nav).queryByRole("link", { name: "Inbox, 13 unprocessed" }),
+      within(nav).queryByRole("link", { name: "Inbox, 2 unprocessed" }),
     ).not.toBeInTheDocument();
   });
 });
