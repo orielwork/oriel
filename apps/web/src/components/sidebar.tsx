@@ -12,7 +12,7 @@ import {
   Settings as SettingsIcon,
   SquarePen,
 } from "lucide-react";
-import type { ComponentProps } from "react";
+import { type ComponentProps, useRef } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useInboxCount } from "@/features/captures/use-inbox-count";
@@ -177,8 +177,8 @@ interface SidebarContentProps {
   toggleLabel: string;
   viewsOpen: boolean;
   onViewsOpenChange: (open: boolean) => void;
-  onCapture: () => void;
-  onNewTask: () => void;
+  onCapture: (origin?: HTMLElement) => void;
+  onNewTask: (origin?: HTMLElement) => void;
   onSearch: () => void;
   onNavigate?: (() => void) | undefined;
   onMenuOpenChange?: ((open: boolean) => void) | undefined;
@@ -205,6 +205,9 @@ export function SidebarContent({
   const inboxCount = useInboxCount();
   const session = useActiveSession().data;
   const initial = workspaceName.trim().charAt(0).toUpperCase() || "O";
+  // A menu item unmounts when selected, so focus has to come back to its caret rather than to
+  // the element that was focused when the dialog opened.
+  const caret = useRef<HTMLButtonElement | null>(null);
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 p-2">
@@ -220,7 +223,7 @@ export function SidebarContent({
             label="Capture"
             icon={SquarePen}
             shortcut={CAPTURE_SHORTCUT}
-            onClick={onCapture}
+            onClick={() => onCapture()}
             className="rounded-r-none border border-border bg-muted/40 text-foreground hover:bg-muted/60"
           />
           <DropdownMenu onOpenChange={onMenuOpenChange}>
@@ -228,6 +231,7 @@ export function SidebarContent({
               <TooltipTrigger asChild>
                 <DropdownMenuTrigger asChild>
                   <Button
+                    ref={caret}
                     variant="ghost"
                     size="icon-sm"
                     aria-label="Capture options"
@@ -240,11 +244,11 @@ export function SidebarContent({
               <TooltipContent>Capture options</TooltipContent>
             </Tooltip>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={onCapture}>
+              <DropdownMenuItem onSelect={() => onCapture(caret.current ?? undefined)}>
                 <SquarePen />
                 Capture
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={onNewTask}>
+              <DropdownMenuItem onSelect={() => onNewTask(caret.current ?? undefined)}>
                 <ListChecks />
                 New task
               </DropdownMenuItem>

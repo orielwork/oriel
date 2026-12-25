@@ -1,12 +1,20 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { v7 as uuidv7 } from "uuid";
 import { api } from "@/api/client";
 import { send } from "@/api/send";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { invalidateTasks } from "./invalidate";
+
+interface Submission {
+  id: string;
+  title: string;
+  first_step: string;
+  session: number;
+}
 
 export function TaskDialog({
   open,
@@ -18,22 +26,45 @@ export function TaskDialog({
   const [title, setTitle] = useState("");
   const [firstStep, setFirstStep] = useState("");
   const client = useQueryClient();
+  // The API accepts a client-supplied id on create and returns the existing task when it is
+  // reused, so a lost reply cannot turn a retry into a second task. Both change with each opening,
+  // and the session tells a late success from the composer that has since been reopened.
+  const session = useRef(0);
+  const id = useRef(uuidv7());
+
+  useEffect(() => {
+    if (open) {
+      session.current += 1;
+      id.current = uuidv7();
+    }
+  }, [open]);
 
   const create = useMutation({
-    mutationFn: (task: { title: string; first_step: string }) =>
+    mutationFn: (task: Submission) =>
       send(
-        api.POST("/v1/tasks", { body: { ...task, status: "open" } }),
+        api.POST("/v1/tasks", {
+          body: {
+            id: task.id,
+            title: task.title,
+            first_step: task.first_step,
+            status: "open",
+          },
+        }),
         "The task was not created.",
       ),
-    onSuccess: () => {
-      setTitle("");
-      setFirstStep("");
-      onOpenChange(false);
+    onSuccess: (_data, submitted) => {
+      if (session.current === submitted.session) {
+        setTitle("");
+        setFirstStep("");
+        onOpenChange(false);
+      }
       toast("Task created, in the backlog.");
     },
     onError: (reason: Error) => toast.error(reason.message),
-    onSettled: async () => {
-      await invalidateTasks(client);
+    // The refetch is background work, not part of the write: awaiting it kept the composer's
+    // inputs disabled while the list was still catching up.
+    onSettled: () => {
+      void invalidateTasks(client);
     },
   });
 
@@ -42,7 +73,12 @@ export function TaskDialog({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (ready && !create.isPending) {
-      create.mutate({ title: title.trim(), first_step: firstStep.trim() });
+      create.mutate({
+        id: id.current,
+        title: title.trim(),
+        first_step: firstStep.trim(),
+        session: session.current,
+      });
     }
   }
 

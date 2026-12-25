@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Ellipsis, ListChecks, Plus, SquarePen } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import {
@@ -50,8 +50,8 @@ interface ScreenHeaderProps {
   toggle?: ReactNode;
   onAction: () => void;
   onQuickActions: () => void;
-  onCapture?: (() => void) | undefined;
-  onNewTask?: (() => void) | undefined;
+  onCapture?: ((origin?: HTMLElement) => void) | undefined;
+  onNewTask?: ((origin?: HTMLElement) => void) | undefined;
 }
 
 export function ScreenHeader({
@@ -67,6 +67,7 @@ export function ScreenHeader({
   onNewTask,
 }: ScreenHeaderProps) {
   const tabs = screen?.views !== undefined && screen.viewsInSidebar !== true;
+  const caret = useRef<HTMLButtonElement | null>(null);
 
   return (
     <div className="flex shrink-0 flex-col border-b">
@@ -113,7 +114,7 @@ export function ScreenHeader({
 
         <div className="ml-auto flex min-w-0 shrink items-center gap-2">
           <DayProgress />
-          {onCapture ? (
+          {onCapture && screen?.action === undefined ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -121,7 +122,7 @@ export function ScreenHeader({
                   size="icon-sm"
                   className="shrink-0"
                   aria-label="Capture"
-                  onClick={onCapture}
+                  onClick={() => onCapture?.()}
                 >
                   <SquarePen className="size-4 text-muted-foreground" />
                 </Button>
@@ -134,14 +135,22 @@ export function ScreenHeader({
               </TooltipContent>
             </Tooltip>
           ) : null}
+          {screen?.action ? (
+            <Button variant="outline" size="sm" className="shrink-0" onClick={onAction}>
+              <Plus className="size-4" />
+              {screen.action}
+            </Button>
+          ) : null}
           {/* The phone offers the same split the sidebar does: the button captures, the caret is
-              where choosing a task instead costs a deliberate second tap. */}
-          {onCapture && onNewTask ? (
+              where choosing a task instead costs a deliberate second tap. On Inbox the action
+              button is itself the capture control, so the caret sits beside it. */}
+          {onNewTask ? (
             <DropdownMenu>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <DropdownMenuTrigger asChild>
                     <Button
+                      ref={caret}
                       variant="ghost"
                       size="icon-sm"
                       className="-ml-1.5 w-5 shrink-0"
@@ -154,22 +163,16 @@ export function ScreenHeader({
                 <TooltipContent>Capture options</TooltipContent>
               </Tooltip>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={onCapture}>
+                <DropdownMenuItem onSelect={() => onCapture?.(caret.current ?? undefined)}>
                   <SquarePen />
                   Capture
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={onNewTask}>
+                <DropdownMenuItem onSelect={() => onNewTask(caret.current ?? undefined)}>
                   <ListChecks />
                   New task
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-          ) : null}
-          {screen?.action ? (
-            <Button variant="outline" size="sm" className="shrink-0" onClick={onAction}>
-              <Plus className="size-4" />
-              {screen.action}
-            </Button>
           ) : null}
         </div>
       </div>

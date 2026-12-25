@@ -102,6 +102,9 @@ importers:
       tailwind-merge:
         specifier: 3.7.3
         version: 3.7.3
+      uuid:
+        specifier: 14.0.3
+        version: 14.0.3
     devDependencies:
       '@tailwindcss/vite':
         specifier: 4.3.5
