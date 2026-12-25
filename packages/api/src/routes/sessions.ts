@@ -359,6 +359,9 @@ export function sessionsRoutes() {
       if (result.kind === "id-taken") {
         throw new HTTPException(409, { message: "The session id is already in use" });
       }
+      if (result.kind === "tombstone") {
+        throw new HTTPException(409, { message: "The session id was permanently deleted" });
+      }
       return c.json(toSession(result.details.session), result.created ? 201 : 200);
     })
     .openapi(activeSessionRoute, async (c) => {

@@ -200,6 +200,7 @@ const captureRoute = createRoute({
     ),
     401: problemResponse("Missing or invalid token"),
     404: problemResponse("The workspace no longer exists"),
+    409: problemResponse("The capture id was permanently deleted"),
   },
 });
 
@@ -546,6 +547,9 @@ export function capturesRoutes() {
         createdAt: capturedAt,
         updatedAt: now,
       });
+      if (result.kind === "tombstone") {
+        throw new HTTPException(409, { message: "The capture id was permanently deleted" });
+      }
       return c.json(toCapture(result.capture), result.created ? 201 : 200);
     })
     .openapi(listRoute, async (c) => {

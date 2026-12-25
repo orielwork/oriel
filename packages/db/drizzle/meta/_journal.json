@@ -36,6 +36,13 @@
       "when": 1798120391810,
       "tag": "0004_rename_capture_activity_types",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798224109632,
+      "tag": "0005_abandoned_chronomancer",
+      "breakpoints": true
     }
   ]
 }

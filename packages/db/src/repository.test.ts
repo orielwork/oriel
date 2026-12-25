@@ -96,6 +96,8 @@ describe("captures", () => {
       createdAt,
       updatedAt: NOW,
     });
+    expect(first.kind).toBe("ok");
+    if (first.kind !== "ok") throw new Error("expected ok");
     expect(first.created).toBe(true);
     expect(first.capture).toMatchObject({
       id: "capture-1",
@@ -114,6 +116,8 @@ describe("captures", () => {
       createdAt: NOW,
       updatedAt: NOW,
     });
+    expect(retry.kind).toBe("ok");
+    if (retry.kind !== "ok") throw new Error("expected ok");
     expect(retry.created).toBe(false);
     expect(retry.capture.text).toBe("Hello https://example.com");
 
@@ -2393,5 +2397,105 @@ describe("permanent deletes", () => {
     expect(events.filter((event) => event.type === "session_deleted")).toEqual([
       expect.objectContaining({ type: "session_deleted", sessionId: "session-1" }),
     ]);
+  });
+
+  it("rejects creating a capture with an id that was permanently deleted", async () => {
+    const ws = await workspace();
+    await repo.createCapture(ws, {
+      id: "capture-1",
+      title: null,
+      text: "Secret",
+      source: "http",
+      payload: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+
+    await expect(repo.deleteCapturePermanently(ws, "capture-1", NOW + 1000)).resolves.toEqual({
+      kind: "ok",
+    });
+
+    const retried = await repo.createCapture(ws, {
+      id: "capture-1",
+      title: null,
+      text: "Replacement",
+      source: "http",
+      payload: null,
+      createdAt: NOW + 2000,
+      updatedAt: NOW + 2000,
+    });
+    expect(retried).toEqual({ kind: "tombstone" });
+    await expect(repo.getCapture("ws-1", "capture-1", true)).resolves.toBeNull();
+  });
+
+  it("keeps a delayed permanent delete from removing a replacement and rejects reuse of the id", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task-1"), NOW);
+    await expect(repo.deleteTaskPermanently(ws, "task-1", NOW + 1000)).resolves.toEqual({
+      kind: "ok",
+    });
+
+    const recreated = await repo.createTask(ws, taskDraft("task-1"), NOW + 2000);
+    expect(recreated.kind).toBe("tombstone");
+
+    await expect(repo.deleteTaskPermanently(ws, "task-1", NOW + 3000)).resolves.toEqual({
+      kind: "missing",
+    });
+  });
+
+  it("does not let a delayed session event affect a tombstoned session id", async () => {
+    const ws = await workspace();
+    await repo.createTask(ws, taskDraft("task-1"), NOW);
+    await repo.createSession(
+      ws,
+      { id: "session-1", taskId: "task-1", plannedFocusMinutes: 25, at: NOW },
+      NOW,
+    );
+    await expect(repo.deleteSessionPermanently(ws, "session-1", NOW + MINUTE)).resolves.toEqual({
+      kind: "ok",
+    });
+
+    const recreated = await repo.createSession(
+      ws,
+      { id: "session-1", taskId: "task-1", plannedFocusMinutes: 25, at: NOW + 2 * MINUTE },
+      NOW + 2 * MINUTE,
+    );
+    expect(recreated).toEqual({ kind: "tombstone" });
+
+    await expect(
+      repo.applySessionEvent(
+        ws,
+        "session-1",
+        { type: "end", completeTask: false, at: NOW + 3 * MINUTE },
+        NOW + 3 * MINUTE,
+      ),
+    ).resolves.toEqual({ kind: "missing" });
+  });
+
+  it("keeps tombstones when activity history is erased", async () => {
+    const ws = await workspace();
+    await repo.createCapture(ws, {
+      id: "capture-1",
+      title: null,
+      text: "Gone",
+      source: "http",
+      payload: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    await repo.deleteCapturePermanently(ws, "capture-1", NOW + 1000);
+
+    await repo.eraseActivity("ws-1");
+
+    const retried = await repo.createCapture(ws, {
+      id: "capture-1",
+      title: null,
+      text: "Back",
+      source: "http",
+      payload: null,
+      createdAt: NOW + 2000,
+      updatedAt: NOW + 2000,
+    });
+    expect(retried).toEqual({ kind: "tombstone" });
   });
 });
