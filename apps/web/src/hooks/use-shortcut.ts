@@ -22,6 +22,9 @@ export function useShortcut({ key, mod = false }: Shortcut, handler: () => void)
       if (target?.isContentEditable || typingTags.has(target?.tagName ?? "")) {
         return;
       }
+      if (document.querySelector('[role="dialog"], [role="menu"]') !== null) {
+        return;
+      }
       event.preventDefault();
       latest.current();
     };

@@ -14,6 +14,7 @@ import { SidebarContent } from "@/components/sidebar";
 import { Button } from "@/components/ui/button";
 import { CaptureDialog } from "@/features/captures/capture-dialog";
 import { useInboxCount } from "@/features/captures/use-inbox-count";
+import { TaskDialog } from "@/features/tasks/task-dialog";
 import { useWorkspace } from "@/features/workspace/use-workspace";
 import { useExitDelay } from "@/hooks/use-exit-delay";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
@@ -194,24 +195,33 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
 
   const drawerMounted = useExitDelay(!isDesktop && drawerOpen, DRAWER_EXIT_MS);
   const [capturing, setCapturing] = useState(false);
-  useFocusTrap(sidebarRef, !isDesktop && drawerOpen && !capturing, closeSidebar);
-  const capturedFrom = useRef<HTMLElement | null>(null);
-  const capture = () => {
-    capturedFrom.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const [composingTask, setComposingTask] = useState(false);
+  useFocusTrap(sidebarRef, !isDesktop && drawerOpen && !capturing && !composingTask, closeSidebar);
+  const dialogFrom = useRef<HTMLElement | null>(null);
+  const rememberOrigin = (origin?: HTMLElement) => {
+    dialogFrom.current =
+      origin ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  };
+  const capture = (origin?: HTMLElement) => {
+    rememberOrigin(origin);
     setCapturing(true);
   };
   // Radix runs its own close focus first, so the restore waits a turn to win.
-  const closeCapture = (open: boolean) => {
-    setCapturing(open);
+  const closeDialog = (setOpen: (open: boolean) => void, open: boolean) => {
+    setOpen(open);
     if (!open) {
-      const target = capturedFrom.current;
+      const target = dialogFrom.current;
       window.setTimeout(() => target?.focus(), 0);
     }
   };
+  const closeCapture = (open: boolean) => closeDialog(setCapturing, open);
+  const closeTask = (open: boolean) => closeDialog(setComposingTask, open);
   const onInbox = current?.path === inboxScreen.path;
   const search = () => toast("Search arrives with the command palette.");
-  const newTask = () => toast("Creating tasks arrives with the Tasks screen.");
+  const newTask = (origin?: HTMLElement) => {
+    rememberOrigin(origin);
+    setComposingTask(true);
+  };
   const quickActions = () => toast("Filters and bulk actions arrive with a later slice.");
   useShortcut(CAPTURE_SHORTCUT, capture);
   useShortcut(SEARCH_SHORTCUT, search);
@@ -256,6 +266,7 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
           viewsOpen={viewsOpen}
           onViewsOpenChange={(open) => update({ viewsOpen: open })}
           onCapture={capture}
+          onNewTask={newTask}
           onSearch={search}
           onNavigate={isDesktop ? closeReveal : closeSidebar}
           onMenuOpenChange={(open) => {
@@ -308,6 +319,7 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
       ) : null}
 
       <CaptureDialog open={capturing} onOpenChange={closeCapture} />
+      <TaskDialog open={composingTask} onOpenChange={closeTask} />
 
       <div
         style={{ marginLeft: docked ? width : 0 }}
@@ -324,7 +336,8 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
             view={activeView}
             count={onInbox && activeView?.value === "inbox" ? inboxCount : undefined}
             onAction={onInbox ? capture : newTask}
-            onCapture={!isDesktop && !onInbox ? capture : undefined}
+            onCapture={!isDesktop ? capture : undefined}
+            onNewTask={!isDesktop ? newTask : undefined}
             onQuickActions={quickActions}
             toggle={
               docked ? null : (
