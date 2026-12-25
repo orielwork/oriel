@@ -147,7 +147,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   except health and OpenAPI. `apps/server` migrates, seeds `My Workspace`, cleans up, serves the
   web build at `/` with an SPA fallback, and drains on shutdown. **The capture and task surfaces
   are complete over HTTP**: all three processing shapes, the four capture views, clearing
-  Processed, and the six step endpoints. `pnpm check` is green (535 tests).
+  Processed, and the six step endpoints. `pnpm check` is green (551 tests).
 - **Five things that are easy to undo by accident:**
   - **Nothing links a capture to a task, in either direction.** The association lives in an
     activity row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -191,8 +191,8 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   column answers for its own query, so a failed day is never shown as a day with nothing in it.
   **Triage is now Close**, named and described for the one thing it does, and it no longer shares a
   key sequence with Drafts, which had silently cost Drafts its keyboard route; a test now fails on
-  any repeated key rather than waiting for someone to notice a dead shortcut. Focus and Close are
-  still placeholders. **The sidebar still carries a Stats row
+  any repeated key rather than waiting for someone to notice a dead shortcut. Close is still a
+  placeholder. **The sidebar still carries a Stats row
   the frontend decision log says to drop**, which is left alone because it is the visible half of
   the unsettled question about whether the stats endpoint stays in v0.1 (#101).
 - **Repo furniture:** CI runs the two-branch flow and fails when either generated file is stale,
@@ -230,12 +230,44 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   left open past the workspace's day start would otherwise report yesterday until something
   happened to be written. **The readout is what gives way on a narrow header**, truncating so the
   capture and action buttons are never the thing pushed past the edge and clipped.
-- **Next, in Step order:** steps during a session (#83), the Deleted view (#69) and capturing a
-  task from the capture control (#70). The release (#33) follows. A task's description and steps
-  (#80), the Tasks screen (#123), Plan mode (#81) and Close (#82) are done. **The Tasks screen was
-  missing from the plan entirely**: #80, #81 and #82 all assume it and no issue owned it, so it
-  was filed as #123, built, and the later steps renumbered behind it. The web issues opened before
-  the rebuild (#60, #62, #64, #70) have not been checked against the new flow.
+- **The Focus screen is built, and it is where a session is actually run.** It reads the running
+  session and shows the task, its description and its steps. **The steps are split by what they
+  are for rather than listed**: the first incomplete one stands under Now with the only Done
+  control, the ones behind it sit quietly under Then, and finished ones are counted rather than
+  listed, so a long task cannot turn the screen into the checklist the design excludes.
+  Completing the step under Now advances the next action with no further request, which is the
+  feedback the session exists to give. **Adding a step is a button that reveals one field and
+  closes again**: a field standing open is a list asking to be filled in, which is the planning a
+  session deliberately does not open with. Completing the last step leaves "No step left.", a
+  resting state rather than an error, because the task stays open until the session is ended.
+  Break, resume, interrupt with a note, end, and end-and-complete are all there, and the controls
+  offered follow what the state machine allows, so a paused session is not offered a break.
+  **Nothing started a session before this**, so the task row now carries one, and starting one
+  goes to Focus because the session is the screen. **The control stays shut until the session read
+  has answered**: not knowing whether one is running is not the same as knowing none is, and a
+  start sent in that gap is exactly the refusal the control exists to prevent. A task in the trash
+  is never offered one at all, because deleting keeps the status it was deleted with, so being
+  open is not enough. **Which step a session worked on is not recorded**: that is the open
+  decision in #100, and the issue's claim that it already happens is stale.
+- **Three things the session screen gets right that are easy to undo.** The steps are the one list
+  polled besides the active session, because the screen stays open on them and another client can
+  move them underneath it; the task detail still asks once, so the poll is passed in rather than
+  built into the hook. **A failed refresh keeps what was last read** on the session, the task and
+  the steps alike, since replacing the screen with an error would throw away a step being typed
+  underneath it. **A note sent with an interruption is written as a capture**, so it refreshes the
+  captures as well as the session, settled rather than successful, because a request that answered
+  nothing may still have been the one that created it. The shared request helper now decides on
+  the response status rather than on the body: an empty error body reads as no error at all, which
+  made a refused write look like a successful one.
+- **Next, in Step order:** the Deleted view (#69) and capturing a task from the capture control
+  (#70). The release (#33) follows. A task's description and steps (#80), the Tasks screen
+  (#123), Plan mode (#81), Close (#82) and steps during a session (#83) are done. **The Tasks
+  screen was missing from the plan entirely**: #80, #81 and #82 all assume it and no issue owned
+  it, so it was filed as #123, built, and the later steps renumbered behind it. The web issues
+  opened before the rebuild (#60, #62, #64, #70) have not been checked against the new flow.
+  **#69's body is stale twice over**: it is marked blocked by #58, which closed on 2026-12-22, and
+  it still describes captures with the pre-rebuild vocabulary. It also reverses the no-Deleted-screen
+  clause in the frontend log, so it needs its own pull request.
 - **Deleting is two operations, and both are built.** `DELETE …/permanent` on a capture, a task or
   a session removes it with everything that cascades from it, writes the one delete event, and
   moves the resync marker, which only ever goes forward even when several removals land on the

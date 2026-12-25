@@ -1,4 +1,4 @@
-import { Check, CircleSlash, Ellipsis, Undo2 } from "lucide-react";
+import { Check, CircleSlash, Ellipsis, Play, Undo2 } from "lucide-react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +16,8 @@ interface TaskRowProps {
   task: Task;
   view: TaskView;
   selected: boolean;
+  canStart: boolean;
+  onStart: (task: Task) => void;
   onComplete: (task: Task) => void;
   onDrop: (task: Task) => void;
   onReopen: (task: Task) => void;
@@ -32,6 +34,8 @@ export function TaskRow({
   task,
   view,
   selected,
+  canStart,
+  onStart,
   onComplete,
   onDrop,
   onReopen,
@@ -81,6 +85,26 @@ export function TaskRow({
           <Button variant="outline" size="xs" onClick={() => onPromote(task)}>
             Promote
           </Button>
+        ) : null}
+        {/* A deleted task keeps the status it was deleted with, so being open is not enough: a
+            session cannot be started on a row in the trash. */}
+        {open && task.deleted_at === null ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Start a session on ${task.title}`}
+                // One session runs at a time, so the row refuses rather than letting the server
+                // answer a request the client could already see was going to fail.
+                disabled={!canStart}
+                onClick={() => onStart(task)}
+              >
+                <Play className="text-muted-foreground" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Start a session</TooltipContent>
+          </Tooltip>
         ) : null}
         {open ? (
           <Button variant="outline" size="xs" onClick={() => onComplete(task)}>

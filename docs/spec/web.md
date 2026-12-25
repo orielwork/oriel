@@ -113,7 +113,7 @@ offers, not something the composer collects [D93].
 | Tasks, Backlog view | Sidebar, Tasks | Every open task that is unplanned or planned before the day being looked at, **newest first**, deadlines shown but not sorted on, with a plan-to-today action. A task planned for a later day is deferred rather than unplanned, so it is not here [D90, D111] |
 | Tasks, Done view | Sidebar, Tasks | Tasks already finished or dropped |
 | Task detail | Inbox, Tasks | Title, markdown description, and the ordered **steps**. The first incomplete step is the next action. Steps are added as the work reveals them; the form never asks you to enumerate them |
-| Focus | Sidebar, session bar | Active session on the task's current step, elapsed time, interrupt with a note, break, resume, end, complete the task, and add a step as it is discovered |
+| Focus | Sidebar, session bar | Active session on the task's current step, elapsed time, interrupt with a note, break, resume, end, complete the task, and add a step as it is discovered. The current step stands under **Now** with the only Done control, the ones behind it under **Then**, and finished steps are counted rather than listed; adding one is a disclosure, not a standing field [F20] |
 | Close | Sidebar, action on Tasks | Day summary, carry unfinished tasks to future dates, return the rest, close. Renamed from Triage, and its sweep and review controls are gone with the endpoints [F13] |
 | Settings | Workspace menu | Sections, each a view in the URL: General, Appearance, Workspace and Activity |
 | Settings, General | Settings | The browser's session and its token, and logging out |
@@ -153,7 +153,8 @@ is carried in the URL beside the view, as `?item=`, so a detail can be reloaded 
 - **Undoing a processing replays from the response**, which names the capture and every task
   it created. There is no operation token to hold [D98].
 - The Focus screen hides everything that is not the session [F08]. Adding a step mid-session
-  has to fit inside that rule rather than widen the screen.
+  fits inside that rule rather than widening the screen: a button reveals one field and closes
+  again once the step is written, and completed steps are counted rather than listed [F20].
 - No streak counters, guilt copy or overdue styling [D31, F08]. The day-progress readout is
   monitoring, not a score: it reports where the day stands rather than pushing the user to
   finish, and it never celebrates and never resets anything [F14, F19].

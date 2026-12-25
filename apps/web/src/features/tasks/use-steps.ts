@@ -28,12 +28,15 @@ export function stepsKey(taskId: string) {
   return ["steps", taskId] as const;
 }
 
-export function useSteps(taskId: string) {
+// Polled only where the screen stays open on one task's steps and another client can move them
+// under it, which is the session. A list you are reading rather than working from asks once.
+export function useSteps(taskId: string, pollMs?: number) {
   const { token } = useAuth();
 
   return useQuery({
     queryKey: stepsKey(taskId),
     enabled: token !== null,
+    refetchInterval: pollMs ?? false,
     queryFn: async () => {
       const { data, error } = await api.GET("/v1/tasks/{id}/steps", {
         params: { path: { id: taskId } },

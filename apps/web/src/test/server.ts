@@ -5,6 +5,7 @@ import type { components } from "@/api/schema";
 type Capture = components["schemas"]["Capture"];
 type Task = components["schemas"]["Task"];
 type Step = components["schemas"]["Step"];
+type Session = components["schemas"]["Session"];
 
 function authorized(request: Request): boolean {
   return request.headers.get("Authorization") === "Bearer test-token";
@@ -76,6 +77,23 @@ const baseStep: Step = {
 
 export function stepFixture(overrides: Partial<Step> = {}): Step {
   return { ...baseStep, ...overrides };
+}
+
+const baseSession: Session = {
+  id: "session-1",
+  task_id: "task-1",
+  planned_focus_minutes: 25,
+  state: "focus",
+  started_at: 0,
+  ended_at: null,
+  deleted_at: null,
+  deletion_token: null,
+  created_at: 0,
+  updated_at: 0,
+};
+
+export function sessionFixture(overrides: Partial<Session> = {}): Session {
+  return { ...baseSession, ...overrides };
 }
 
 export const handlers = [
