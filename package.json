@@ -17,7 +17,6 @@
     "typecheck": "turbo run typecheck",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
-    "format": "biome format --write .",
     "check": "pnpm lint && turbo run typecheck test",
     "db:generate": "pnpm --filter @oriel/db db:generate",
     "openapi": "turbo run openapi",
