@@ -215,7 +215,9 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   visible is the whole reason it is a readout rather than a screen. **A day with nothing planned
   gets no fraction at all**: it reads "Nothing planned for today.", never "0 of 0 done", because
   zero planned is not zero achieved and a fraction implies an expectation that was missed. The
-  count appears only once the day holds a task. Every task mutation invalidates the readout
+  count appears only once the day holds a task. **It is feedback on where the day stands, not a
+  progress indicator meant to push towards finishing**, and that is the line its wording and
+  presentation have to stay on. Every task mutation invalidates the readout
   alongside the lists, through one shared call, so a mutation added later cannot refresh the lists
   and leave the readout showing a number that is no longer true.
 - **Next, in Step order:** steps during a session (#83), the Deleted view (#69) and capturing a
