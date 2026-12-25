@@ -39,7 +39,12 @@ cp .env.example .env    # set ORIEL_TOKEN to a random secret
 pnpm dev
 ```
 
-The web client runs on `http://127.0.0.1:5173`. The API runs on `http://127.0.0.1:8787`, with `/v1/openapi.json` describing it.
+The web client runs on `http://127.0.0.1:5173`. The API runs on
+`http://127.0.0.1:8787`, with `/v1/openapi.json` describing it.
+
+## Learn more
+
+See the [docs](docs/README.md) for the specs, decisions, research, and API contract. The [FAQ](docs/faq.md) covers a few common questions.
 
 ## Contributing
 
