@@ -1,4 +1,5 @@
 import { CircleCheck, ListChecks, ListTodo, PenLine, TriangleAlert } from "lucide-react";
+import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -8,6 +9,9 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { useActiveSession } from "@/features/sessions/use-active-session";
+import { useStartSession } from "@/features/sessions/use-session-actions";
+import { focusScreen } from "@/routes/screens";
 import { TaskRow } from "./task-row";
 import { useTaskStatus } from "./use-task-actions";
 import { pagedTasks, type TaskView, useTasks } from "./use-tasks";
@@ -84,6 +88,9 @@ function ListError({ message, onRetry }: { message: string; onRetry: () => void 
 export function TaskList({ view, selected }: { view: TaskView; selected: string | null }) {
   const query = useTasks(view);
   const status = useTaskStatus();
+  const start = useStartSession();
+  const running = useActiveSession().data != null;
+  const navigate = useNavigate();
 
   if (query.isPending) {
     return <Skeleton />;
@@ -119,6 +126,14 @@ export function TaskList({ view, selected }: { view: TaskView; selected: string 
             task={task}
             view={view}
             selected={task.id === selected}
+            sessionRunning={running || start.isPending}
+            // Starting a session is the one action that moves you to another screen, because the
+            // session is the screen: staying on the list would leave the work out of sight.
+            onStart={(subject) =>
+              start.mutate(subject.id, {
+                onSuccess: () => void navigate(focusScreen.path),
+              })
+            }
             onComplete={(subject) => status.mutate({ id: subject.id, action: "complete" })}
             onDrop={(subject) => status.mutate({ id: subject.id, action: "drop" })}
             onReopen={(subject) => status.mutate({ id: subject.id, action: "reopen" })}
