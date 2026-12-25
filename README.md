@@ -1,5 +1,3 @@
-# Oriel
-
 <img src="assets/banner.png" alt="Oriel" style="width:100%; height:auto; display:block;">
 
 <div>
@@ -10,19 +8,21 @@
 
 <br/>
 
-Capture anything, turn it into a next step, and actually do it.
+Turn intentions into action.
 
-Oriel is an open-source, self-hostable server for getting things done. Capture
-without thinking, process in a batch, plan one day at a time, then work a
-session.
+Oriel is an open-source, self-hostable system designed to help you turn
+intentions into action. Capture without interruption, process when you're
+ready, plan one day at a time, and work in focused sessions.
 
-[Spec](docs/spec/v0.1.md) · [Web spec](docs/spec/web.md) · [Decisions](docs/decisions.md) · [Frontend decisions](docs/frontend-decisions.md) · [API contract](packages/api/openapi.json) · [Research](docs/research.md) · [Security](SECURITY.md)
+[Quick start](#quick-start) · [Docs](docs/README.md) · [FAQ](docs/faq.md)
 
+
+> **Early development.** Oriel is still taking shape. The API and initial client are under development, and the core workflow is being brought in line with the evolving specification. There is no release to run yet.
 > **Early.** The API serves the whole v0.1 contract, and the web client's shell and
 > inbox work. The capture-to-done flow has since been rebuilt in the spec, so the code
 > is being brought back in line with it. There is no release to run yet.
 
-## Getting started
+## Quick start
 
 Needs [Bun](https://bun.sh), Node 24 and pnpm. With Nix, `direnv allow` gets you
 all three.
