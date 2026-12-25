@@ -27,9 +27,12 @@ describe("command palette", () => {
       "Settings",
       "Older",
       "Processed",
+      "Deleted",
+      "Today",
       "Backlog",
       "Done",
       "Drafts",
+      "General",
       "Appearance",
       "Workspace",
       "Activity",
@@ -59,6 +62,20 @@ describe("command palette", () => {
       expect(within(dialog).queryByText("Inbox")).not.toBeInTheDocument();
     });
     expect(await within(dialog).findByText("Stats")).toBeInTheDocument();
+  });
+
+  it("shows an empty state when nothing matches", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const user = userEvent.setup();
+    renderApp(["/tasks"]);
+
+    await user.click(await screen.findByRole("button", { name: "Search" }));
+    const dialog = await screen.findByRole("dialog");
+
+    await user.type(within(dialog).getByPlaceholderText("Search..."), "zzzzzz");
+
+    expect(await within(dialog).findByText("No results found.")).toBeInTheDocument();
   });
 
   it("opens from the search shortcut", async () => {

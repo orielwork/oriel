@@ -209,18 +209,25 @@ export interface PaletteTarget {
 
 export function paletteTargets(): PaletteTarget[] {
   const targets: PaletteTarget[] = [];
+  const seen = new Set<string>();
+  const add = (target: PaletteTarget) => {
+    const id = `${target.label}\u0000${target.path}`;
+    if (seen.has(id)) {
+      return;
+    }
+    seen.add(id);
+    targets.push(target);
+  };
+
   for (const screen of screens) {
-    targets.push({ key: screen.path, label: screen.label, path: screen.path, icon: screen.icon });
+    add({ key: screen.path, label: screen.label, path: screen.path, icon: screen.icon });
     for (const view of screen.views ?? []) {
-      const path = viewPath(screen, view);
-      if (path !== screen.path) {
-        targets.push({
-          key: `${screen.path}:${view.value}`,
-          label: view.label,
-          path,
-          icon: view.icon,
-        });
-      }
+      add({
+        key: `${screen.path}:${view.value}`,
+        label: view.label,
+        path: viewPath(screen, view),
+        icon: view.icon,
+      });
     }
   }
   return targets;

@@ -198,7 +198,11 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
   const [capturing, setCapturing] = useState(false);
   const [composingTask, setComposingTask] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  useFocusTrap(sidebarRef, !isDesktop && drawerOpen && !capturing && !composingTask, closeSidebar);
+  useFocusTrap(
+    sidebarRef,
+    !isDesktop && drawerOpen && !capturing && !composingTask && !paletteOpen,
+    closeSidebar,
+  );
   const dialogFrom = useRef<HTMLElement | null>(null);
   const rememberOrigin = (origin?: HTMLElement) => {
     dialogFrom.current =
@@ -213,13 +217,22 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
     setOpen(open);
     if (!open) {
       const target = dialogFrom.current;
-      window.setTimeout(() => target?.focus(), 0);
+      window.setTimeout(() => {
+        if (target instanceof HTMLElement) {
+          target.focus();
+        }
+      }, 0);
     }
   };
   const closeCapture = (open: boolean) => closeDialog(setCapturing, open);
   const closeTask = (open: boolean) => closeDialog(setComposingTask, open);
+  const closePalette = (open: boolean) => closeDialog(setPaletteOpen, open);
   const onInbox = current?.path === inboxScreen.path;
-  const search = () => setPaletteOpen(true);
+  const search = (origin?: HTMLElement) => {
+    rememberOrigin(origin);
+    setDrawerOpen(false);
+    setPaletteOpen(true);
+  };
   const newTask = (origin?: HTMLElement) => {
     rememberOrigin(origin);
     setComposingTask(true);
@@ -322,7 +335,14 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
 
       <CaptureDialog open={capturing} onOpenChange={closeCapture} />
       <TaskDialog open={composingTask} onOpenChange={closeTask} />
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={closePalette}
+        onNavigate={(path) => {
+          setDrawerOpen(false);
+          navigate(path);
+        }}
+      />
 
       <div
         style={{ marginLeft: docked ? width : 0 }}
