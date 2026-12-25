@@ -1,6 +1,79 @@
-import { CommandDialog, CommandEmpty, CommandInput, CommandItem, CommandList } from "cmdk";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "cmdk";
 import { useNavigate } from "react-router";
+import type { CapturePages, CaptureView } from "@/features/captures/use-captures";
+import type { Task, TaskPages } from "@/features/tasks/use-tasks";
 import { paletteTargets } from "@/routes/screens";
+
+interface CaptureResult {
+  id: string;
+  label: string;
+  path: string;
+}
+
+interface TaskResult {
+  id: string;
+  label: string;
+  path: string;
+}
+
+function capturePath(view: CaptureView, id: string): string {
+  const params = new URLSearchParams();
+  if (view !== "inbox") {
+    params.set("view", view);
+  }
+  params.set("capture", id);
+  return `/inbox?${params.toString()}`;
+}
+
+function loadedCaptures(client: ReturnType<typeof useQueryClient>): CaptureResult[] {
+  const seen = new Set<string>();
+  const results: CaptureResult[] = [];
+  for (const [key, data] of client.getQueriesData<CapturePages>({ queryKey: ["captures"] })) {
+    const view = (key[1] as { view?: CaptureView } | undefined)?.view ?? "inbox";
+    for (const page of data?.pages ?? []) {
+      for (const capture of page.captures) {
+        if (seen.has(capture.id)) {
+          continue;
+        }
+        seen.add(capture.id);
+        const label = capture.title?.trim() || capture.text.trim();
+        if (label.length === 0) {
+          continue;
+        }
+        results.push({ id: capture.id, label, path: capturePath(view, capture.id) });
+      }
+    }
+  }
+  return results;
+}
+
+function loadedTasks(client: ReturnType<typeof useQueryClient>): TaskResult[] {
+  const seen = new Set<string>();
+  const results: TaskResult[] = [];
+  for (const [, data] of client.getQueriesData<TaskPages | Task[]>({ queryKey: ["tasks"] })) {
+    const entries = Array.isArray(data) ? data : (data?.pages ?? []).flatMap((page) => page.tasks);
+    for (const task of entries) {
+      if (seen.has(task.id)) {
+        continue;
+      }
+      seen.add(task.id);
+      const label = task.title.trim();
+      if (label.length === 0) {
+        continue;
+      }
+      results.push({ id: task.id, label, path: `/tasks/${task.id}` });
+    }
+  }
+  return results;
+}
 
 export function CommandPalette({
   open,
@@ -12,6 +85,13 @@ export function CommandPalette({
   onNavigate?: ((path: string) => void) | undefined;
 }) {
   const navigate = useNavigate();
+  const client = useQueryClient();
+  const captures = open ? loadedCaptures(client) : [];
+  const tasks = open ? loadedTasks(client) : [];
+  const go = (path: string) => {
+    (onNavigate ?? navigate)(path);
+    onOpenChange(false);
+  };
 
   return (
     <CommandDialog
@@ -29,20 +109,50 @@ export function CommandPalette({
         <CommandEmpty className="px-3 py-6 text-center text-sm text-muted-foreground">
           No results found.
         </CommandEmpty>
-        {paletteTargets().map((target) => (
-          <CommandItem
-            key={target.key}
-            value={target.label}
-            onSelect={() => {
-              (onNavigate ?? navigate)(target.path);
-              onOpenChange(false);
-            }}
-            className="flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm outline-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"
-          >
-            {target.label}
-          </CommandItem>
-        ))}
+        <CommandGroup heading="Screens">
+          {paletteTargets().map((target) => (
+            <CommandItem
+              key={target.key}
+              value={target.label}
+              onSelect={() => go(target.path)}
+              className="flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm outline-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"
+            >
+              {target.label}
+            </CommandItem>
+          ))}
+        </CommandGroup>
+        {captures.length > 0 ? (
+          <CommandGroup heading="Captures">
+            {captures.map((capture) => (
+              <CommandItem
+                key={`capture:${capture.id}`}
+                value={capture.label}
+                onSelect={() => go(capture.path)}
+                className="flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm outline-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"
+              >
+                <span className="truncate">{capture.label}</span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ) : null}
+        {tasks.length > 0 ? (
+          <CommandGroup heading="Tasks">
+            {tasks.map((task) => (
+              <CommandItem
+                key={`task:${task.id}`}
+                value={task.label}
+                onSelect={() => go(task.path)}
+                className="flex cursor-default items-center gap-2 rounded-md px-2 py-2 text-sm outline-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"
+              >
+                <span className="truncate">{task.label}</span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ) : null}
       </CommandList>
+      <p className="border-t px-3 py-2 text-xs text-muted-foreground">
+        Searches screens, views, and captures and tasks already loaded in this session.
+      </p>
     </CommandDialog>
   );
 }
