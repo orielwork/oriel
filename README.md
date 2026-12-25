@@ -8,18 +8,18 @@
 
 <br/>
 
-Turn intentions into action.
+**Turn intentions into action.**
 
-Oriel is an open-source, self-hostable system designed to help you turn
-intentions into action. Capture without interruption, process when you're
-ready, plan one day at a time, and work in focused sessions.
+Oriel is an open-source, self-hostable productivity system. Capture without
+interruption, process when you're ready, plan one day at a time, and work in
+focused sessions.
 
 [Quick start](#quick-start) · [Docs](docs/README.md) · [FAQ](docs/faq.md)
 
 
-> **Early development.** Oriel is still taking shape. The API and initial
-> client are under development, and the core workflow is being brought in line
-> with the evolving research and specification.
+> **Early development**. Oriel is still taking shape. The API and initial web
+> client are in place, but the core capture-to-done workflow is being rebuilt
+> to match the latest specification.
 
 ## Quick start
 
@@ -44,7 +44,8 @@ The web client runs on `http://127.0.0.1:5173`. The API runs on
 
 ## Learn more
 
-See the [docs](docs/README.md) for the specs, decisions, research, and API contract. The [FAQ](docs/faq.md) covers a few common questions.
+See the [docs](docs/README.md) for the specs, decisions, research, and
+information. The [FAQ](docs/faq.md) covers a few common questions.
 
 ## Contributing
 
@@ -57,7 +58,9 @@ Issues and pull requests are welcome:
 - Browse issues tagged [`good first issue`](https://github.com/orielwork/oriel/labels/good%20first%20issue)
   if you're looking for a place to start.
 
-Thank you to everyone who has contributed to Oriel. Every contribution moves
+## Contributors
+
+Thank you to everyone who has contributed to oriel. Every contribution moves
 the project forward and is genuinely appreciated.
 
 <a href="https://github.com/orielwork/oriel/graphs/contributors">

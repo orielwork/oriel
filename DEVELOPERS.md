@@ -8,7 +8,7 @@
     - [Clone the repo](#clone-the-repo)
     - [Install workspace dependencies](#install-workspace-dependencies)
     - [Environment variables](#environment-variables)
-    - [Running the server](#running-the-server)
+    - [Running locally](#running-locally)
   - [Project structure](#project-structure)
   - [Testing](#testing)
   - [Linting and type checking](#linting-and-type-checking)
@@ -111,47 +111,60 @@ names itself and the server refuses to start.
 To work against hosted SQLite instead of a local file, set
 `ORIEL_DATABASE_URL=libsql://…` and `ORIEL_DATABASE_AUTH_TOKEN`.
 
-### Running the server
+### Running locally
 
-Start the API server in watch mode:
+Start the server and web client in watch mode:
 
 ```sh
 pnpm dev
 ```
 
-The server listens on `http://127.0.0.1:8787` by default and reloads on
-changes. The health check is at `GET /v1/health` and the OpenAPI document is at
+This runs `turbo run dev`, which starts:
+
+- the API server on `http://127.0.0.1:8787` (Bun, reloads on changes)
+- the web client on `http://127.0.0.1:5173` (Vite, proxies `/v1` to the API)
+
+The health check is at `GET /v1/health` and the OpenAPI document is at
 `GET /v1/openapi.json`. Logs are JSON; `ORIEL_LOG_FORMAT=pretty` makes them
 readable in a terminal.
 
-After changing a route, regenerate the committed contract:
+After changing a route, regenerate the committed contract and web types:
 
 ```sh
 pnpm openapi
+pnpm --filter @oriel/web api:types
 ```
 
-To build the server bundle:
+Commit `packages/api/openapi.json` and `apps/web/src/api/schema.d.ts` in the
+same change.
+
+To build:
 
 ```sh
 pnpm build
 ```
 
-The bundle is `apps/server/dist/index.js`, with the migrations copied beside it in
-`apps/server/dist/drizzle`.
+This builds the web client and the server bundle. The server bundle is
+`apps/server/dist/index.js`, with migrations and the web build copied into
+`apps/server/dist/`.
 
 ## Project structure
 
 ```
 oriel/
 ├── apps/
-│   └── server/         # @oriel/server: Bun entry point, config, wiring
+│   ├── server/         # @oriel/server: Bun entry point, config, wiring
+│   └── web/            # @oriel/web: React web client (Vite, Tailwind, TanStack Query)
 ├── packages/
 │   ├── core/           # @oriel/core: domain types, state machines, day/duration logic (pure, no I/O)
 │   ├── db/             # @oriel/db: Drizzle schema, migrations, SQLite repository
 │   └── api/            # @oriel/api: Hono routes, Zod schemas, OpenAPI, createApp(adapters)
 ├── docs/
-│   ├── spec/           # product and API spec
-│   ├── decisions.md    # settled decisions and their reasons
+│   ├── README.md       # docs index
+│   ├── faq.md          # common questions
+│   ├── spec/           # product and API specs
+│   ├── decisions.md    # backend and product decisions
+│   ├── frontend-decisions.md
 │   └── research.md     # evidence behind the product behaviour
 └── assets/             # images the README and the docs point at
 ```
@@ -214,8 +227,7 @@ pnpm db:generate
 ```
 
 The server applies pending migrations on every start, so after generating one,
-restarting `pnpm dev` is enough. The repository itself is still being built out;
-see [AGENTS.md](./AGENTS.md) for the current status.
+restarting `pnpm dev` is enough.
 
 ## Managing dependencies
 
