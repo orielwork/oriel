@@ -179,17 +179,20 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   incomplete one marked as the next action. Steps are added one at a time, from a field that asks
   for the next thing and never for a list, and can be edited in place, completed, uncompleted and
   deleted. The renderer emits no raw HTML, so a description carries no markup into the page and
-  needs no separate sanitiser. **Plan mode shows the day being planned and its candidates
-  together**, both read for that date, so the backlog of tomorrow holds today's tasks and the
-  size of a day is visible before it is committed to. Arranging sends position intent and the
-  server generates the index, so no rank is typed or sent. Writes for one task are serialised,
-  because the cue saves on Enter and on blur and two quick edits would otherwise land out of
-  order with nothing to catch it. **The planner re-reads the day as it opens**: nothing refetches
-  the workspace on its own, so a tab left open past midnight would otherwise plan into yesterday.
-  A cue follows a value changed elsewhere unless it is being edited, since the row survives a
-  refetch and blur would write the old text back over the new one. Each column answers for its own
-  query, so a failed day is never shown as a day with nothing in it. Focus and Triage are
-  placeholders. **The sidebar still carries a Stats row
+  needs no separate sanitiser. Step reordering is still to come. **Plan mode shows the day being
+  planned and its candidates together**, both read for that date, so the backlog of tomorrow holds
+  today's tasks and the size of a day is visible before it is committed to. Arranging sends
+  position intent and the server generates the index, so no rank is typed or sent. Writes for one
+  task are serialised, because the cue saves on Enter and on blur and two quick edits would
+  otherwise land out of order with nothing to catch it. **The planner re-reads the day as it
+  opens**: nothing refetches the workspace on its own, so a tab left open past midnight would
+  otherwise plan into yesterday. A cue follows a value changed elsewhere unless it is being edited,
+  since the row survives a refetch and blur would write the old text back over the new one. Each
+  column answers for its own query, so a failed day is never shown as a day with nothing in it.
+  **Triage is now Close**, named and described for the one thing it does, and it no longer shares a
+  key sequence with Drafts, which had silently cost Drafts its keyboard route; a test now fails on
+  any repeated key rather than waiting for someone to notice a dead shortcut. Focus and Close are
+  still placeholders. **The sidebar still carries a Stats row
   the frontend decision log says to drop**, which is left alone because it is the visible half of
   the unsettled question about whether the stats endpoint stays in v0.1 (#101).
 - **Repo furniture:** CI runs the two-branch flow and fails when either generated file is stale,
@@ -199,12 +202,6 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   `packages/db` set their own 15s test timeout**, because jsdom with user-event and two starts
   racing for one SQLite file both outlast vitest's 5s default once turbo tests every package at
   once; a timeout there means contention, so raise nothing further without reading the failure.
-- **Next, in Step order:** a task's description and steps (#80), Plan mode and reordering (#81),
-  Close with the day-progress readout (#82), steps during a session (#83), the Deleted view (#69)
-  and capturing a task from the capture control (#70). The release (#33) follows. **The Tasks
-  screen was missing from the plan entirely**: #80, #81 and #82 all assume it and no issue owned
-  it, so it was filed as #123, built, and the later steps renumbered behind it. The web issues
-  opened before the rebuild (#60, #62, #64, #70) have not been checked against the new flow.
 - **`GET /v1/close` says what closing would record, and closes nothing.** It answers with the
   day and `tasks_planned` exactly as the close writes them, plus that total split into
   `tasks_done`, `tasks_dropped` and `tasks_open`, the open ones being the pool a close divides
@@ -212,8 +209,13 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   the Close screen needs the same numbers, so the day has one definition rather than two.
   **Reading it must stay free of side effects**: no close event, no task change, no clean-up, and
   a test asserts the day does not read as closed afterwards. Focus time is not in it, which the
-  frontend decision calling it optional allows. The readout itself still needs the two display
-  calls in #131.
+  frontend decision calling it optional allows.
+- **Next, in Step order:** steps during a session (#83), the Deleted view (#69) and capturing a
+  task from the capture control (#70). The release (#33) follows. A task's description and steps
+  (#80), the Tasks screen (#123), Plan mode (#81) and Close (#82) are done. **The Tasks screen was
+  missing from the plan entirely**: #80, #81 and #82 all assume it and no issue owned it, so it
+  was filed as #123, built, and the later steps renumbered behind it. The web issues opened before
+  the rebuild (#60, #62, #64, #70) have not been checked against the new flow.
 - **Deleting is two operations, and both are built.** `DELETE …/permanent` on a capture, a task or
   a session removes it with everything that cascades from it, writes the one delete event, and
   moves the resync marker, which only ever goes forward even when several removals land on the
