@@ -77,7 +77,7 @@ describe("inbox list", () => {
     expect(await screen.findByText("Buy milk")).toBeInTheDocument();
   });
 
-  it("loads the next page from the cursor and caps the count until then", async () => {
+  it("loads the next page from the cursor without moving the count", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
@@ -99,7 +99,12 @@ describe("inbox list", () => {
     await user.click(await screen.findByRole("button", { name: "Load more" }));
 
     expect(await screen.findByText("Second page")).toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: "Inbox, 2 unprocessed" })).toBeInTheDocument();
+    // The badge reports what is waiting, not what has been browsed, so a second page leaves it
+    // alone. This replaces the earlier contract, where loading the last page turned "1+" into "2".
+    expect(within(nav).getByRole("link", { name: "Inbox, 1+ unprocessed" })).toBeInTheDocument();
+    expect(
+      within(nav).queryByRole("link", { name: "Inbox, 2 unprocessed" }),
+    ).not.toBeInTheDocument();
   });
 });
 
