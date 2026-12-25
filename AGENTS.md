@@ -147,7 +147,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   except health and OpenAPI. `apps/server` migrates, seeds `My Workspace`, cleans up, serves the
   web build at `/` with an SPA fallback, and drains on shutdown. **The capture and task surfaces
   are complete over HTTP**: all three processing shapes, the four capture views, clearing
-  Processed, and the six step endpoints. `pnpm check` is green (546 tests).
+  Processed, and the six step endpoints. `pnpm check` is green (551 tests).
 - **Five things that are easy to undo by accident:**
   - **Nothing links a capture to a task, in either direction.** The association lives in an
     activity row, for analysis only. A foreign key would undo the point of the rebuild.
@@ -242,10 +242,23 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   resting state rather than an error, because the task stays open until the session is ended.
   Break, resume, interrupt with a note, end, and end-and-complete are all there, and the controls
   offered follow what the state machine allows, so a paused session is not offered a break.
-  **Nothing started a session before this**, so the task row now carries one, disabled while
-  another session is running rather than letting the server refuse it, and starting one goes to
-  Focus because the session is the screen. **Which step a session worked on is not recorded**:
-  that is the open decision in #100, and the issue's claim that it already happens is stale.
+  **Nothing started a session before this**, so the task row now carries one, and starting one
+  goes to Focus because the session is the screen. **The control stays shut until the session read
+  has answered**: not knowing whether one is running is not the same as knowing none is, and a
+  start sent in that gap is exactly the refusal the control exists to prevent. A task in the trash
+  is never offered one at all, because deleting keeps the status it was deleted with, so being
+  open is not enough. **Which step a session worked on is not recorded**: that is the open
+  decision in #100, and the issue's claim that it already happens is stale.
+- **Three things the session screen gets right that are easy to undo.** The steps are the one list
+  polled besides the active session, because the screen stays open on them and another client can
+  move them underneath it; the task detail still asks once, so the poll is passed in rather than
+  built into the hook. **A failed refresh keeps what was last read** on the session, the task and
+  the steps alike, since replacing the screen with an error would throw away a step being typed
+  underneath it. **A note sent with an interruption is written as a capture**, so it refreshes the
+  captures as well as the session, settled rather than successful, because a request that answered
+  nothing may still have been the one that created it. The shared request helper now decides on
+  the response status rather than on the body: an empty error body reads as no error at all, which
+  made a refused write look like a successful one.
 - **Next, in Step order:** the Deleted view (#69) and capturing a task from the capture control
   (#70). The release (#33) follows. A task's description and steps (#80), the Tasks screen
   (#123), Plan mode (#81), Close (#82) and steps during a session (#83) are done. **The Tasks

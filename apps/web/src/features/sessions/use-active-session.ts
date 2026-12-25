@@ -7,7 +7,7 @@ export type Session = components["schemas"]["Session"];
 
 export const ACTIVE_SESSION_KEY = ["sessions", "active"] as const;
 
-const POLL_MS = 30_000;
+export const POLL_MS = 30_000;
 
 export function useActiveSession() {
   const { token } = useAuth();

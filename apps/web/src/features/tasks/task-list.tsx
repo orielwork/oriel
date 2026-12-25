@@ -89,8 +89,11 @@ export function TaskList({ view, selected }: { view: TaskView; selected: string 
   const query = useTasks(view);
   const status = useTaskStatus();
   const start = useStartSession();
-  const running = useActiveSession().data != null;
+  const session = useActiveSession();
   const navigate = useNavigate();
+  // Not knowing whether a session is running is not the same as knowing none is, and a start sent
+  // during that gap is the 409 the control exists to avoid.
+  const canStart = session.isSuccess && session.data === null && !start.isPending;
 
   if (query.isPending) {
     return <Skeleton />;
@@ -126,7 +129,7 @@ export function TaskList({ view, selected }: { view: TaskView; selected: string 
             task={task}
             view={view}
             selected={task.id === selected}
-            sessionRunning={running || start.isPending}
+            canStart={canStart}
             // Starting a session is the one action that moves you to another screen, because the
             // session is the screen: staying on the list would leave the work out of sight.
             onStart={(subject) =>

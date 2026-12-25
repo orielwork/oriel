@@ -9,7 +9,7 @@ import { useAddStep, useStepCompletion, useSteps } from "@/features/tasks/use-st
 import { useTask } from "@/features/tasks/use-task";
 import { cn } from "@/lib/utils";
 import { elapsedSince, sessionStates } from "./display";
-import type { Session } from "./use-active-session";
+import { POLL_MS, type Session } from "./use-active-session";
 import { useSessionEvent } from "./use-session-actions";
 
 function Elapsed({ startedAt }: { startedAt: number }) {
@@ -29,18 +29,26 @@ function Elapsed({ startedAt }: { startedAt: number }) {
 
 function InterruptDialog({
   open,
+  pending,
   onOpenChange,
   onInterrupt,
 }: {
   open: boolean;
+  pending: boolean;
   onOpenChange: (open: boolean) => void;
-  onInterrupt: (note: string) => void;
+  onInterrupt: (note: string) => Promise<void>;
 }) {
   const [note, setNote] = useState("");
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  // Cleared and closed only once the note is written, because what was typed is the whole point
+  // of the dialog and a refused request should leave it there to send again.
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    onInterrupt(note.trim());
+    try {
+      await onInterrupt(note.trim());
+    } catch {
+      return;
+    }
     setNote("");
     onOpenChange(false);
   }
@@ -65,7 +73,7 @@ function InterruptDialog({
                 Cancel
               </Button>
             </DialogClose>
-            <Button size="sm" type="submit">
+            <Button size="sm" type="submit" disabled={pending}>
               Interrupt
             </Button>
           </div>
@@ -124,11 +132,21 @@ function AddStep({ taskId }: { taskId: string }) {
 }
 
 function Steps({ taskId }: { taskId: string }) {
-  const query = useSteps(taskId);
+  const query = useSteps(taskId, POLL_MS);
   const completion = useStepCompletion(taskId);
+  const steps = query.data;
 
-  if (query.isPending) {
-    return (
+  // A failed poll keeps whatever was last read, because the step being added underneath it is
+  // worth more than the news that one refresh did not land.
+  if (steps === undefined) {
+    return query.isError ? (
+      <div className="flex flex-col items-start gap-2">
+        <p className="text-sm text-muted-foreground">{query.error.message}</p>
+        <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+          Try again
+        </Button>
+      </div>
+    ) : (
       <div aria-busy className="flex flex-col gap-2">
         <span className="sr-only">Loading the steps</span>
         <span aria-hidden className="h-5 w-2/3 animate-pulse rounded-sm bg-muted" />
@@ -136,18 +154,6 @@ function Steps({ taskId }: { taskId: string }) {
     );
   }
 
-  if (query.isError) {
-    return (
-      <div className="flex flex-col items-start gap-2">
-        <p className="text-sm text-muted-foreground">{query.error.message}</p>
-        <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
-
-  const steps = query.data;
   const incomplete = steps.filter((step) => step.completed_at === null);
   const [current, ...later] = incomplete;
   const done = steps.length - incomplete.length;
@@ -198,6 +204,10 @@ function Steps({ taskId }: { taskId: string }) {
         </p>
       )}
 
+      {query.isError ? (
+        <p className="text-xs text-muted-foreground">These steps may be out of date.</p>
+      ) : null}
+
       <AddStep taskId={taskId} />
     </div>
   );
@@ -205,9 +215,17 @@ function Steps({ taskId }: { taskId: string }) {
 
 function TaskBody({ taskId }: { taskId: string }) {
   const query = useTask(taskId);
+  const task = query.data;
 
-  if (query.isPending) {
-    return (
+  if (task === undefined) {
+    return query.isError ? (
+      <div className="flex flex-col items-start gap-2">
+        <p className="text-sm text-muted-foreground">{query.error.message}</p>
+        <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+          Try again
+        </Button>
+      </div>
+    ) : (
       <div aria-busy className="flex flex-col gap-2">
         <span className="sr-only">Loading the task</span>
         <span aria-hidden className="h-4 w-1/2 animate-pulse rounded-sm bg-muted" />
@@ -215,18 +233,6 @@ function TaskBody({ taskId }: { taskId: string }) {
     );
   }
 
-  if (query.isError) {
-    return (
-      <div className="flex flex-col items-start gap-2">
-        <p className="text-sm text-muted-foreground">{query.error.message}</p>
-        <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
-
-  const task = query.data;
   const description = task.description ?? "";
 
   return (
@@ -317,9 +323,10 @@ export function FocusSession({ session }: { session: Session }) {
 
       <InterruptDialog
         open={interrupting}
+        pending={event.isPending}
         onOpenChange={setInterrupting}
         onInterrupt={(note) =>
-          event.mutate(note === "" ? { type: "interrupt" } : { type: "interrupt", note })
+          event.mutateAsync(note === "" ? { type: "interrupt" } : { type: "interrupt", note })
         }
       />
     </div>

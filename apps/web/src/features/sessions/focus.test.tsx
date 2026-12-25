@@ -187,6 +187,59 @@ describe("the focus screen", () => {
     await waitFor(() => expect(sent).toEqual([{ type: "interrupt", note: "The phone rang" }]));
   });
 
+  it("keeps the note when the interruption is refused, so it can be sent again", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      ...running([stepFixture({ id: "s2", content: "Draft it" })]),
+      http.post("*/v1/sessions/:id/events", () =>
+        HttpResponse.json(
+          { title: "Server error", status: 500, detail: "The database is busy." },
+          { status: 500 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp(["/focus"]);
+
+    await user.click(await screen.findByRole("button", { name: "Interrupt" }));
+    const note = await screen.findByRole("textbox", { name: "Note" });
+    await user.type(note, "The phone rang");
+    await user.click(screen.getByRole("button", { name: "Interrupt" }));
+
+    // What was typed is the whole point of the dialog, so a refusal leaves it on screen.
+    expect(await screen.findByText("The database is busy.")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Note" })).toHaveValue("The phone rang");
+  });
+
+  it("refreshes the captures when a note becomes one", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    let reads = 0;
+    server.use(
+      ...running([stepFixture({ id: "s2", content: "Draft it" })]),
+      http.get("*/v1/captures", () => {
+        reads += 1;
+        return HttpResponse.json({ captures: [], next_cursor: null });
+      }),
+      http.post("*/v1/sessions/:id/events", () =>
+        HttpResponse.json(sessionFixture({ state: "interrupted" })),
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp(["/focus"]);
+
+    await waitFor(() => expect(reads).toBeGreaterThan(0));
+    const before = reads;
+
+    await user.click(await screen.findByRole("button", { name: "Interrupt" }));
+    await user.type(await screen.findByRole("textbox", { name: "Note" }), "The phone rang");
+    await user.click(screen.getByRole("button", { name: "Interrupt" }));
+
+    // The note is written as a capture, so the inbox and its count are affected by this write.
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+  });
+
   it("ends the session and can complete the task with it", async () => {
     matchViewport(true);
     rememberToken("test-token");
@@ -254,14 +307,101 @@ describe("starting a session from a task", () => {
     renderApp(["/tasks"]);
 
     const list = await screen.findByRole("list", { name: "Today" });
-    await user.click(
-      within(list).getByRole("button", { name: "Start a session on Ring the dentist" }),
-    );
+    const button = within(list).getByRole("button", {
+      name: "Start a session on Ring the dentist",
+    });
+    // It stays disabled until the session read has actually answered, so the click waits for that
+    // rather than racing it.
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
 
     await waitFor(() => expect(started).toEqual(["t1"]));
     // The session is the screen, so starting one goes there rather than leaving the work behind.
     expect(await screen.findByText("Look up the number")).toBeInTheDocument();
     expect(await screen.findByLabelText("Elapsed")).toBeInTheDocument();
+  });
+
+  it("keeps the control shut while the session read has not answered or has failed", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      http.get("*/v1/tasks", ({ request }) => {
+        const view = new URL(request.url).searchParams.get("view") ?? "planned";
+        return HttpResponse.json(
+          taskList(view === "planned" ? [{ id: "t1", title: "Ring the dentist" }] : []),
+        );
+      }),
+      http.get("*/v1/sessions/active", () =>
+        HttpResponse.json(
+          { title: "Server error", status: 500, detail: "The database is busy." },
+          { status: 500 },
+        ),
+      ),
+    );
+    const { queryClient } = renderApp(["/tasks"]);
+
+    // Not knowing is not the same as knowing there is none: a start sent in that gap is the
+    // refusal the control exists to prevent.
+    await waitFor(
+      () => expect(queryClient.getQueryState(["sessions", "active"])?.status).toBe("error"),
+      { timeout: 5_000 },
+    );
+    const list = await screen.findByRole("list", { name: "Today" });
+    expect(
+      within(list).getByRole("button", { name: "Start a session on Ring the dentist" }),
+    ).toBeDisabled();
+  });
+
+  it("offers no session at all on a task in the trash", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      http.get("*/v1/tasks", ({ request }) => {
+        const view = new URL(request.url).searchParams.get("view");
+        // Deleting keeps the status the task was deleted with, so this row is open and in the bin.
+        return HttpResponse.json(
+          taskList(
+            view === "deleted"
+              ? [{ id: "t1", title: "Ring the dentist", status: "open", deleted_at: 5 }]
+              : [],
+          ),
+        );
+      }),
+    );
+    renderApp(["/tasks?view=deleted"]);
+
+    const list = await screen.findByRole("list", { name: "Deleted" });
+    expect(within(list).getByText("Ring the dentist")).toBeInTheDocument();
+    expect(
+      within(list).queryByRole("button", { name: "Start a session on Ring the dentist" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not report a refused start as a start", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      http.get("*/v1/tasks", ({ request }) => {
+        const view = new URL(request.url).searchParams.get("view") ?? "planned";
+        return HttpResponse.json(
+          taskList(view === "planned" ? [{ id: "t1", title: "Ring the dentist" }] : []),
+        );
+      }),
+      // An empty body answers with no error object, so only the status says it was refused.
+      http.post("*/v1/sessions", () => new HttpResponse(null, { status: 500 })),
+    );
+    const user = userEvent.setup();
+    renderApp(["/tasks"]);
+
+    const list = await screen.findByRole("list", { name: "Today" });
+    const button = within(list).getByRole("button", {
+      name: "Start a session on Ring the dentist",
+    });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+
+    expect(await screen.findByText("The session did not start.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Elapsed")).not.toBeInTheDocument();
   });
 
   it("does not offer a second session while one is running", async () => {

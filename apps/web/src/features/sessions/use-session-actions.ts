@@ -17,21 +17,15 @@ const refusals: Record<SessionEventInput["type"], string> = {
   end: "The session was not ended.",
 };
 
-// Ending can complete the task and a break changes what the bar reads, so every event refreshes
-// the running session and the task lists rather than only the one the caller happens to watch.
-function useSessionRefresh(taskId?: string) {
-  const client = useQueryClient();
-
-  return async () => {
-    await Promise.all([
-      client.invalidateQueries({ queryKey: ACTIVE_SESSION_KEY }),
-      invalidateTasks(client, taskId),
-    ]);
-  };
+// An interruption carrying a note writes a capture, so the inbox and its count are affected by
+// the write as much as the session is. Settled rather than successful, because a request that
+// answered nothing may still have been the one that created it.
+function wrote(body: SessionEventInput): boolean {
+  return body.type === "interrupt" && body.note !== undefined;
 }
 
 export function useSessionEvent(sessionId: string, taskId: string) {
-  const refresh = useSessionRefresh(taskId);
+  const client = useQueryClient();
 
   return useMutation({
     mutationFn: (body: SessionEventInput) =>
@@ -44,12 +38,18 @@ export function useSessionEvent(sessionId: string, taskId: string) {
         UNREACHABLE,
       ),
     onError: (reason: Error) => toast.error(reason.message),
-    onSettled: refresh,
+    onSettled: async (_data, _error, body) => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ACTIVE_SESSION_KEY }),
+        invalidateTasks(client, taskId),
+        ...(wrote(body) ? [client.invalidateQueries({ queryKey: ["captures"] })] : []),
+      ]);
+    },
   });
 }
 
 export function useStartSession() {
-  const refresh = useSessionRefresh();
+  const client = useQueryClient();
 
   return useMutation({
     mutationFn: (taskId: string) =>
@@ -59,6 +59,11 @@ export function useStartSession() {
         UNREACHABLE,
       ),
     onError: (reason: Error) => toast.error(reason.message),
-    onSettled: refresh,
+    onSettled: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ACTIVE_SESSION_KEY }),
+        invalidateTasks(client),
+      ]);
+    },
   });
 }
