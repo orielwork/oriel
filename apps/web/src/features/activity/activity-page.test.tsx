@@ -67,7 +67,7 @@ describe("the Activity screen", () => {
     rememberToken("test-token");
     const requests: URL[] = [];
     server.use(statsOf(activeRows, requests));
-    renderApp(["/stats"]);
+    renderApp(["/activity"]);
 
     expect(await screen.findByText("Focus time")).toBeInTheDocument();
     expect(screen.getByText(formatDayRange("2026-11-20", "2026-12-19"))).toBeInTheDocument();
@@ -97,7 +97,7 @@ describe("the Activity screen", () => {
         day({ day: "2026-12-18", tasks_completed: 3, focus_ms: 30 * MINUTE, sessions: 1 }),
       ]),
     );
-    renderApp(["/stats?range=7d"]);
+    renderApp(["/activity?range=7d"]);
 
     await screen.findByText("Focus time");
     expect(screen.getByText(formatDayRange("2026-12-13", "2026-12-19"))).toBeInTheDocument();
@@ -113,7 +113,7 @@ describe("the Activity screen", () => {
     rememberToken("test-token");
     const requests: URL[] = [];
     server.use(statsOf(activeRows, requests));
-    const { router } = renderApp(["/stats"]);
+    const { router } = renderApp(["/activity"]);
 
     await screen.findByText(formatDayRange("2026-11-20", "2026-12-19"));
     await user.click(screen.getByRole("button", { name: "7 days" }));
@@ -151,7 +151,7 @@ describe("the Activity screen", () => {
         }),
       ]),
     );
-    renderApp(["/stats?range=7d"]);
+    renderApp(["/activity?range=7d"]);
 
     const chart = await screen.findByRole("group", { name: "Session time by day" });
     const bar18 = within(chart).getByRole("button", { name: /Focus 2h, Break 10m/ });
@@ -187,7 +187,7 @@ describe("the Activity screen", () => {
     const user = userEvent.setup();
     rememberToken("test-token");
     server.use(statsOf(activeRows));
-    renderApp(["/stats"]);
+    renderApp(["/activity"]);
 
     const calendar = await screen.findByRole("region", { name: "Focus calendar" });
     expect(screen.getByRole("region", { name: "Weekday rhythm" })).toBeInTheDocument();
@@ -235,7 +235,7 @@ describe("the Activity screen", () => {
         }),
       ]),
     );
-    renderApp(["/stats?range=7d"]);
+    renderApp(["/activity?range=7d"]);
 
     const sessions = await screen.findByRole("region", { name: "Sessions" });
     expect(
@@ -262,7 +262,7 @@ describe("the Activity screen", () => {
     matchViewport(true);
     rememberToken("test-token");
     server.use(statsOf(activeRows));
-    renderApp(["/stats?range=7d"]);
+    renderApp(["/activity?range=7d"]);
 
     const table = await screen.findByRole("table");
     const rows = within(table).getAllByRole("row");
@@ -286,7 +286,7 @@ describe("the Activity screen", () => {
   it("keeps the range control in a positive empty state", async () => {
     matchViewport(true);
     rememberToken("test-token");
-    renderApp(["/stats"]);
+    renderApp(["/activity"]);
 
     expect(await screen.findByText("Nothing in this range yet")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "30 days" })).toHaveAttribute("aria-pressed", "true");
@@ -310,7 +310,7 @@ describe("the Activity screen", () => {
         return HttpResponse.json({ stats: activeRows });
       }),
     );
-    renderApp(["/stats"]);
+    renderApp(["/activity"]);
 
     await waitFor(() => expect(screen.getByText("Could not load activity")).toBeInTheDocument(), {
       timeout: 5_000,
