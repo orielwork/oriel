@@ -12,6 +12,10 @@ export interface Workspace {
   olderAfterDays: number;
   purgeAfterDays: number | null;
   payloadRetentionDays: number;
+  focusMinutes: number;
+  focusCheckInMinutes: number;
+  checkInGraceMinutes: number;
+  abandonAfterMinutes: number;
   lastPurgedAt: number | null;
   createdAt: number;
   updatedAt: number;

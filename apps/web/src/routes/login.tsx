@@ -1,9 +1,11 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
+import { VIEW_ENTER } from "@/components/layout/view-transition";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/features/auth/auth-provider";
+import { cn } from "@/lib/utils";
 
 export function LoginRoute() {
   const { token, login } = useAuth();
@@ -33,7 +35,7 @@ export function LoginRoute() {
 
   return (
     <main className="flex min-h-svh flex-col items-center justify-center p-6">
-      <div className="flex w-full max-w-xs animate-in flex-col items-center fade-in duration-200 ease-out">
+      <div className={cn("flex w-full max-w-xs flex-col items-center", VIEW_ENTER)}>
         <Logo />
         <h1 className="mt-6 text-center text-base font-medium">What's your server API token?</h1>
 

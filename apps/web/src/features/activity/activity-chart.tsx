@@ -1,4 +1,5 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useId, useRef, useState } from "react";
+import { useOnScreen } from "@/hooks/use-on-screen";
 import { cn } from "@/lib/utils";
 import {
   type DailyStats,
@@ -69,7 +70,7 @@ const METRICS: Record<ActivityChartMetric, MetricConfig> = {
       },
       {
         key: "dropped",
-        label: "Dropped",
+        label: "Cancelled",
         barClass: "bg-foreground/30",
         swatchClass: "bg-primary-foreground/40",
         valueOf: (row) => row.tasks_dropped,
@@ -177,14 +178,18 @@ function Legend({ config }: { config: MetricConfig }) {
   );
 }
 
+// Drawn rather than revealed: the stroke is its own length of dash, pulled on from one end, which
+// is how a line over a set of bars reads as being traced across them.
 function OverlayLine({
   days,
   config,
   scaleMax,
+  drawn,
 }: {
   days: DailyStats[];
   config: MetricConfig;
   scaleMax: number;
+  drawn: boolean;
 }) {
   const overlay = config.overlay;
   if (overlay === undefined || days.length < 2) {
@@ -204,6 +209,8 @@ function OverlayLine({
       viewBox={`0 0 ${days.length} 100`}
       preserveAspectRatio="none"
     >
+      {/* `pathLength` normalises the stroke to 100 whatever the range is, so one dash length
+          covers it and one offset hides it, with no need to measure the real path. */}
       <polyline
         points={points}
         fill="none"
@@ -212,6 +219,10 @@ function OverlayLine({
         strokeLinecap="round"
         strokeLinejoin="round"
         vectorEffect="non-scaling-stroke"
+        pathLength={100}
+        strokeDasharray={100}
+        strokeDashoffset={drawn ? 0 : 100}
+        className="transition-[stroke-dashoffset] duration-700 ease-out"
       />
     </svg>
   );
@@ -316,6 +327,10 @@ export function ActivityChart({
   const headingId = useId();
   const barRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [hovered, setHovered] = useState<number | null>(null);
+  // The bars grow out of the baseline once the card has arrived, left to right, which is the order
+  // the days are read in. Switching metric keeps them standing: the chart is already on screen,
+  // and only the heights are news.
+  const [card, drawn] = useOnScreen<HTMLElement>();
   const selectedRow = days.find((row) => row.day === selectedDay) ?? days[days.length - 1];
 
   if (selectedRow === undefined) {
@@ -359,6 +374,7 @@ export function ActivityChart({
 
   return (
     <section
+      ref={card}
       aria-labelledby={headingId}
       className="rounded-xl border bg-card/40 p-4 shadow-xs sm:p-5"
     >
@@ -422,8 +438,13 @@ export function ActivityChart({
                   >
                     <span
                       aria-hidden
-                      className="flex w-full max-w-[20px] flex-col-reverse gap-[2px]"
-                      style={{ height: total > 0 ? "100%" : "0%" }}
+                      className="flex w-full max-w-[20px] flex-col-reverse gap-[2px] transition-[height] duration-500 ease-out"
+                      style={{
+                        height: drawn && total > 0 ? "100%" : "0%",
+                        // The sweep is bounded rather than per-day, so a year reads at the same
+                        // pace as a fortnight instead of taking a day's delay times three hundred.
+                        transitionDelay: `${(index / Math.max(1, days.length - 1)) * 240}ms`,
+                      }}
                     >
                       {config.stack
                         .map((series) => ({ series, value: series.valueOf(row) }))
@@ -450,7 +471,7 @@ export function ActivityChart({
                 );
               })}
             </fieldset>
-            <OverlayLine days={days} config={config} scaleMax={scaleMax} />
+            <OverlayLine days={days} config={config} scaleMax={scaleMax} drawn={drawn} />
             {hovered !== null ? <ChartTooltip days={days} index={hovered} config={config} /> : null}
           </div>
         </div>

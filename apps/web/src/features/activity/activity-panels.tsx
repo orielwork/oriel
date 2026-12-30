@@ -1,4 +1,5 @@
-import { type ReactNode, useId } from "react";
+import { createContext, type ReactNode, useContext, useId } from "react";
+import { useOnScreen } from "@/hooks/use-on-screen";
 import { cn } from "@/lib/utils";
 import {
   type ActivitySummary,
@@ -7,31 +8,37 @@ import {
   flowGroups,
   focusPerActiveDayMs,
   formatDuration,
-  plural,
   rates,
   sharePercent,
   typicalFocusMs,
 } from "./model";
 
+// A panel tells the readings inside it when it has arrived, so each one draws itself out of
+// nothing rather than being there already when the card is scrolled to.
+const DrawnContext = createContext(true);
+
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   const headingId = useId();
+  const [card, drawn] = useOnScreen<HTMLElement>();
+
   return (
     <section
+      ref={card}
       aria-labelledby={headingId}
       className="flex flex-col gap-4 rounded-xl border bg-card/40 p-4 shadow-xs"
     >
       <h2 id={headingId} className="text-[13px] font-medium">
         {title}
       </h2>
-      {children}
+      <DrawnContext.Provider value={drawn}>{children}</DrawnContext.Provider>
     </section>
   );
 }
 
 const DONUT_RADIUS = 15.915;
-const DONUT_GAP = 1.2;
 
 function SessionDonut({ summary }: { summary: ActivitySummary }) {
+  const drawn = useContext(DrawnContext);
   const segments = [
     { key: "focus", label: "Focus", value: summary.focusMs, color: "var(--status-focus)" },
     { key: "break", label: "Break", value: summary.breakMs, color: "var(--status-break)" },
@@ -44,7 +51,6 @@ function SessionDonut({ summary }: { summary: ActivitySummary }) {
   ];
   const visible = segments.filter((segment) => segment.value > 0);
   const total = summary.sessionMs;
-  const gap = visible.length > 1 ? DONUT_GAP : 0;
   let offset = 0;
 
   const label = `Session time: ${segments
@@ -54,18 +60,13 @@ function SessionDonut({ summary }: { summary: ActivitySummary }) {
   return (
     <div className="flex items-center gap-4">
       <div className="relative size-28 shrink-0">
+        {/* The three parts are the whole of the session time, so they meet rather than sit on a
+            track: any separator between them shows as a wedge of a fourth colour. */}
         <svg viewBox="0 0 42 42" className="size-full" role="img" aria-label={label}>
-          <circle
-            cx="21"
-            cy="21"
-            r={DONUT_RADIUS}
-            fill="none"
-            stroke="var(--muted)"
-            strokeWidth="5"
-          />
           <g transform="rotate(-90 21 21)">
             {visible.map((segment) => {
               const percent = (segment.value / total) * 100;
+              const length = Math.max(0.5, percent);
               const dashOffset = -offset;
               offset += percent;
               return (
@@ -78,8 +79,11 @@ function SessionDonut({ summary }: { summary: ActivitySummary }) {
                   stroke={segment.color}
                   strokeWidth="5"
                   pathLength={100}
-                  strokeDasharray={`${Math.max(0.5, percent - gap)} ${100 - Math.max(0.5, percent - gap)}`}
+                  // Each arc is swept out from where it starts, so the ring is drawn round once
+                  // rather than three wedges appearing at the same moment.
+                  strokeDasharray={drawn ? `${length} ${100 - length}` : `0 100`}
                   strokeDashoffset={dashOffset}
+                  className="transition-[stroke-dasharray] duration-700 ease-out"
                 />
               );
             })}
@@ -152,6 +156,24 @@ export function SessionsPanel({ summary, days }: { summary: ActivitySummary; day
   );
 }
 
+function Rate({ percent, caption }: { percent: number; caption: string }) {
+  const drawn = useContext(DrawnContext);
+
+  return (
+    <div className="flex items-center gap-2.5">
+      <span aria-hidden className="h-1.5 min-w-0 flex-1 rounded-full bg-muted">
+        <span
+          className="block h-full rounded-full bg-foreground/70 transition-[width] duration-500 ease-out"
+          style={{ width: drawn ? `${percent}%` : "0%" }}
+        />
+      </span>
+      <span className="w-16 shrink-0 text-right text-[11px] text-muted-foreground tabular-nums">
+        {caption}
+      </span>
+    </div>
+  );
+}
+
 export function DaysPanel({ summary }: { summary: ActivitySummary }) {
   return (
     <Panel title="Days that included">
@@ -164,17 +186,7 @@ export function DaysPanel({ summary }: { summary: ActivitySummary }) {
                 <dt className="text-[13px]">{rate.label}</dt>
                 <dd className="shrink-0 text-[13px] font-medium tabular-nums">{percent}%</dd>
               </div>
-              <div className="flex items-center gap-2.5">
-                <span aria-hidden className="h-1.5 min-w-0 flex-1 rounded-full bg-muted">
-                  <span
-                    className="block h-full rounded-full bg-foreground/70 transition-[width] duration-300"
-                    style={{ width: `${percent}%` }}
-                  />
-                </span>
-                <span className="w-16 shrink-0 text-right text-[11px] text-muted-foreground tabular-nums">
-                  {rate.caption}
-                </span>
-              </div>
+              <Rate percent={percent} caption={rate.caption} />
             </div>
           );
         })}
@@ -188,6 +200,22 @@ const FLOW_TONES = {
   soft: "bg-foreground/40",
   faint: "bg-foreground/20",
 } as const;
+
+function FlowBar({ width, tone }: { width: string; tone: keyof typeof FLOW_TONES }) {
+  const drawn = useContext(DrawnContext);
+
+  return (
+    <span aria-hidden className="h-2 min-w-0 flex-1">
+      <span
+        className={cn(
+          "block h-full rounded-r-[3px] transition-[width] duration-500 ease-out",
+          FLOW_TONES[tone],
+        )}
+        style={{ width: drawn ? width : "0%" }}
+      />
+    </span>
+  );
+}
 
 export function FlowPanel({ summary }: { summary: ActivitySummary }) {
   const groups = flowGroups(summary);
@@ -208,15 +236,10 @@ export function FlowPanel({ summary }: { summary: ActivitySummary }) {
                   <div key={bar.key} className="flex items-center gap-2.5">
                     <dt className="w-16 shrink-0 text-[11px] text-muted-foreground">{bar.label}</dt>
                     <dd className="flex min-w-0 flex-1 items-center gap-2.5">
-                      <span aria-hidden className="h-2 min-w-0 flex-1">
-                        <span
-                          className={cn(
-                            "block h-full rounded-r-[3px] transition-[width] duration-300",
-                            FLOW_TONES[bar.tone],
-                          )}
-                          style={{ width: max > 0 ? `${(bar.value / max) * 100}%` : "0%" }}
-                        />
-                      </span>
+                      <FlowBar
+                        width={max > 0 ? `${(bar.value / max) * 100}%` : "0%"}
+                        tone={bar.tone}
+                      />
                       <span className="w-7 shrink-0 text-right text-[13px] font-medium tabular-nums">
                         {bar.value}
                       </span>
@@ -234,7 +257,5 @@ export function FlowPanel({ summary }: { summary: ActivitySummary }) {
 
 export function focusPerDayCaption(summary: ActivitySummary): string {
   const perDay = focusPerActiveDayMs(summary);
-  return perDay === 0
-    ? "No sessions yet"
-    : `${formatDuration(perDay)} on the ${summary.focusDays} ${plural(summary.focusDays, "day")} with a session`;
+  return perDay === 0 ? "No sessions yet" : `${formatDuration(perDay)} a focus day`;
 }

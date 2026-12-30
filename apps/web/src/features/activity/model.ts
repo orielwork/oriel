@@ -519,7 +519,7 @@ export function flowGroups(summary: ActivitySummary): FlowGroup[] {
       bars: [
         { key: "created", label: "Created", value: summary.tasksCreated, tone: "soft" },
         { key: "completed", label: "Finished", value: summary.tasksCompleted, tone: "strong" },
-        { key: "dropped", label: "Dropped", value: summary.tasksDropped, tone: "faint" },
+        { key: "dropped", label: "Cancelled", value: summary.tasksDropped, tone: "faint" },
       ],
     },
   ];

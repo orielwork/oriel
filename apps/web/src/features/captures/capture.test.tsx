@@ -22,8 +22,10 @@ describe("capture", () => {
     renderApp(["/tasks"]);
 
     await user.click(await screen.findByRole("button", { name: "Capture" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByPlaceholderText("What is it?")).toBeInTheDocument();
     await user.type(await screen.findByLabelText("What is on your mind?"), "Buy milk");
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Capture" }));
+    await user.click(within(dialog).getByRole("button", { name: "Create capture" }));
 
     await waitFor(() => expect(captured).toEqual(["Buy milk"]));
     await waitFor(() =>
@@ -51,20 +53,90 @@ describe("capture", () => {
 
     await user.click(await screen.findByRole("button", { name: "Capture" }));
     await user.type(await screen.findByLabelText("What is on your mind?"), "Buy milk");
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Capture" }));
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Create capture" }),
+    );
 
     expect(await screen.findByText("The text is too long.")).toBeInTheDocument();
+  });
+
+  it("expands the body for longer writing", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    renderApp(["/tasks"]);
+
+    await user.click(await screen.findByRole("button", { name: "Capture" }));
+    const body = await screen.findByLabelText("What is on your mind?");
+    const editor = body.closest(".composer-editor");
+    expect(editor).toHaveAttribute("data-expanded", "false");
+
+    await user.click(screen.getByRole("button", { name: "Expand" }));
+    expect(editor).toHaveAttribute("data-expanded", "true");
+
+    await user.click(screen.getByRole("button", { name: "Collapse" }));
+    expect(editor).toHaveAttribute("data-expanded", "false");
+  });
+
+  it("renders the editor menus outside the writing area", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    renderApp(["/tasks"]);
+
+    await user.click(await screen.findByRole("button", { name: "Capture" }));
+    const writingArea = (await screen.findByLabelText("What is on your mind?")).closest(
+      ".composer-editor",
+    );
+    const dialog = screen.getByRole("dialog");
+
+    await waitFor(() =>
+      expect(
+        [...dialog.querySelectorAll(".bn-root.markdown-surface")].some(
+          (node) => !writingArea?.contains(node),
+        ),
+      ).toBe(true),
+    );
   });
 
   it("captures from the screen header on a phone", async () => {
     matchViewport(false);
     const user = userEvent.setup();
     rememberToken("test-token");
-    renderApp(["/stats"]);
+    renderApp(["/activity"]);
 
     await user.click(await screen.findByRole("button", { name: "Capture" }));
 
     expect(await screen.findByLabelText("What is on your mind?")).toBeInTheDocument();
+  });
+
+  it("applies an embed without submitting the composer it was opened from", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    const captured: string[] = [];
+    rememberToken("test-token");
+    server.use(
+      http.post("*/v1/captures", async ({ request }) => {
+        const body = (await request.json()) as { text: string };
+        captured.push(body.text);
+        return HttpResponse.json({ id: "capture-1", text: body.text }, { status: 201 });
+      }),
+    );
+    renderApp(["/tasks"]);
+
+    await user.click(await screen.findByRole("button", { name: "Capture" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Add attachment" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Image/ }));
+
+    const url = await screen.findByPlaceholderText("Enter URL");
+    const panel = url.closest(".bn-panel");
+    expect(url.closest("form")?.parentElement?.closest("form")).toBeNull();
+    await user.type(url, "not-a-url");
+    panel?.querySelector("button")?.click();
+
+    await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
+    expect(captured).toEqual([]);
   });
 });
 

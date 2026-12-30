@@ -4,26 +4,30 @@ import { api } from "@/api/client";
 import type { components } from "@/api/schema";
 import { type Answer, send } from "@/api/send";
 import { useAuth } from "@/features/auth/auth-provider";
+import { type Position, reorderById } from "@/lib/reorder";
 import { invalidateTasks } from "./invalidate";
 
 export type Step = components["schemas"]["Step"];
 
-export function stepsKey(taskId: string) {
-  return ["steps", taskId] as const;
+export function stepsKey(taskId: string, deleted = false) {
+  return deleted ? (["steps", taskId, { deleted }] as const) : (["steps", taskId] as const);
 }
 
 // Polled only where the screen stays open on one task's steps and another client can move them
 // under it, which is the session. A list you are reading rather than working from asks once.
-export function useSteps(taskId: string, pollMs?: number) {
+export function useSteps(taskId: string, pollMs?: number, deleted = false) {
   const { token } = useAuth();
 
   return useQuery({
-    queryKey: stepsKey(taskId),
+    queryKey: stepsKey(taskId, deleted),
     enabled: token !== null,
     refetchInterval: pollMs ?? false,
     queryFn: async () => {
       const { data, error } = await api.GET("/v1/tasks/{id}/steps", {
-        params: { path: { id: taskId } },
+        params: {
+          path: { id: taskId },
+          ...(deleted ? { query: { deleted: "true" as const } } : {}),
+        },
       });
       if (error) {
         throw new Error(error.detail ?? "Could not load the steps.");
@@ -96,4 +100,45 @@ export function useDeleteStep(taskId: string) {
       }),
     "The step was not deleted.",
   );
+}
+
+export function useMoveStep(taskId: string) {
+  const client = useQueryClient();
+
+  const mutation = useMutation({
+    mutationFn: ({
+      id,
+      position,
+    }: {
+      id: string;
+      position: Position;
+      previous: Step[] | undefined;
+    }) =>
+      send(
+        api.PATCH("/v1/tasks/{id}/steps/{step_id}", {
+          params: { path: { id: taskId, step_id: id } },
+          body: { position },
+        }),
+        "The step was not moved.",
+      ),
+    onError: (reason: Error, { previous }) => {
+      if (previous !== undefined) {
+        client.setQueryData(stepsKey(taskId), previous);
+      }
+      toast.error(reason.message);
+    },
+    onSettled: async () => {
+      await client.invalidateQueries({ queryKey: stepsKey(taskId) });
+      await invalidateTasks(client, taskId);
+    },
+  });
+
+  // Applied in the same commit the drop happens in, for the reason `useMoveTask` spells out.
+  return (id: string, position: Position) => {
+    const previous = client.getQueryData<Step[]>(stepsKey(taskId));
+    client.setQueryData<Step[]>(stepsKey(taskId), (current) =>
+      current === undefined ? current : reorderById(current, id, position),
+    );
+    mutation.mutate({ id, position, previous });
+  };
 }

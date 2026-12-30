@@ -1,10 +1,15 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useSearchParams } from "react-router";
+import { ViewTransition } from "@/components/layout/view-transition";
 import { type Motion, useMotion } from "@/components/motion-provider";
 import { type Theme, useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
+import { NumberField } from "@/components/ui/number-field";
+import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/features/auth/auth-provider";
+import { useUpdateWorkspace } from "@/features/workspace/use-update-workspace";
 import { useWorkspace } from "@/features/workspace/use-workspace";
+import { chimeIsOn, setChime } from "@/lib/chime";
 import { SESSION_DURATION_MS } from "@/lib/token";
 import { cn } from "@/lib/utils";
 import { screenView, settingsScreen } from "./screens";
@@ -31,10 +36,12 @@ function Section({
   children?: ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
+    // The heading and the sentence under it are one thing and sit tight; what the section is for
+    // doing stands clear of them.
+    <section className="flex flex-col gap-6">
+      <div className="flex flex-col gap-1.5">
         <h2 className="font-heading text-base font-medium">{title}</h2>
-        <p className="text-sm text-muted-foreground">{description}</p>
+        <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">{description}</p>
       </div>
       {children}
     </section>
@@ -43,7 +50,7 @@ function Section({
 
 function Field({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 border-b py-2 last:border-b-0">
+    <div className="flex items-baseline justify-between gap-6 border-b py-2.5 last:border-b-0">
       <dt className="text-sm text-muted-foreground">{label}</dt>
       <dd className="min-w-0 truncate text-right text-sm">{value}</dd>
     </div>
@@ -110,18 +117,155 @@ function Appearance() {
 
   return (
     <Section title="Appearance" description="Applies to this browser only.">
-      <Segmented label="Theme" value={theme} options={themes} onChange={setTheme} />
-      <Segmented label="Motion" value={motion} options={motions} onChange={setMotion} />
-      <p className="text-sm text-muted-foreground">
-        On System, Oriel follows the reduced motion setting of your device. Reduced turns off the
-        sidebar, drawer and screen animations here whatever the device says.
-      </p>
+      <div className="flex flex-col gap-6">
+        <Segmented label="Theme" value={theme} options={themes} onChange={setTheme} />
+        <div className="flex flex-col gap-2">
+          <Segmented label="Motion" value={motion} options={motions} onChange={setMotion} />
+          <p className="max-w-prose text-[13px] leading-snug text-muted-foreground">
+            On System, Oriel follows the reduced motion setting of your device. Reduced turns off
+            the sidebar, drawer and screen animations here whatever the device says.
+          </p>
+        </div>
+      </div>
     </Section>
   );
 }
 
 function days(value: number): string {
   return value === 1 ? "1 day" : `${value} days`;
+}
+
+// One row shape for everything a setting can be: a label and its sentence on the left, the control
+// on the right, centred against each other whatever height either of them turns out to be.
+function Row({
+  label,
+  description,
+  htmlFor,
+  children,
+}: {
+  label: string;
+  description: string;
+  htmlFor?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-6 border-b py-3 last:border-b-0">
+      <div className="flex min-w-0 flex-col gap-1">
+        {htmlFor === undefined ? (
+          <span className="text-sm font-medium">{label}</span>
+        ) : (
+          <label htmlFor={htmlFor} className="text-sm font-medium">
+            {label}
+          </label>
+        )}
+        <p className="text-[13px] leading-snug text-muted-foreground">{description}</p>
+      </div>
+      <div className="flex shrink-0 items-center">{children}</div>
+    </div>
+  );
+}
+
+function MinutesSetting({
+  id,
+  label,
+  description,
+  value,
+  busy,
+  onCommit,
+}: {
+  id: string;
+  label: string;
+  description: string;
+  value: number;
+  busy: boolean;
+  onCommit: (minutes: number) => void;
+}) {
+  return (
+    <Row label={label} description={description} htmlFor={id}>
+      <NumberField
+        id={id}
+        label={label}
+        value={value}
+        min={1}
+        max={1440}
+        step={5}
+        unit="min"
+        disabled={busy}
+        onCommit={onCommit}
+      />
+    </Row>
+  );
+}
+
+function FocusSettings() {
+  const workspace = useWorkspace();
+  const update = useUpdateWorkspace();
+  const [chimeOn, setChimeOn] = useState(chimeIsOn);
+
+  if (!workspace.data) {
+    return (
+      <Section title="Focus" description="Loading the focus settings.">
+        <div aria-hidden className="h-24 animate-pulse rounded-lg bg-muted" />
+      </Section>
+    );
+  }
+
+  const data = workspace.data;
+
+  return (
+    <Section
+      title="Focus"
+      description="The ring suggests a break and never takes one, and a session that stops being answered stops counting. None of these lengths came from research, so all of them move."
+    >
+      <div className="rounded-lg border px-3">
+        <MinutesSetting
+          id="focus-minutes"
+          label="The ring"
+          description="How long a new session's ring takes to drain. Past it, the ring counts up."
+          value={data.focus_minutes}
+          busy={update.isPending}
+          onCommit={(focus_minutes) => update.mutate({ focus_minutes })}
+        />
+        <MinutesSetting
+          id="focus-check-in-minutes"
+          label="Check in after"
+          description="How long focus counts for without an answer, before the session asks."
+          value={data.focus_check_in_minutes}
+          busy={update.isPending}
+          onCommit={(focus_check_in_minutes) => update.mutate({ focus_check_in_minutes })}
+        />
+        <MinutesSetting
+          id="check-in-grace-minutes"
+          label="Answer counts for"
+          description="How long after that question an answer still credits the gap as work."
+          value={data.check_in_grace_minutes}
+          busy={update.isPending}
+          onCommit={(check_in_grace_minutes) => update.mutate({ check_in_grace_minutes })}
+        />
+        <MinutesSetting
+          id="abandon-after-minutes"
+          label="End a forgotten break after"
+          description="A break or interruption this long ends the session, back at the moment it began."
+          value={data.abandon_after_minutes}
+          busy={update.isPending}
+          onCommit={(abandon_after_minutes) => update.mutate({ abandon_after_minutes })}
+        />
+        <Row
+          label="Chime"
+          description="A soft sound when the ring runs out and when a break is up. This browser only."
+        >
+          <Switch
+            aria-label="Chime"
+            checked={chimeOn}
+            onCheckedChange={(next) => {
+              setChime(next);
+              setChimeOn(next);
+            }}
+          />
+        </Row>
+      </div>
+    </Section>
+  );
 }
 
 function WorkspaceSettings() {
@@ -184,6 +328,7 @@ function Activity() {
 const sections: Record<string, () => ReactNode> = {
   general: General,
   appearance: Appearance,
+  focus: FocusSettings,
   workspace: WorkspaceSettings,
   activity: Activity,
 };
@@ -193,5 +338,11 @@ export function SettingsRoute() {
   const view = screenView(settingsScreen, searchParams.get("view"));
   const Active = view ? sections[view.value] : undefined;
 
-  return <div className="mx-auto w-full max-w-2xl p-6">{Active ? <Active /> : null}</div>;
+  // Left, not centred: a settings section is read as a column of rows, and a column floating in
+  // the middle of a wide window reads as a card that has lost its edges.
+  return (
+    <ViewTransition id={view?.value ?? "none"} className="w-full max-w-2xl p-4 sm:p-6">
+      {Active ? <Active /> : null}
+    </ViewTransition>
+  );
 }

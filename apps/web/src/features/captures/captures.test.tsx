@@ -4,7 +4,7 @@ import { delay, HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { rememberToken } from "@/lib/token";
 import { matchViewport, Providers, renderApp } from "@/test/render";
-import { captureFixture, captureList, server, taskList } from "@/test/server";
+import { captureFixture, captureList, server, taskFixture, taskList } from "@/test/server";
 import { useProcessCapture } from "./use-capture-actions";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -20,6 +20,13 @@ function listOf(captures: Parameters<typeof captureList>[0], next: string | null
 
 async function inboxList() {
   return await screen.findByRole("list", { name: "Inbox" });
+}
+
+// Both sweep dialogs are reached from the row's own actions, so a test opens one the way a
+// pointer does rather than through a menu the design no longer puts them behind.
+async function sweep(user: ReturnType<typeof userEvent.setup>, action: string) {
+  await user.click(within(await inboxList()).getByRole("button", { name: action }));
+  return await screen.findByRole("dialog");
 }
 
 describe("inbox list", () => {
@@ -38,10 +45,44 @@ describe("inbox list", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("Older capture");
     expect(rows[1]).toHaveTextContent("Newer capture");
-    expect(rows[0]).toHaveTextContent("3 hours ago");
 
     const nav = screen.getByRole("navigation", { name: "Screens" });
     expect(within(nav).getByRole("link", { name: "Inbox, 2 unprocessed" })).toBeInTheDocument();
+  });
+
+  it("waits as rows of the list's own shape, then fades the real ones in", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get("*/v1/captures", async ({ request }) => {
+        const view = new URL(request.url).searchParams.get("view") ?? "inbox";
+        if (view === "inbox") {
+          await held;
+        }
+        return HttpResponse.json(
+          view === "inbox" ? captureList([{ id: "a", text: "Buy milk" }]) : captureList([]),
+        );
+      }),
+    );
+    renderApp(["/inbox"]);
+
+    const waiting = await screen.findByText("Loading inbox");
+    // The placeholder stands on the row's own geometry, so the list resolves where it stood
+    // rather than arriving somewhere else.
+    const rows = within(waiting.parentElement as HTMLElement).getAllByRole("listitem", {
+      hidden: true,
+    });
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows[0]).toHaveClass("h-10");
+
+    release?.();
+
+    expect(await screen.findByText("Buy milk")).toBeInTheDocument();
+    expect(screen.queryByText("Loading inbox")).not.toBeInTheDocument();
   });
 
   it("says the inbox is clear when nothing is waiting", async () => {
@@ -142,35 +183,6 @@ describe("inbox list", () => {
   });
 });
 
-describe("inbox filter", () => {
-  it("filters loaded captures by text and clears the filter", async () => {
-    matchViewport(true);
-    rememberToken("test-token");
-    const user = userEvent.setup();
-    server.use(
-      listOf([
-        { id: "a", text: "Buy milk", created_at: Date.now() - 2 * HOUR },
-        { id: "b", text: "Call dentist", created_at: Date.now() - HOUR },
-      ]),
-    );
-    const { router } = renderApp(["/inbox"]);
-
-    await inboxList();
-    const filter = screen.getByRole("textbox", { name: "Filter loaded rows" });
-    await user.type(filter, "milk");
-
-    expect(screen.getByText("Buy milk")).toBeInTheDocument();
-    expect(screen.queryByText("Call dentist")).not.toBeInTheDocument();
-    expect(screen.getByText("Filtering loaded rows")).toBeInTheDocument();
-
-    await user.click(screen.getByText("Buy milk"));
-    await waitFor(() => {
-      expect(router.state.location.search).toContain("q=milk");
-      expect(router.state.location.search).toContain("capture=a");
-    });
-  });
-});
-
 describe("processing", () => {
   it("processes a capture into a task with its first step", async () => {
     matchViewport(true);
@@ -191,26 +203,35 @@ describe("processing", () => {
     );
     renderApp(["/inbox"]);
 
-    await user.click(await screen.findByRole("button", { name: "Process" }));
-    await user.type(await screen.findByLabelText("First step"), "Walk to the corner shop");
-    await user.click(screen.getByRole("button", { name: "Create task" }));
+    const dialog = await sweep(user, "Create task");
+    await user.type(within(dialog).getByLabelText("Task"), "Get milk on the way home");
+    await user.type(within(dialog).getByLabelText("First step"), "Walk to the corner shop");
+    await user.click(within(dialog).getByRole("button", { name: "Create task" }));
 
     await waitFor(() =>
       expect(bodies).toEqual([
-        { tasks: [{ title: "Buy milk", first_step: "Walk to the corner shop" }] },
+        {
+          tasks: [
+            {
+              title: "Get milk on the way home",
+              description: "Buy milk",
+              first_step: "Walk to the corner shop",
+            },
+          ],
+        },
       ]),
     );
     await waitFor(() => expect(screen.queryByText("Buy milk")).not.toBeInTheDocument());
     expect(await screen.findByText("Task created, in the backlog.")).toBeInTheDocument();
   });
 
-  it("pre-fills the title from the first line and the description from the rest", async () => {
+  it("asks for the title and keeps the whole capture as the description", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
     const bodies: unknown[] = [];
     server.use(
-      listOf([{ id: "a", text: "Fix the tap\nIt drips overnight, worse when cold" }]),
+      listOf([{ id: "a", text: "Fix the tap\n\nIt drips overnight, worse when cold" }]),
       http.post("*/v1/captures/:id/process", async ({ request, params }) => {
         bodies.push(await request.json());
         return HttpResponse.json({
@@ -221,13 +242,21 @@ describe("processing", () => {
     );
     renderApp(["/inbox"]);
 
-    await user.click(await screen.findByRole("button", { name: "Process" }));
+    const dialog = await sweep(user, "Create task");
 
-    expect(await screen.findByLabelText("Task")).toHaveValue("Fix the tap");
-    expect(screen.getByLabelText("Description")).toHaveValue("It drips overnight, worse when cold");
+    // Naming the work is the thinking processing is for, so an untitled capture leaves the field
+    // empty rather than offering a sentence fragment that already looks finished.
+    expect(within(dialog).getByLabelText("Task")).toHaveValue("");
+    // The description is an editor, not a field, so the text it was seeded with is its content,
+    // and the whole capture goes in rather than whatever is left after a line is taken off it.
+    expect(within(dialog).getByLabelText("Description")).toHaveTextContent("Fix the tap");
+    expect(within(dialog).getByLabelText("Description")).toHaveTextContent(
+      "It drips overnight, worse when cold",
+    );
 
-    await user.type(screen.getByLabelText("First step"), "Find the stopcock");
-    await user.click(screen.getByRole("button", { name: "Create task" }));
+    await user.type(within(dialog).getByLabelText("Task"), "Fix the tap");
+    await user.type(within(dialog).getByLabelText("First step"), "Find the stopcock");
+    await user.click(within(dialog).getByRole("button", { name: "Create task" }));
 
     await waitFor(() =>
       expect(bodies).toEqual([
@@ -235,7 +264,7 @@ describe("processing", () => {
           tasks: [
             {
               title: "Fix the tap",
-              description: "It drips overnight, worse when cold",
+              description: "Fix the tap\n\nIt drips overnight, worse when cold",
               first_step: "Find the stopcock",
             },
           ],
@@ -261,22 +290,31 @@ describe("processing", () => {
     );
     renderApp(["/inbox"]);
 
-    await user.click(await screen.findByRole("button", { name: "Process" }));
-    await user.click(screen.getByLabelText("Create more"));
-    await user.type(screen.getByLabelText("First step"), "Clear the counter");
-    await user.click(screen.getByRole("button", { name: "Save and add another" }));
+    const dialog = await sweep(user, "Create task");
+    await user.click(within(dialog).getByLabelText("Create more"));
+    await user.type(within(dialog).getByLabelText("Task"), "Sort the kitchen");
+    await user.type(within(dialog).getByLabelText("First step"), "Clear the counter");
+    await user.click(within(dialog).getByRole("button", { name: "Save and add another" }));
 
-    await user.click(screen.getByLabelText("Create more"));
-    await user.click(screen.getByRole("button", { name: "Create task" }));
+    await user.click(within(dialog).getByLabelText("Create more"));
+    await user.click(within(dialog).getByRole("button", { name: "Create task" }));
 
     await waitFor(() =>
       expect(bodies).toEqual([
-        { tasks: [{ title: "Sort the kitchen", first_step: "Clear the counter" }] },
+        {
+          tasks: [
+            {
+              title: "Sort the kitchen",
+              description: "Sort the kitchen",
+              first_step: "Clear the counter",
+            },
+          ],
+        },
       ]),
     );
   });
 
-  it("will not dismiss a capture while tasks are held, or drop a half-written one", async () => {
+  it("will not drop a half-written task when the held ones are sent", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
@@ -290,18 +328,19 @@ describe("processing", () => {
     );
     renderApp(["/inbox"]);
 
-    await user.click(await screen.findByRole("button", { name: "Process" }));
-    await user.click(screen.getByLabelText("Create more"));
-    await user.type(screen.getByLabelText("First step"), "Clear the counter");
-    await user.click(screen.getByRole("button", { name: "Save and add another" }));
+    const dialog = await sweep(user, "Create task");
+    await user.click(within(dialog).getByLabelText("Create more"));
+    await user.type(within(dialog).getByLabelText("Task"), "Sort the kitchen");
+    await user.type(within(dialog).getByLabelText("First step"), "Clear the counter");
+    await user.click(within(dialog).getByRole("button", { name: "Save and add another" }));
 
-    // Dismissing creates nothing, so it must not quietly throw the held task away.
-    expect(screen.getByRole("button", { name: "Not relevant" })).toBeDisabled();
+    // Dismissing a capture is a row action. The form that makes a task does not also unmake one.
+    expect(within(dialog).queryByRole("button", { name: "Not relevant" })).not.toBeInTheDocument();
 
     // A step typed without a title is a task being written, not an empty form to submit past.
-    await user.type(screen.getByLabelText("First step"), "Empty the freezer");
-    await user.click(screen.getByLabelText("Create more"));
-    expect(screen.getByRole("button", { name: "Create task" })).toBeDisabled();
+    await user.type(within(dialog).getByLabelText("First step"), "Empty the freezer");
+    await user.click(within(dialog).getByLabelText("Create more"));
+    expect(within(dialog).getByRole("button", { name: "Create task" })).toBeDisabled();
     expect(bodies).toEqual([]);
   });
 
@@ -331,8 +370,8 @@ describe("processing", () => {
     );
     renderApp(["/inbox"]);
 
-    await user.click(await screen.findByRole("button", { name: "Process" }));
-    await user.click(screen.getByRole("button", { name: "Add to a task" }));
+    const dialog = await sweep(user, "Add to task");
+    await user.click(within(dialog).getByRole("button", { name: "Add to a task" }));
 
     const listed = within(await screen.findByRole("list", { name: "Tasks" })).getAllByRole(
       "listitem",
@@ -341,21 +380,22 @@ describe("processing", () => {
     expect(listed[0]).toHaveTextContent("Book the dentist");
     expect(listed[1]).toHaveTextContent("Reply to the landlord");
 
-    await user.type(screen.getByLabelText("Add to a task"), "landlord");
+    await user.type(screen.getByLabelText("Filter tasks"), "landlord");
     const narrowed = within(screen.getByRole("list", { name: "Tasks" })).getAllByRole("listitem");
     expect(narrowed).toHaveLength(1);
 
     await user.click(screen.getByRole("button", { name: "Reply to the landlord" }));
 
     // The capture's full text is offered for the user to keep or trim, never appended silently.
-    const written = await screen.findByLabelText("Reply to the landlord");
-    expect(written).toHaveValue("Also mention the broken tap");
-    await user.clear(written);
-    await user.type(written, "The tap drips");
-    await user.click(screen.getByRole("button", { name: "Add to task" }));
+    expect(within(dialog).getByLabelText("Description")).toHaveTextContent(
+      "Also mention the broken tap",
+    );
+    // The write replaces the description, so the task it replaces has to be named before it goes.
+    expect(dialog).toHaveTextContent("This task has no description yet.");
+    await user.click(within(dialog).getByRole("button", { name: "Add to task" }));
 
     await waitFor(() =>
-      expect(bodies).toEqual([{ task_id: "t-old", description: "The tap drips" }]),
+      expect(bodies).toEqual([{ task_id: "t-old", description: "Also mention the broken tap" }]),
     );
     expect(await screen.findByText("Added to the task.")).toBeInTheDocument();
   });
@@ -367,8 +407,8 @@ describe("processing", () => {
     server.use(listOf([{ id: "a", text: "Also mention the broken tap" }]));
     renderApp(["/inbox"]);
 
-    await user.click(await screen.findByRole("button", { name: "Process" }));
-    await user.click(screen.getByRole("button", { name: "Add to a task" }));
+    const dialog = await sweep(user, "Add to task");
+    await user.click(within(dialog).getByRole("button", { name: "Add to a task" }));
 
     expect(await screen.findByText("There is no open task to add to.")).toBeInTheDocument();
   });
@@ -390,10 +430,11 @@ describe("processing", () => {
     );
     renderApp(["/inbox"]);
 
-    await user.click(await screen.findByRole("button", { name: "Process" }));
-    await user.click(screen.getByLabelText("Create more"));
-    await user.type(screen.getByLabelText("First step"), "Clear the counter");
-    await user.click(screen.getByRole("button", { name: "Save and add another" }));
+    const dialog = await sweep(user, "Create task");
+    await user.click(within(dialog).getByLabelText("Create more"));
+    await user.type(within(dialog).getByLabelText("Task"), "Sort the kitchen");
+    await user.type(within(dialog).getByLabelText("First step"), "Clear the counter");
+    await user.click(within(dialog).getByRole("button", { name: "Save and add another" }));
 
     // The first task is held, not sent, because a capture is only processed once.
     expect(bodies).toEqual([]);
@@ -403,18 +444,91 @@ describe("processing", () => {
     expect(held).toHaveLength(1);
     expect(held[0]).toHaveTextContent("Sort the kitchen");
 
-    await user.type(screen.getByLabelText("Task"), "Defrost the freezer");
-    await user.type(screen.getByLabelText("First step"), "Empty it");
-    await user.click(screen.getByLabelText("Create more"));
-    await user.click(screen.getByRole("button", { name: "Create 2 tasks" }));
+    await user.type(within(dialog).getByLabelText("Task"), "Defrost the freezer");
+    await user.type(within(dialog).getByLabelText("First step"), "Empty it");
+    await user.click(within(dialog).getByLabelText("Create more"));
+    await user.click(within(dialog).getByRole("button", { name: "Create 2 tasks" }));
 
     await waitFor(() => expect(bodies).toHaveLength(1));
+    // Only the first carries the capture's text: clearing the form for the next one empties the
+    // editor with everything else.
     expect(bodies[0]).toEqual({
       tasks: [
-        { title: "Sort the kitchen", first_step: "Clear the counter" },
+        {
+          title: "Sort the kitchen",
+          description: "Sort the kitchen",
+          first_step: "Clear the counter",
+        },
         { title: "Defrost the freezer", first_step: "Empty it" },
       ],
     });
+  });
+
+  it("parks the tasks it is holding when the form closes unsent", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const bodies: unknown[] = [];
+    const made: unknown[] = [];
+    server.use(
+      listOf([{ id: "a", text: "Sort the kitchen" }]),
+      http.post("*/v1/tasks", async ({ request }) => {
+        made.push(await request.json());
+        return HttpResponse.json(taskFixture({ id: "t9" }), { status: 201 });
+      }),
+      http.post("*/v1/captures/:id/process", async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ capture: captureFixture({ id: "a" }), tasks: [] });
+      }),
+    );
+    renderApp(["/inbox"]);
+
+    const dialog = await sweep(user, "Create task");
+    await user.click(within(dialog).getByLabelText("Create more"));
+    await user.type(within(dialog).getByLabelText("Task"), "Sort the kitchen");
+    await user.type(within(dialog).getByLabelText("First step"), "Clear the counter");
+    await user.click(within(dialog).getByRole("button", { name: "Save and add another" }));
+
+    await user.keyboard("{Escape}");
+
+    // The held task is only ever in memory until the one process request goes, so closing before
+    // it would drop it. It is written out as a draft instead.
+    await waitFor(() => expect(made).toHaveLength(1));
+    expect(made[0]).toMatchObject({
+      title: "Sort the kitchen",
+      first_step: "Clear the counter",
+      status: "draft",
+    });
+    expect(await screen.findByText(/saved as a draft/i)).toBeInTheDocument();
+
+    // Deciding what the capture was for is exactly what did not happen, so it is left alone.
+    expect(bodies).toEqual([]);
+    expect(within(await inboxList()).getByText("Sort the kitchen")).toBeInTheDocument();
+  });
+
+  it("parks nothing when closing on one task that was never set aside", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const made: unknown[] = [];
+    server.use(
+      listOf([{ id: "a", text: "Sort the kitchen" }]),
+      http.post("*/v1/tasks", async ({ request }) => {
+        made.push(await request.json());
+        return HttpResponse.json(taskFixture({ id: "t9" }), { status: 201 });
+      }),
+    );
+    renderApp(["/inbox"]);
+
+    const dialog = await sweep(user, "Create task");
+    await user.type(within(dialog).getByLabelText("Task"), "Sort the kitchen");
+    await user.type(within(dialog).getByLabelText("First step"), "Clear the counter");
+    await user.keyboard("{Escape}");
+
+    // Nothing was banked behind "create more", so closing is closing: one task half-written is
+    // the same as backing out of any other form.
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(made).toEqual([]);
   });
 
   it("says a job already done was recorded, not put in the backlog", async () => {
@@ -436,16 +550,27 @@ describe("processing", () => {
     );
     renderApp(["/inbox"]);
 
-    await user.click(await screen.findByRole("button", { name: "Process" }));
-    await user.type(await screen.findByLabelText("First step"), "Send the reply");
-    await user.click(screen.getByLabelText("Already done"));
-    await user.click(screen.getByRole("button", { name: "Record it" }));
+    const dialog = await sweep(user, "Create task");
+    await user.type(within(dialog).getByLabelText("Task"), "Reply to the landlord");
+    await user.type(within(dialog).getByLabelText("First step"), "Send the reply");
+    await user.click(within(dialog).getByLabelText("Already done"));
+
+    // Finished work has no plan to make, so the tick takes the step away rather than leaving one
+    // behind in a field it has just disabled.
+    expect(within(dialog).getByLabelText("First step")).toHaveValue("");
+    expect(within(dialog).getByLabelText("First step")).toBeDisabled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Record it" }));
 
     await waitFor(() =>
       expect(bodies).toEqual([
         {
           tasks: [
-            { title: "Reply to the landlord", first_step: "Send the reply", already_done: true },
+            {
+              title: "Reply to the landlord",
+              description: "Reply to the landlord",
+              already_done: true,
+            },
           ],
         },
       ]),
@@ -472,19 +597,45 @@ describe("processing", () => {
     );
     renderApp(["/inbox"]);
 
-    await user.click(await screen.findByRole("button", { name: "Process" }));
-    expect(screen.getByRole("button", { name: "Create task" })).toBeDisabled();
+    const dialog = await sweep(user, "Create task");
+    expect(within(dialog).getByRole("button", { name: "Create task" })).toBeDisabled();
 
-    await user.click(screen.getByLabelText("Already done"));
+    await user.type(within(dialog).getByLabelText("Task"), "Took the bins out");
+    await user.click(within(dialog).getByLabelText("Already done"));
 
-    const record = screen.getByRole("button", { name: "Record it" });
+    const record = within(dialog).getByRole("button", { name: "Record it" });
     expect(record).toBeEnabled();
     await user.click(record);
 
     await waitFor(() =>
-      expect(bodies).toEqual([{ tasks: [{ title: "Took the bins out", already_done: true }] }]),
+      expect(bodies).toEqual([
+        {
+          tasks: [
+            { title: "Took the bins out", description: "Took the bins out", already_done: true },
+          ],
+        },
+      ]),
     );
     expect(await screen.findByText("Recorded as done.")).toBeInTheDocument();
+  });
+
+  it("lets go of the row when the context menu closes", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(listOf([{ id: "a", text: "Buy milk" }]));
+    const user = userEvent.setup();
+    renderApp(["/inbox"]);
+
+    const row = within(await inboxList()).getByRole("link", { name: /Buy milk/ });
+    await user.pointer({ target: row, keys: "[MouseRight]" });
+    await screen.findByRole("menu");
+    await user.keyboard("{Escape}");
+
+    // The menu hangs off an invisible point under the cursor. Handing focus back to it left the
+    // row reading as held open, with its actions up and its age hidden, until something else was
+    // clicked.
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("dismisses a capture from the row menu", async () => {
@@ -509,7 +660,10 @@ describe("processing", () => {
     );
     renderApp(["/inbox"]);
 
-    await user.click(await screen.findByRole("button", { name: "Capture actions" }));
+    await user.pointer({
+      target: within(await inboxList()).getByRole("link", { name: /A good article/ }),
+      keys: "[MouseRight]",
+    });
     await user.click(await screen.findByRole("menuitem", { name: "Not relevant" }));
 
     await waitFor(() => expect(bodies).toEqual([{ tasks: [] }]));
@@ -531,9 +685,10 @@ describe("processing", () => {
     );
     renderApp(["/inbox"]);
 
-    await user.click(await screen.findByRole("button", { name: "Process" }));
-    await user.type(await screen.findByLabelText("First step"), "Walk to the shop");
-    await user.click(await screen.findByRole("button", { name: "Create task" }));
+    const dialog = await sweep(user, "Create task");
+    await user.type(within(dialog).getByLabelText("Task"), "Buy milk");
+    await user.type(within(dialog).getByLabelText("First step"), "Walk to the shop");
+    await user.click(within(dialog).getByRole("button", { name: "Create task" }));
 
     expect(await screen.findByText("The title is blank.")).toBeInTheDocument();
     expect(within(await inboxList()).getByText("Buy milk")).toBeInTheDocument();
@@ -586,8 +741,11 @@ describe("deleting", () => {
     );
     renderApp(["/inbox"]);
 
-    await user.click(await screen.findByRole("button", { name: "Capture actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    await user.pointer({
+      target: within(await inboxList()).getByRole("link", { name: /Buy milk/ }),
+      keys: "[MouseRight]",
+    });
+    await user.click(await screen.findByRole("menuitem", { name: "Delete to trash" }));
 
     expect(await screen.findByText("Capture deleted.")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("Buy milk")).not.toBeInTheDocument());
@@ -653,9 +811,7 @@ describe("the Older and Processed views", () => {
     );
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("Dealt with just now");
-    expect(rows[0]).toHaveTextContent("Processed 1 hour ago");
     expect(rows[1]).toHaveTextContent("Dealt with earlier");
-    expect(rows[1]).toHaveTextContent("Processed 4 hours ago");
   });
 
   it("lists references and reopens one", async () => {
@@ -683,7 +839,6 @@ describe("the Older and Processed views", () => {
 
     const list = await screen.findByRole("list", { name: "Processed" });
     expect(within(list).getByText("A good article")).toBeInTheDocument();
-    expect(within(list).getByText("Processed 2 hours ago")).toBeInTheDocument();
 
     await user.click(within(list).getByRole("button", { name: "Reopen" }));
 
@@ -714,12 +869,12 @@ describe("capture detail", () => {
     await user.click(within(await inboxList()).getByRole("link", { name: /Read https/ }));
 
     await waitFor(() => expect(router.state.location.search).toBe("?capture=a"));
-    const drawer = await screen.findByRole("dialog");
+    const drawer = await screen.findByRole("region", { name: "Details" });
     expect(within(drawer).getByRole("link", { name: "https://example.com/post" })).toHaveAttribute(
       "href",
       "https://example.com/post",
     );
-    await user.click(within(drawer).getByRole("button", { name: "Close" }));
+    await user.keyboard("{Escape}");
 
     await waitFor(() => expect(router.state.location.search).toBe(""));
   });
@@ -733,8 +888,8 @@ describe("capture detail", () => {
 
     await user.click(within(await inboxList()).getByRole("link", { name: /Buy milk/ }));
 
-    const main = screen.getByRole("main");
-    expect(await within(main).findByRole("link", { name: "Inbox" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Inbox" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Details" })).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Inbox" })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
@@ -764,14 +919,20 @@ describe("processing from the drawer", () => {
     const { router } = renderApp(["/inbox"]);
 
     await user.click(within(await inboxList()).getByRole("link", { name: /Buy milk/ }));
-    const drawer = await screen.findByRole("dialog");
-    await user.click(within(drawer).getByRole("button", { name: "Process" }));
+    const drawer = await screen.findByRole("region", { name: "Details" });
+    await user.click(within(drawer).getByRole("button", { name: "Create task" }));
 
-    await user.type(await screen.findByLabelText("First step"), "Walk to the shop");
-    await user.click(screen.getByRole("button", { name: "Create task" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Task"), "Buy milk");
+    await user.type(within(dialog).getByLabelText("First step"), "Walk to the shop");
+    await user.click(within(dialog).getByRole("button", { name: "Create task" }));
 
     await waitFor(() =>
-      expect(bodies).toEqual([{ tasks: [{ title: "Buy milk", first_step: "Walk to the shop" }] }]),
+      expect(bodies).toEqual([
+        {
+          tasks: [{ title: "Buy milk", description: "Buy milk", first_step: "Walk to the shop" }],
+        },
+      ]),
     );
     await waitFor(() => expect(router.state.location.search).toBe(""));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -802,13 +963,16 @@ describe("deleting permanently", () => {
     );
     renderApp(["/inbox"]);
 
-    await user.click(await screen.findByRole("button", { name: "Capture actions" }));
+    await user.pointer({
+      target: within(await inboxList()).getByRole("link", { name: /A password I pasted/ }),
+      keys: "[MouseRight]",
+    });
     await user.click(await screen.findByRole("menuitem", { name: "Delete permanently" }));
 
     // Nothing has gone yet: the question is the only thing standing in front of the data.
     expect(removed).toEqual([]);
     const dialog = await screen.findByRole("alertdialog");
-    expect(within(dialog).getByText("A password I pasted")).toBeInTheDocument();
+
     expect(within(dialog).getByText(/no undo and no trash/)).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
@@ -833,10 +997,13 @@ describe("deleting permanently", () => {
     );
     renderApp(["/inbox"]);
 
-    await user.click(await screen.findByRole("button", { name: "Capture actions" }));
+    await user.pointer({
+      target: within(await inboxList()).getByRole("link", { name: /Keep me/ }),
+      keys: "[MouseRight]",
+    });
     await user.click(await screen.findByRole("menuitem", { name: "Delete permanently" }));
     const dialog = await screen.findByRole("alertdialog");
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(removed).toEqual([]);
@@ -863,8 +1030,9 @@ describe("deleting permanently", () => {
     const { router } = renderApp(["/inbox"]);
 
     await user.click(within(await inboxList()).getByRole("link", { name: /Open me first/ }));
-    const drawer = await screen.findByRole("dialog");
-    await user.click(within(drawer).getByRole("button", { name: "Delete permanently" }));
+    const drawer = await screen.findByRole("region", { name: "Details" });
+    await user.click(within(drawer).getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete permanently" }));
 
     expect(removed).toEqual([]);
     const confirm = await screen.findByRole("alertdialog");
@@ -895,7 +1063,10 @@ describe("deleting permanently", () => {
     );
     renderApp(["/inbox"]);
 
-    await user.click(await screen.findByRole("button", { name: "Capture actions" }));
+    await user.pointer({
+      target: within(await inboxList()).getByRole("link", { name: /Still here/ }),
+      keys: "[MouseRight]",
+    });
     await user.click(await screen.findByRole("menuitem", { name: "Delete permanently" }));
     const dialog = await screen.findByRole("alertdialog");
     await user.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
@@ -918,26 +1089,25 @@ describe("what the API will not do", () => {
     );
     renderApp(["/inbox?capture=a"]);
 
-    const drawer = await screen.findByRole("dialog");
+    const drawer = await screen.findByRole("region", { name: "Details" });
     expect(await within(drawer).findByRole("button", { name: "Reopen" })).toBeInTheDocument();
     expect(within(drawer).queryByRole("button", { name: "Process" })).not.toBeInTheDocument();
     expect(within(drawer).queryByText("Tasks")).not.toBeInTheDocument();
   });
 
-  it("gives focus back to the row when the drawer closes", async () => {
+  it("closes the capture pane with Escape", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
     server.use(listOf([{ id: "a", text: "Buy milk" }]));
-    renderApp(["/inbox"]);
+    const { router } = renderApp(["/inbox"]);
 
-    const row = within(await inboxList()).getByRole("link", { name: /Buy milk/ });
-    await user.click(row);
-    await screen.findByRole("dialog");
+    await user.click(within(await inboxList()).getByRole("link", { name: /Buy milk/ }));
+    await screen.findByRole("region", { name: "Details" });
 
     await user.keyboard("{Escape}");
 
-    await waitFor(() => expect(row).toHaveFocus());
+    await waitFor(() => expect(router.state.location.search).toBe(""));
   });
 });
 
@@ -980,10 +1150,13 @@ describe("optimistic rollback", () => {
     const rowOf = (text: string) =>
       within(within(list).getByText(text).closest("li") as HTMLElement);
 
-    await user.click(rowOf("Keep me").getByRole("button", { name: "Capture actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    await user.pointer({
+      target: rowOf("Keep me").getByRole("link"),
+      keys: "[MouseRight]",
+    });
+    await user.click(await screen.findByRole("menuitem", { name: "Delete to trash" }));
 
-    await user.click(rowOf("File me away").getByRole("button", { name: "Capture actions" }));
+    await user.pointer({ target: rowOf("File me away").getByRole("link"), keys: "[MouseRight]" });
     await user.click(await screen.findByRole("menuitem", { name: "Not relevant" }));
 
     expect(await screen.findByText("The capture is in a session.")).toBeInTheDocument();
@@ -1022,5 +1195,272 @@ describe("optimistic rollback", () => {
 
     expect(await screen.findByText("Reopened, and waiting to be processed.")).toBeInTheDocument();
     expect(reopens).toBe(1);
+  });
+});
+
+describe("clearing the processed captures", () => {
+  it("asks before it clears, then says how many went", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    let cleared = 0;
+    server.use(
+      http.get("*/v1/captures", ({ request }) => {
+        const view = new URL(request.url).searchParams.get("view");
+        return HttpResponse.json(
+          captureList(
+            view === "processed" ? [{ id: "p1", text: "Already dealt with", processed_at: 1 }] : [],
+          ),
+        );
+      }),
+      http.post("*/v1/captures/clear-processed", () => {
+        cleared += 1;
+        return HttpResponse.json({ cleared: 3, deletion_token: "cleared-token" });
+      }),
+    );
+    renderApp(["/inbox?view=processed"]);
+
+    await user.click(await screen.findByRole("button", { name: "Inbox actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Clear processed" }));
+
+    expect(await screen.findByText("Clear processed captures?")).toBeInTheDocument();
+    expect(cleared).toBe(0);
+
+    await user.click(screen.getByRole("button", { name: "Clear processed" }));
+
+    await waitFor(() => expect(cleared).toBe(1));
+    expect(await screen.findByText("3 processed captures moved to the trash.")).toBeInTheDocument();
+  });
+
+  it("stays inert while there is nothing processed to clear", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    let cleared = 0;
+    server.use(
+      http.post("*/v1/captures/clear-processed", () => {
+        cleared += 1;
+        return HttpResponse.json({ cleared: 0, deletion_token: null });
+      }),
+    );
+    renderApp(["/inbox?view=processed"]);
+
+    await user.click(await screen.findByRole("button", { name: "Inbox actions" }));
+    const item = await screen.findByRole("menuitem", { name: "Clear processed" });
+
+    // The probe answers for one row, so the control goes inert once the answer is in rather than
+    // offering a clear whose only possible report is that there was nothing.
+    await waitFor(() => expect(item).toHaveAttribute("aria-disabled", "true"));
+
+    await user.click(item);
+    expect(screen.queryByText("Clear processed captures?")).toBeNull();
+    expect(cleared).toBe(0);
+  });
+
+  it("keeps the captures when the question is dismissed", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    let cleared = 0;
+    server.use(
+      http.get("*/v1/captures", ({ request }) => {
+        const view = new URL(request.url).searchParams.get("view");
+        return HttpResponse.json(
+          captureList(
+            view === "processed" ? [{ id: "p1", text: "Already dealt with", processed_at: 1 }] : [],
+          ),
+        );
+      }),
+      http.post("*/v1/captures/clear-processed", () => {
+        cleared += 1;
+        return HttpResponse.json({ cleared: 1, deletion_token: null });
+      }),
+    );
+    renderApp(["/inbox?view=processed"]);
+
+    await user.click(await screen.findByRole("button", { name: "Inbox actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Clear processed" }));
+    await user.click(await screen.findByRole("button", { name: "Close" }));
+
+    await waitFor(() => expect(screen.queryByText("Clear processed captures?")).toBeNull());
+    expect(cleared).toBe(0);
+  });
+});
+
+describe("link previews", () => {
+  function captureWithLinks(links: string[]) {
+    return http.get("*/v1/captures/:id", ({ params }) =>
+      HttpResponse.json(captureFixture({ id: String(params.id), text: links.join("\n"), links })),
+    );
+  }
+
+  it("names the kind of a file the link points at and previews an image with itself", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(captureWithLinks(["https://files.example.com/plans/kitchen.png"]));
+    renderApp(["/inbox?capture=a"]);
+
+    const drawer = await screen.findByRole("region", { name: "Details" });
+    expect(await within(drawer).findByText("kitchen.png")).toBeInTheDocument();
+    expect(within(drawer).getByText("PNG image · files.example.com")).toBeInTheDocument();
+    // The preview carries no alt text, since the card already says what it is in words.
+    expect(
+      drawer.querySelector('img[src="https://files.example.com/plans/kitchen.png"]'),
+    ).not.toBeNull();
+  });
+
+  it("shows a kind for a file it cannot render, with nothing to preview it with", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(captureWithLinks(["https://files.example.com/tax/2026.zip"]));
+    renderApp(["/inbox?capture=a"]);
+
+    const drawer = await screen.findByRole("region", { name: "Details" });
+    expect(await within(drawer).findByText("2026.zip")).toBeInTheDocument();
+    expect(within(drawer).getByText("ZIP archive · files.example.com")).toBeInTheDocument();
+  });
+
+  it("describes a page from its own metadata when a page is what the link is", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      captureWithLinks(["https://example.com/posts/attention"]),
+      http.get("https://api.microlink.io/", () =>
+        HttpResponse.json({
+          status: "success",
+          data: {
+            title: "Attention, and where it goes",
+            description: "A long read about the shape of a working day.",
+            image: { url: "https://example.com/card.png" },
+          },
+        }),
+      ),
+    );
+    renderApp(["/inbox?capture=a"]);
+
+    const drawer = await screen.findByRole("region", { name: "Details" });
+    expect(await within(drawer).findByText("Attention, and where it goes")).toBeInTheDocument();
+    expect(
+      within(drawer).getByText("A long read about the shape of a working day."),
+    ).toBeInTheDocument();
+    expect(within(drawer).getByText("Web page · example.com")).toBeInTheDocument();
+  });
+
+  it("falls back to the host when a page answers with no metadata at all", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(captureWithLinks(["https://example.com/posts/attention"]));
+    renderApp(["/inbox?capture=a"]);
+
+    const drawer = await screen.findByRole("region", { name: "Details" });
+    expect(await within(drawer).findByText("Web page · example.com")).toBeInTheDocument();
+  });
+});
+
+// Nothing is ticked until the mode starts, and the row's own menu is the door into it. A row
+// carries two triggers under that name: the visible ellipsis and the invisible point the
+// right-click menu hangs off, and the first is the one a pointer reaches.
+async function startSelecting(user: ReturnType<typeof userEvent.setup>, label: string) {
+  const row = screen.getByText(label).closest("li") as HTMLElement;
+  await user.click(
+    within(row).getAllByRole("button", { name: "Capture actions" })[0] as HTMLElement,
+  );
+  await user.click(await screen.findByRole("menuitem", { name: "Select" }));
+}
+
+describe("selecting captures", () => {
+  it("keeps the box off the rows until the mode starts, then puts one on every row", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      listOf([
+        { id: "a", text: "Buy stamps" },
+        { id: "b", text: "Call the bank" },
+      ]),
+    );
+    const user = userEvent.setup();
+    renderApp(["/inbox"]);
+
+    const list = await inboxList();
+    // Out of the mode the label stands flush at the row's edge, with nothing to the left of it.
+    expect(within(list).queryAllByRole("checkbox")).toHaveLength(0);
+    expect(within(list).getByRole("link", { name: "Buy stamps" })).toBeInTheDocument();
+
+    await startSelecting(user, "Buy stamps");
+
+    expect(await screen.findByText("1 selected")).toBeInTheDocument();
+    expect(within(list).getAllByRole("checkbox")).toHaveLength(2);
+    expect(screen.getByRole("checkbox", { name: "Select Buy stamps" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select Call the bank" })).not.toBeChecked();
+    // In the mode the row answers to the pick rather than opening the capture.
+    expect(within(list).queryByRole("link", { name: "Buy stamps" })).not.toBeInTheDocument();
+
+    // Escape leaves the mode, which is the nearer thing to leave than the screen.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(within(list).queryAllByRole("checkbox")).toHaveLength(0));
+  });
+
+  it("dismisses every held capture in one go, counting what went", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const processed: string[] = [];
+    server.use(
+      listOf([
+        { id: "a", text: "Buy stamps" },
+        { id: "b", text: "Call the bank" },
+        { id: "c", text: "Find the receipt" },
+      ]),
+      http.post("*/v1/captures/:id/process", async ({ params }) => {
+        processed.push(String(params.id));
+        return HttpResponse.json({
+          capture: captureFixture({ id: String(params.id), processed_at: 1 }),
+          tasks: [],
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp(["/inbox"]);
+
+    await screen.findByText("Buy stamps");
+    await startSelecting(user, "Buy stamps");
+    await user.click(await screen.findByRole("checkbox", { name: "Select Find the receipt" }));
+
+    expect(await screen.findByText("2 selected")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Dismiss selected" }));
+
+    await waitFor(() => expect(processed.sort()).toEqual(["a", "c"]));
+    expect(await screen.findByText("2 captures dismissed.")).toBeInTheDocument();
+    // The action is what ends the mode: there is nothing left to pick for.
+    expect(screen.queryByText("2 selected")).not.toBeInTheDocument();
+  });
+
+  it("runs an action on the held rows that can take it, and leaves the rest alone", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const deleted: string[] = [];
+    server.use(
+      listOf([
+        { id: "a", text: "Buy stamps" },
+        { id: "b", text: "Call the bank" },
+      ]),
+      http.delete("*/v1/captures/:id", ({ params }) => {
+        deleted.push(String(params.id));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp(["/inbox"]);
+
+    await screen.findByText("Buy stamps");
+    await startSelecting(user, "Buy stamps");
+    await user.click(await screen.findByRole("button", { name: "Select all" }));
+
+    expect(await screen.findByText("2 selected")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Delete to trash" }));
+
+    await waitFor(() => expect(deleted.sort()).toEqual(["a", "b"]));
+    expect(await screen.findByText("2 captures moved to the trash.")).toBeInTheDocument();
   });
 });

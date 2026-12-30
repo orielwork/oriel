@@ -32,6 +32,10 @@ describe("GET /v1/workspace", () => {
       older_after_days: 14,
       purge_after_days: null,
       payload_retention_days: 30,
+      focus_minutes: 25,
+      focus_check_in_minutes: 60,
+      check_in_grace_minutes: 10,
+      abandon_after_minutes: 30,
       last_purged_at: null,
       created_at: TEST_NOW,
       updated_at: TEST_NOW,
@@ -52,6 +56,23 @@ describe("PATCH /v1/workspace", () => {
     expect(await (await app.request("/v1/workspace", authorized())).json()).toMatchObject({
       time_zone: "Africa/Accra",
       day_start_hour: 5,
+    });
+  });
+
+  it("changes the focus limits, which is the only place they are set", async () => {
+    const res = await patch({
+      focus_minutes: 30,
+      focus_check_in_minutes: 45,
+      check_in_grace_minutes: 5,
+      abandon_after_minutes: 20,
+    });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      focus_minutes: 30,
+      focus_check_in_minutes: 45,
+      check_in_grace_minutes: 5,
+      abandon_after_minutes: 20,
     });
   });
 
@@ -80,6 +101,8 @@ describe("PATCH /v1/workspace", () => {
     [{ day_start_hour: 24 }, "day_start_hour"],
     [{ older_after_days: 0 }, "older_after_days"],
     [{ purge_after_days: 1.5 }, "purge_after_days"],
+    [{ focus_minutes: 0 }, "focus_minutes"],
+    [{ abandon_after_minutes: 1441 }, "abandon_after_minutes"],
     [{ admin: true }, "admin"],
   ])("refuses %j", async (body, field) => {
     const res = await patch(body);

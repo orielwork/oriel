@@ -277,7 +277,7 @@ describe("the Activity screen", () => {
         name: formatDayLong("2026-12-18"),
       }),
     ).toBeInTheDocument();
-    for (const column of ["Interrupts", "Created", "Finished", "Dropped", "Captured"]) {
+    for (const column of ["Interrupts", "Created", "Finished", "Cancelled", "Captured"]) {
       expect(within(table).getByRole("columnheader", { name: column })).toBeInTheDocument();
     }
     expect(within(rows[1] as HTMLElement).getByText(formatDayShort("2026-12-19"))).toBeVisible();

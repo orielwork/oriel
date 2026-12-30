@@ -3,7 +3,6 @@ import { requireJsonBody } from "@api/http/json-body";
 import { problemResponse } from "@api/http/problem";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
-  DEFAULT_PLANNED_FOCUS_MINUTES,
   resolveClientTime,
   SESSION_EVENT_TYPES,
   SESSION_STATES,
@@ -11,7 +10,8 @@ import {
   type SessionDetails,
   type SessionEvent,
   type SessionEventInput,
-  sessionDurations,
+  sessionLimits,
+  sessionTiming,
   type Workspace,
 } from "@oriel/core";
 import { HTTPException } from "hono/http-exception";
@@ -56,6 +56,22 @@ const SessionDetailJson = z
     ...SessionFields,
     events: z.array(SessionEventJson),
     durations: SessionDurationsJson,
+    focus_since: z.int().nullable().openapi({
+      description:
+        "Where the focus ring counts from, in UTC milliseconds, or null when the session is not focusing",
+    }),
+    check_in_due_at: z.int().nullable().openapi({
+      description:
+        "When focus stops counting and the session asks whether it is still being worked on, or null when it is not focusing",
+    }),
+    break_due_at: z.int().nullable().openapi({
+      description:
+        "When the suggested break is over, or null when the session is not on one. Nothing enforces the length",
+    }),
+    abandoned_at: z.int().nullable().openapi({
+      description:
+        "When a break or interruption ran long enough that the sitting counts as over. The next write ends the session there",
+    }),
   })
   .openapi("SessionDetail");
 
@@ -78,6 +94,7 @@ const SessionEventInputJson = z
     z.strictObject({
       type: z.literal("interrupt"),
       note: NoteText.optional(),
+      note_title: NoteText.optional(),
       at: z.int().optional(),
     }),
     z.strictObject({
@@ -86,6 +103,12 @@ const SessionEventInputJson = z
     }),
     z.strictObject({
       type: z.literal("resume"),
+      at: z.int().optional(),
+    }),
+    // A check-in answers "still focusing?". Its `at` is the moment the focus being attested to
+    // ran until, which is why a past one is the point of it rather than a tolerance.
+    z.strictObject({
+      type: z.literal("checkin"),
       at: z.int().optional(),
     }),
     z.strictObject({
@@ -133,17 +156,25 @@ function toSessionEvent(event: SessionEvent): z.infer<typeof SessionEventJson> {
   };
 }
 
-function toSessionDetail(details: SessionDetails, now: number): z.infer<typeof SessionDetailJson> {
-  const durations = sessionDurations(details.events, now);
+function toSessionDetail(
+  details: SessionDetails,
+  workspace: Workspace,
+  now: number,
+): z.infer<typeof SessionDetailJson> {
+  const timing = sessionTiming(details.events, now, sessionLimits(workspace));
   return {
     ...toSession(details.session),
     events: details.events.map(toSessionEvent),
     durations: {
-      focus_ms: durations.focusMs,
-      interrupted_ms: durations.interruptedMs,
-      break_ms: durations.breakMs,
-      interruptions: durations.interruptions,
+      focus_ms: timing.durations.focusMs,
+      interrupted_ms: timing.durations.interruptedMs,
+      break_ms: timing.durations.breakMs,
+      interruptions: timing.durations.interruptions,
     },
+    focus_since: timing.focusSince,
+    check_in_due_at: timing.checkInDueAt,
+    break_due_at: timing.breakDueAt,
+    abandoned_at: timing.abandonedAt,
   };
 }
 
@@ -197,9 +228,9 @@ const createSessionRoute = createRoute({
 const activeSessionRoute = createRoute({
   method: "get",
   path: "/sessions/active",
-  summary: "Read the running session",
+  summary: "Read the running session, its events and its timing",
   responses: {
-    200: sessionResponse("The active session"),
+    200: sessionDetailResponse("The active session"),
     401: problemResponse("Missing or invalid token"),
     403: problemResponse("Address not allowed"),
     404: problemResponse("There is no active session or the workspace no longer exists"),
@@ -227,7 +258,7 @@ const getSessionRoute = createRoute({
 const sessionEventRoute = createRoute({
   method: "post",
   path: "/sessions/{id}/events",
-  summary: "Interrupt, break, resume or end a session",
+  summary: "Interrupt, break, resume, check in on or end a session",
   request: {
     params: SessionParams,
     body: {
@@ -340,7 +371,7 @@ export function sessionsRoutes() {
         {
           id: body.id?.toLowerCase() ?? ids.next(),
           taskId: body.task_id.toLowerCase(),
-          plannedFocusMinutes: body.planned_focus_minutes ?? DEFAULT_PLANNED_FOCUS_MINUTES,
+          plannedFocusMinutes: body.planned_focus_minutes ?? workspace.focusMinutes,
           at,
         },
         now,
@@ -365,17 +396,24 @@ export function sessionsRoutes() {
       return c.json(toSession(result.details.session), result.created ? 201 : 200);
     })
     .openapi(activeSessionRoute, async (c) => {
-      const { repo } = c.var.adapters;
+      const { repo, clock } = c.var.adapters;
       const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      const now = clock.now();
       const details = await repo.getActiveSession(workspace.id);
-      if (details === null) {
+      // A sitting left on a break is over, so it is not handed out as the running one even while
+      // its row is still open: reading must not be the request that ends it, and the next write
+      // or the clean-up will. Answering with it would put a dead session on the screen that no
+      // event could close.
+      const session = details === null ? null : toSessionDetail(details, workspace, now);
+      if (session === null || session.abandoned_at !== null) {
         throw new HTTPException(404, { message: "There is no active session" });
       }
-      return c.json(toSession(details.session), 200);
+      return c.json(session, 200);
     })
     .openapi(getSessionRoute, async (c) => {
       const query = c.req.valid("query");
       const { repo, clock } = c.var.adapters;
+      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
       const details = await repo.getSession(
         c.var.workspaceId,
         c.req.param("id").toLowerCase(),
@@ -384,16 +422,26 @@ export function sessionsRoutes() {
       if (details === null) {
         throw new HTTPException(404, { message: "The session does not exist" });
       }
-      return c.json(toSessionDetail(details, clock.now()), 200);
+      return c.json(toSessionDetail(details, workspace, clock.now()), 200);
     })
     .openapi(sessionEventRoute, async (c) => {
       const body = c.req.valid("json");
       const { repo, clock } = c.var.adapters;
       const now = clock.now();
       const at = resolveAt(body.at, now);
+      // The title belongs to the capture the note becomes, so a title with no note would be a
+      // title with nowhere to go: the interruption writes no capture at all without the text.
+      if (body.type === "interrupt" && body.note_title !== undefined && body.note === undefined) {
+        throw new HTTPException(400, { message: "note_title needs a note to belong to" });
+      }
       const event: SessionEventInput =
         body.type === "interrupt"
-          ? { type: "interrupt", note: body.note ?? null, at }
+          ? {
+              type: "interrupt",
+              note: body.note ?? null,
+              noteTitle: body.note_title ?? null,
+              at,
+            }
           : body.type === "end"
             ? { type: "end", completeTask: body.complete_task ?? false, at }
             : { type: body.type, at };
@@ -417,7 +465,7 @@ export function sessionsRoutes() {
           message: "The session cannot take that event from its current state",
         });
       }
-      return c.json(toSessionDetail(result.details, now), 200);
+      return c.json(toSessionDetail(result.details, workspace, now), 200);
     })
     .openapi(deleteSessionRoute, async (c) => {
       const { repo, clock } = c.var.adapters;

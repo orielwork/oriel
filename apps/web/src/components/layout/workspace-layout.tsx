@@ -7,14 +7,17 @@ import {
   useRef,
   useState,
 } from "react";
-import { Outlet, useLocation, useNavigate, useSearchParams } from "react-router";
+import { Outlet, useLocation, useNavigate, useOutletContext, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { VIEW_ENTER } from "@/components/layout/view-transition";
+import { SessionIndicator } from "@/components/session-indicator";
 import { SidebarContent } from "@/components/sidebar";
 import { Button } from "@/components/ui/button";
 import { CaptureDialog } from "@/features/captures/capture-dialog";
-import { useInboxCount } from "@/features/captures/use-inbox-count";
-import { CommandPalette } from "@/features/command-palette/command-palette";
+import { DayProgress } from "@/features/close/day-progress";
+import { useClosePreview } from "@/features/close/use-close-preview";
+import { useActiveSession } from "@/features/sessions/use-active-session";
 import { TaskDialog } from "@/features/tasks/task-dialog";
 import { useWorkspace } from "@/features/workspace/use-workspace";
 import { useExitDelay } from "@/hooks/use-exit-delay";
@@ -22,7 +25,7 @@ import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useSequence } from "@/hooks/use-sequence";
 import { useShortcut } from "@/hooks/use-shortcut";
-import { CAPTURE_SHORTCUT, SEARCH_SHORTCUT, SEQUENCE_PREFIX } from "@/lib/shortcuts";
+import { CAPTURE_SHORTCUT, NEW_TASK_SHORTCUT, SEQUENCE_PREFIX } from "@/lib/shortcuts";
 import {
   clampSidebarWidth,
   DESKTOP_QUERY,
@@ -41,6 +44,23 @@ import {
   sequenceTargets,
 } from "@/routes/screens";
 import { ScreenHeader } from "./screen-header";
+
+export type WorkspaceChrome = {
+  screen: ReturnType<typeof activeScreen>;
+  crumb: ReturnType<typeof parentScreen>;
+  title: string | undefined;
+  view: ReturnType<typeof screenView> | undefined;
+  onAction: () => void;
+  onCapture: (() => void) | undefined;
+  onNewTask: (() => void) | undefined;
+  toggle: ReactNode;
+  sidebarDocked: boolean;
+  sidebarWidth: number;
+};
+
+export function useWorkspaceChrome() {
+  return useOutletContext<WorkspaceChrome>();
+}
 
 const COLLAPSE_DRAG_SLACK = 32;
 const REVEAL_CLOSE_MS = 120;
@@ -71,7 +91,10 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
   const visible = docked || (isDesktop ? revealed : drawerOpen);
 
   const workspace = useWorkspace();
-  const inboxCount = useInboxCount();
+  const activeSession = useActiveSession().data;
+  const dayProgress = useClosePreview().data;
+  const showStatus =
+    !!activeSession || (dayProgress !== undefined && dayProgress.tasks_planned > 0);
   const workspaceName = workspace.data?.name ?? "Workspace";
   const location = useLocation();
   const current = activeScreen(location.pathname);
@@ -197,12 +220,7 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
   const drawerMounted = useExitDelay(!isDesktop && drawerOpen, DRAWER_EXIT_MS);
   const [capturing, setCapturing] = useState(false);
   const [composingTask, setComposingTask] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  useFocusTrap(
-    sidebarRef,
-    !isDesktop && drawerOpen && !capturing && !composingTask && !paletteOpen,
-    closeSidebar,
-  );
+  useFocusTrap(sidebarRef, !isDesktop && drawerOpen && !capturing && !composingTask, closeSidebar);
   const dialogFrom = useRef<HTMLElement | null>(null);
   const rememberOrigin = (origin?: HTMLElement) => {
     dialogFrom.current =
@@ -226,19 +244,13 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
   };
   const closeCapture = (open: boolean) => closeDialog(setCapturing, open);
   const closeTask = (open: boolean) => closeDialog(setComposingTask, open);
-  const closePalette = (open: boolean) => closeDialog(setPaletteOpen, open);
   const onInbox = current?.path === inboxScreen.path;
-  const search = (origin?: HTMLElement) => {
-    rememberOrigin(origin);
-    setDrawerOpen(false);
-    setPaletteOpen(true);
-  };
   const newTask = (origin?: HTMLElement) => {
     rememberOrigin(origin);
     setComposingTask(true);
   };
   useShortcut(CAPTURE_SHORTCUT, capture);
-  useShortcut(SEARCH_SHORTCUT, search);
+  useShortcut(NEW_TASK_SHORTCUT, newTask);
   useSequence(
     SEQUENCE_PREFIX,
     Object.fromEntries(
@@ -281,7 +293,6 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
           onViewsOpenChange={(open) => update({ viewsOpen: open })}
           onCapture={capture}
           onNewTask={newTask}
-          onSearch={search}
           onNavigate={isDesktop ? closeReveal : closeSidebar}
           onMenuOpenChange={(open) => {
             revealHeld.current = open;
@@ -334,14 +345,6 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
 
       <CaptureDialog open={capturing} onOpenChange={closeCapture} />
       <TaskDialog open={composingTask} onOpenChange={closeTask} />
-      <CommandPalette
-        open={paletteOpen}
-        onOpenChange={closePalette}
-        onNavigate={(path) => {
-          setDrawerOpen(false);
-          navigate(path);
-        }}
-      />
 
       <div
         style={{ marginLeft: docked ? width : 0 }}
@@ -350,40 +353,89 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
           !resizing && "transition-[margin] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)]",
         )}
       >
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background sm:rounded-xl sm:border md:shadow-sm dark:bg-card">
-          <ScreenHeader
-            screen={current}
-            crumb={crumb}
-            title={section?.label ?? current?.label}
-            view={activeView}
-            count={onInbox && activeView?.value === "inbox" ? inboxCount : undefined}
-            onAction={onInbox ? capture : newTask}
-            onCapture={!isDesktop ? capture : undefined}
-            onNewTask={!isDesktop ? newTask : undefined}
-            toggle={
-              docked ? null : (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Open sidebar"
-                  onClick={openSidebar}
-                  onPointerEnter={isDesktop ? openReveal : undefined}
-                  onPointerLeave={isDesktop ? closeRevealSoon : undefined}
-                >
-                  <PanelLeft className="size-4 text-muted-foreground" />
-                </Button>
-              )
-            }
-          />
-
-          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-            <div
-              key={location.pathname}
-              className="flex min-h-0 flex-1 animate-in flex-col duration-150 ease-out fade-in"
+        {(() => {
+          const toggle = docked ? null : (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Open sidebar"
+              onClick={openSidebar}
+              onPointerEnter={isDesktop ? openReveal : undefined}
+              onPointerLeave={isDesktop ? closeRevealSoon : undefined}
             >
-              <ErrorBoundary variant="workspace">{children ?? <Outlet />}</ErrorBoundary>
+              <PanelLeft className="size-4 text-muted-foreground" />
+            </Button>
+          );
+          const chrome: WorkspaceChrome = {
+            screen: current,
+            crumb,
+            title: section?.label ?? current?.headerTitle ?? current?.label,
+            view: activeView,
+            onAction: onInbox ? capture : newTask,
+            onCapture: !isDesktop ? capture : undefined,
+            onNewTask: !isDesktop ? newTask : undefined,
+            toggle,
+            sidebarDocked: docked,
+            sidebarWidth: width,
+          };
+          const content = (
+            <ErrorBoundary variant="workspace">
+              {children ?? <Outlet context={chrome} />}
+            </ErrorBoundary>
+          );
+          if (current?.frameless) {
+            return (
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div
+                  key={location.pathname}
+                  className={cn("flex min-h-0 flex-1 flex-col", VIEW_ENTER)}
+                >
+                  {content}
+                </div>
+              </div>
+            );
+          }
+          return (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background sm:rounded-xl sm:border md:shadow-sm dark:bg-card">
+              <ScreenHeader
+                screen={current}
+                crumb={crumb}
+                title={section?.label ?? current?.headerTitle ?? current?.label}
+                view={activeView}
+                onAction={onInbox ? capture : newTask}
+                onCapture={!isDesktop ? capture : undefined}
+                onNewTask={!isDesktop ? newTask : undefined}
+                toggle={toggle}
+              />
+              <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                <div
+                  key={location.pathname}
+                  className={cn("flex min-h-0 flex-1 flex-col", VIEW_ENTER)}
+                >
+                  {content}
+                </div>
+              </main>
             </div>
-          </main>
+          );
+        })()}
+        <div
+          className="grid transition-[grid-template-rows] duration-200 ease-out"
+          style={{ gridTemplateRows: showStatus ? "1fr" : "0fr" }}
+          aria-hidden={!showStatus || undefined}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <div
+              className={cn(
+                "flex flex-col rounded-xl transition-[transform,opacity] duration-200 ease-out sm:mb-0 sm:flex-row sm:items-center sm:justify-between",
+                showStatus
+                  ? "my-2 translate-y-0 opacity-100 sm:border sm:bg-card sm:p-1"
+                  : "pointer-events-none translate-y-2 opacity-0",
+              )}
+            >
+              <SessionIndicator />
+              <DayProgress />
+            </div>
+          </div>
         </div>
       </div>
     </div>

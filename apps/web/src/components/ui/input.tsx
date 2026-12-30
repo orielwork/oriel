@@ -15,4 +15,9 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   );
 }
 
-export { Input };
+// A popover is the container. A field inside one draws no box, no fill and no focus ring of its
+// own, so what reads as one control is the row itself rather than something framed within a frame.
+const bareFieldClasses =
+  "h-8 border-0 bg-transparent px-0 text-sm shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-sm";
+
+export { bareFieldClasses, Input };

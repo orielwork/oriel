@@ -20,6 +20,7 @@ ADHD is better understood as a problem of acting on what you know, at the right 
 | **Broken streaks demotivate**; giving people a way to repair a streak reduces the damage. | Moderate | Nothing is ever "overdue"; unfinished tasks quietly return to the backlog (D31). |
 | **Body doubling** (working alongside someone) is popular, but no controlled trials exist and one study found no effect. | Weak | Not in v0.1. Possibly an optional feature later. |
 | **Gamification** helps engagement early, but novelty fades and the strongest results come from studies at high risk of bias. | Weak | Not in v0.1. Any game elements later should be optional. |
+| **No break technique wins.** Preset breaks (24/6 or 12/3) left 87 students in a better mood and finishing about as much work in less time than self-chosen breaks. In a 2025 trial of 94 students, fatigue rose more slowly under Flowtime, where you stop when you like and longer work earns a longer break, than under either Pomodoro's 25/5 or self-chosen breaks; task completion, motivation, productivity and flow came out level across all three. | Moderate / mixed | The focus ring **suggests** a break and never takes one: it drains over the session's own length, then chimes, changes colour and counts up (F53). The break it offers afterwards follows Flowtime's rule, growing with the focus actually worked, overtime included. |
 
 ## Design rules that follow
 
@@ -30,6 +31,8 @@ ADHD is better understood as a problem of acting on what you know, at the right 
 5. Never punish a missed day: no overdue counts, no streak resets.
 6. Re-entry after a gap must feel easy, which is why old captures age out of the inbox into Older, where they keep every action but stop being counted.
 7. Anything with weak evidence is optional, never structural.
+8. Where the evidence does not pick a winner, offer the structure and let the person override it. A
+   timer that ends the work would be a claim the evidence does not support.
 
 ## Sources
 
@@ -48,3 +51,5 @@ ADHD is better understood as a problem of acting on what you know, at the right 
 - Silverman & Barasch, broken streaks: https://knowledge.insead.edu/marketing/consumer-streaks-are-motivating-key-keeping-them-alive
 - Body doubling evidence gap: https://www.popsci.com/health/body-doubling-focus-benefits/ and https://arxiv.org/html/2509.12153v1
 - ADHD game interventions, risk of bias: https://www.frontiersin.org/journals/psychiatry/articles/10.3389/fpsyt.2025.1605744/pdf
+- Biwer et al., Pomodoro breaks against self-regulated breaks (N = 87): https://doi.org/10.1111/bjep.12593
+- Pomodoro, Flowtime and self-regulated breaks compared (N = 94, 2025): https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12292963/

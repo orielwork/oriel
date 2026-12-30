@@ -1547,7 +1547,7 @@ describe("sessions", () => {
     const interrupted = await repo.applySessionEvent(
       ws,
       "session-1",
-      { type: "interrupt", note: "Call the bank", at: NOW + 10 * MINUTE },
+      { type: "interrupt", note: "Call the bank", noteTitle: null, at: NOW + 10 * MINUTE },
       NOW + 10 * MINUTE,
     );
     expect(interrupted).toMatchObject({
@@ -1670,7 +1670,7 @@ describe("sessions", () => {
     await repo.applySessionEvent(
       ws,
       "session-1",
-      { type: "interrupt", note: null, at: NOW },
+      { type: "interrupt", note: null, noteTitle: null, at: NOW },
       NOW + 1000,
     );
     const resumed = await repo.applySessionEvent(ws, "session-1", { type: "resume", at: NOW }, NOW);
@@ -1782,7 +1782,12 @@ describe("sessions", () => {
       repo.applySessionEvent(ws, "session-1", { type: "break", at: NOW }, NOW),
     ).resolves.toEqual({ kind: "conflict" });
     await expect(
-      repo.applySessionEvent(ws, "session-1", { type: "interrupt", note: null, at: NOW }, NOW),
+      repo.applySessionEvent(
+        ws,
+        "session-1",
+        { type: "interrupt", note: null, noteTitle: null, at: NOW },
+        NOW,
+      ),
     ).resolves.toEqual({ kind: "conflict" });
     await expect(
       repo.applySessionEvent(ws, "session-1", { type: "end", completeTask: false, at: NOW }, NOW),
@@ -2051,7 +2056,7 @@ describe("the daily close and stats", () => {
     await repo.applySessionEvent(
       ws,
       "session-1",
-      { type: "interrupt", note: null, at: NOW + 1600 },
+      { type: "interrupt", note: null, noteTitle: null, at: NOW + 1600 },
       NOW + 1600,
     );
     await repo.applySessionEvent(ws, "session-1", { type: "resume", at: NOW + 1700 }, NOW + 1700);

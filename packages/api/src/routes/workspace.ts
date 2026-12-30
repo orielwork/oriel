@@ -7,6 +7,9 @@ import { HTTPException } from "hono/http-exception";
 
 const Days = z.int().positive();
 
+// A limit longer than a day would be a setting that never fires, which is not a setting.
+const Minutes = z.int().positive().max(1440);
+
 const WorkspaceJson = z
   .object({
     id: z.string(),
@@ -28,6 +31,18 @@ const WorkspaceJson = z
     payload_retention_days: Days.openapi({
       description: "How long a capture's raw payload is kept",
     }),
+    focus_minutes: Minutes.openapi({
+      description: "How long a new session's focus ring runs for before it suggests a break",
+    }),
+    focus_check_in_minutes: Minutes.openapi({
+      description: "How long focus counts for without being attested to, before the session asks",
+    }),
+    check_in_grace_minutes: Minutes.openapi({
+      description: "How long after that question an answer still counts as having been there",
+    }),
+    abandon_after_minutes: Minutes.openapi({
+      description: "How long a break can run before the sitting counts as over",
+    }),
     last_purged_at: z
       .int()
       .nullable()
@@ -45,6 +60,10 @@ const WorkspacePatch = z
     older_after_days: Days.optional(),
     purge_after_days: Days.nullable().optional(),
     payload_retention_days: Days.optional(),
+    focus_minutes: Minutes.optional(),
+    focus_check_in_minutes: Minutes.optional(),
+    check_in_grace_minutes: Minutes.optional(),
+    abandon_after_minutes: Minutes.optional(),
   })
   .openapi("WorkspaceChanges");
 
@@ -58,6 +77,10 @@ function toJson(workspace: Workspace, now: number): z.infer<typeof WorkspaceJson
     older_after_days: workspace.olderAfterDays,
     purge_after_days: workspace.purgeAfterDays,
     payload_retention_days: workspace.payloadRetentionDays,
+    focus_minutes: workspace.focusMinutes,
+    focus_check_in_minutes: workspace.focusCheckInMinutes,
+    check_in_grace_minutes: workspace.checkInGraceMinutes,
+    abandon_after_minutes: workspace.abandonAfterMinutes,
     last_purged_at: workspace.lastPurgedAt,
     created_at: workspace.createdAt,
     updated_at: workspace.updatedAt,
@@ -73,6 +96,16 @@ function toChanges(patch: z.infer<typeof WorkspacePatch>): WorkspaceChanges {
   if (patch.purge_after_days !== undefined) changes.purgeAfterDays = patch.purge_after_days;
   if (patch.payload_retention_days !== undefined) {
     changes.payloadRetentionDays = patch.payload_retention_days;
+  }
+  if (patch.focus_minutes !== undefined) changes.focusMinutes = patch.focus_minutes;
+  if (patch.focus_check_in_minutes !== undefined) {
+    changes.focusCheckInMinutes = patch.focus_check_in_minutes;
+  }
+  if (patch.check_in_grace_minutes !== undefined) {
+    changes.checkInGraceMinutes = patch.check_in_grace_minutes;
+  }
+  if (patch.abandon_after_minutes !== undefined) {
+    changes.abandonAfterMinutes = patch.abandon_after_minutes;
   }
   return changes;
 }

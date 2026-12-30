@@ -14,6 +14,7 @@ const refusals: Record<SessionEventInput["type"], string> = {
   interrupt: "The interruption was not recorded.",
   break: "The break did not start.",
   resume: "The session did not resume.",
+  checkin: "The check-in was not recorded, so focus is still not counting.",
   end: "The session was not ended.",
 };
 

@@ -15,6 +15,10 @@ export type WorkspaceChanges = Partial<
     | "olderAfterDays"
     | "purgeAfterDays"
     | "payloadRetentionDays"
+    | "focusMinutes"
+    | "focusCheckInMinutes"
+    | "checkInGraceMinutes"
+    | "abandonAfterMinutes"
   >
 >;
 
@@ -110,6 +114,15 @@ export interface TaskDetails {
   steps: Step[];
 }
 
+// How many open tasks a day holds, for the days in a range that hold any. A day with none is
+// absent rather than present with a zero, because the question asked is which days still have
+// something to do: it has to match what the planned view would list, or a day is marked and opens
+// empty.
+export interface PlannedDay {
+  day: CalendarDate;
+  tasks: number;
+}
+
 export type CaptureMutation =
   | { kind: "ok"; capture: Capture; tasks: TaskDetails[] }
   | { kind: "missing" }
@@ -173,9 +186,10 @@ export interface NewSession {
 }
 
 export type SessionEventInput =
-  | { type: "interrupt"; note: string | null; at: number }
+  | { type: "interrupt"; note: string | null; noteTitle: string | null; at: number }
   | { type: "break"; at: number }
   | { type: "resume"; at: number }
+  | { type: "checkin"; at: number }
   | { type: "end"; completeTask: boolean; at: number };
 
 export interface SessionDetails {
@@ -239,6 +253,13 @@ export type RestoreMutation<T> =
 export interface CleanupResult {
   purged: boolean;
   payloadsCleared: number;
+  sessionsEnded: number;
+}
+
+export interface EmptiedTrash {
+  captures: number;
+  tasks: number;
+  sessions: number;
 }
 
 export interface Repository {
@@ -262,6 +283,7 @@ export interface Repository {
   createTask(workspace: Workspace, task: NewTask, at: number): Promise<TaskCreate>;
   getTask(workspaceId: string, id: string, includeDeleted: boolean): Promise<TaskDetails | null>;
   listTasks(workspaceId: string, query: TaskListQuery): Promise<TaskDetails[]>;
+  plannedDays(workspaceId: string, from: CalendarDate, to: CalendarDate): Promise<PlannedDay[]>;
   updateTask(
     workspace: Workspace,
     id: string,
@@ -336,5 +358,6 @@ export interface Repository {
     token: string | null,
     at: number,
   ): Promise<RestoreMutation<Session>>;
+  emptyTrash(workspace: Workspace, at: number): Promise<EmptiedTrash>;
   cleanup(workspaceId: string, at: number): Promise<CleanupResult>;
 }

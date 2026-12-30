@@ -1,90 +1,46 @@
-import { Trash2 } from "lucide-react";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import type { ReactNode } from "react";
 import { CaptureList } from "@/features/captures/capture-list";
-import { pagedCaptures, useCaptures } from "@/features/captures/use-captures";
+import type { Selection } from "@/features/selection/use-selection";
 import { TaskList } from "@/features/tasks/task-list";
-import { pagedTasks, useTasks } from "@/features/tasks/use-tasks";
-import { useWorkspace } from "@/features/workspace/use-workspace";
+import { trashHref, type TrashView as View } from "./trash-href";
 
-// The trash holds two kinds of record and the workspace decides how long it holds them, so the
-// retention is read rather than described: a workspace that purges nothing must not be told it does.
-function Retention() {
-  const days = useWorkspace().data?.purge_after_days;
-
-  if (days === undefined) {
-    return null;
-  }
-
+// Each kind gets its own list rather than two sections stacked in one scroll: a capture and a
+// task answer to different actions, and a heading above each half made the trash read as two
+// half-trashes that happened to share a screen.
+export function TrashView({
+  view,
+  selected,
+  selection,
+  bulkMenu,
+  onItemGone,
+}: {
+  view: View;
+  selected: string | null;
+  selection: Selection;
+  bulkMenu?: ReactNode;
+  onItemGone?: ((id: string) => void) | undefined;
+}) {
   return (
-    <p className="px-2 text-xs text-muted-foreground">
-      {days === null
-        ? "Nothing here is removed on a timer. Deleting permanently is the only thing that is final."
-        : `Anything here is removed for good ${days} days after it was deleted.`}
-    </p>
-  );
-}
-
-function Section({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-1">
-      <h2 className="px-2 text-xs font-medium text-muted-foreground">{label}</h2>
-      {children}
-    </section>
-  );
-}
-
-export function TrashView({ selected }: { selected: string | null }) {
-  const captures = useCaptures("deleted");
-  const tasks = useTasks("deleted");
-
-  // Both lists read the same cache entries they render from, so asking here costs no request and
-  // only decides whether a section is worth a heading of its own.
-  const noCaptures = pagedCaptures(captures.data).length === 0;
-  const noTasks = pagedTasks(tasks.data).length === 0;
-  const showCaptures = !noCaptures || captures.isPending || captures.isError;
-  const showTasks = !noTasks || tasks.isPending || tasks.isError;
-
-  // One empty state for an empty trash, rather than each list answering for its own half and
-  // stacking two panels that say the same thing. The retention outlives it, because what happens
-  // to the next thing deleted is worth knowing when there is nothing here yet.
-  if (!showCaptures && !showTasks) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col gap-4 py-2">
-        <Retention />
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Trash2 />
-            </EmptyMedia>
-            <EmptyTitle>The trash is empty</EmptyTitle>
-            <EmptyDescription>
-              Deleted captures and tasks wait here, and can be put back at any time.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-4 py-2">
-      <Retention />
-      {showCaptures ? (
-        <Section label="Captures">
-          <CaptureList view="deleted" selected={selected} />
-        </Section>
-      ) : null}
-      {showTasks ? (
-        <Section label="Tasks">
-          <TaskList view="deleted" selected={null} />
-        </Section>
-      ) : null}
+    <div className="flex min-h-0 flex-1 flex-col">
+      {view === "captures" ? (
+        <CaptureList
+          view="deleted"
+          selected={selected}
+          selection={selection}
+          bulkMenu={bulkMenu}
+          hrefFor={(capture) => trashHref("captures", capture.id)}
+          onCaptureGone={onItemGone}
+        />
+      ) : (
+        <TaskList
+          view="deleted"
+          selected={selected}
+          selection={selection}
+          bulkMenu={bulkMenu}
+          hrefFor={(task) => trashHref("tasks", task.id)}
+          onTaskGone={onItemGone}
+        />
+      )}
     </div>
   );
 }

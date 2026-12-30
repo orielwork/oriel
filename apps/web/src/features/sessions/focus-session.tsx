@@ -1,333 +1,236 @@
-import { Check, CirclePause, CirclePlay, Plus, Square, TriangleAlert } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { CirclePause, CirclePlay, Square, TriangleAlert } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ViewTransition } from "@/components/layout/view-transition";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Markdown } from "@/components/ui/markdown";
-import { Textarea } from "@/components/ui/textarea";
-import { useAddStep, useStepCompletion, useSteps } from "@/features/tasks/use-steps";
 import { useTask } from "@/features/tasks/use-task";
-import { cn } from "@/lib/utils";
-import { elapsedSince, sessionStates } from "./display";
-import { POLL_MS, type Session } from "./use-active-session";
+import { useWorkspace } from "@/features/workspace/use-workspace";
+import { chime } from "@/lib/chime";
+import { CheckInActions, CheckInPrompt, checkInNote } from "./check-in-panel";
+import { duration, type Phase, phases, ringReading, sessionPhase } from "./display";
+import { EndDialog } from "./end-dialog";
+import { FocusRing } from "./focus-ring";
+import { CurrentStep, StepsLink } from "./focus-steps";
+import { InterruptComposer } from "./interrupt-composer";
+import type { Session } from "./use-active-session";
 import { useSessionEvent } from "./use-session-actions";
 
-function Elapsed({ startedAt }: { startedAt: number }) {
+// The two moments worth a sound: the ring reaching zero, and the break it suggested being over.
+const CHIMES: ReadonlySet<Phase> = new Set<Phase>(["overtime", "rested"]);
+
+function useNow(active: boolean): number {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
+    if (!active) {
+      return;
+    }
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [active]);
 
-  return (
-    <p role="timer" aria-label="Elapsed" className="text-4xl font-medium tabular-nums">
-      {elapsedSince(startedAt, now)}
-    </p>
-  );
+  return now;
 }
 
-function InterruptDialog({
-  open,
-  pending,
-  onOpenChange,
-  onInterrupt,
-}: {
-  open: boolean;
-  pending: boolean;
-  onOpenChange: (open: boolean) => void;
-  onInterrupt: (note: string) => Promise<void>;
-}) {
-  const [note, setNote] = useState("");
+// A chime announces a change, so arriving at a session that is already in overtime makes no
+// sound: there is nothing to announce to someone who has just looked at it.
+function useChimeOnChange(phase: Phase) {
+  const previous = useRef<Phase | null>(null);
 
-  // Cleared and closed only once the note is written, because what was typed is the whole point
-  // of the dialog and a refused request should leave it there to send again.
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    try {
-      await onInterrupt(note.trim());
-    } catch {
-      return;
+  useEffect(() => {
+    if (previous.current !== null && previous.current !== phase && CHIMES.has(phase)) {
+      chime();
     }
-    setNote("");
-    onOpenChange(false);
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogTitle>What interrupted you?</DialogTitle>
-        <form className="flex flex-col gap-4" onSubmit={submit}>
-          {/* The note becomes a capture, so the interruption leaves the session rather than
-              asking to be dealt with now. */}
-          <Textarea
-            autoFocus
-            aria-label="Note"
-            value={note}
-            placeholder="It goes to the inbox, to deal with later"
-            onChange={(event) => setNote(event.target.value)}
-          />
-          <div className="flex justify-end gap-2">
-            <DialogClose asChild>
-              <Button variant="outline" size="sm" type="button">
-                Cancel
-              </Button>
-            </DialogClose>
-            <Button size="sm" type="submit" disabled={pending}>
-              Interrupt
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
+    previous.current = phase;
+  }, [phase]);
 }
 
-function AddStep({ taskId }: { taskId: string }) {
-  const [open, setOpen] = useState(false);
-  const [content, setContent] = useState("");
-  const add = useAddStep(taskId);
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const next = content.trim();
-    if (next === "" || add.isPending) {
-      return;
-    }
-    add.mutate(next, {
-      onSuccess: () => {
-        setContent((current) => (current.trim() === next ? "" : current));
-        setOpen(false);
-      },
-    });
-  }
-
-  // A field that is always open is a list asking to be filled in, which is the planning ritual a
-  // session exists to avoid, so the step is asked for only once there is one to write down.
-  if (!open) {
-    return (
-      <Button variant="ghost" size="sm" className="self-start" onClick={() => setOpen(true)}>
-        <Plus />
-        Add a step
-      </Button>
-    );
-  }
-
-  return (
-    <form onSubmit={submit}>
-      <Input
-        autoFocus
-        aria-label="Add a step"
-        value={content}
-        placeholder="The next thing you can do"
-        onChange={(event) => setContent(event.target.value)}
-        onBlur={() => {
-          if (content.trim() === "") {
-            setOpen(false);
-          }
-        }}
-      />
-    </form>
-  );
-}
-
-function Steps({ taskId }: { taskId: string }) {
-  const query = useSteps(taskId, POLL_MS);
-  const completion = useStepCompletion(taskId);
-  const steps = query.data;
-
-  // A failed poll keeps whatever was last read, because the step being added underneath it is
-  // worth more than the news that one refresh did not land.
-  if (steps === undefined) {
-    return query.isError ? (
-      <div className="flex flex-col items-start gap-2">
-        <p className="text-sm text-muted-foreground">{query.error.message}</p>
-        <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
-          Try again
-        </Button>
-      </div>
-    ) : (
-      <div aria-busy className="flex flex-col gap-2">
-        <span className="sr-only">Loading the steps</span>
-        <span aria-hidden className="h-5 w-2/3 animate-pulse rounded-sm bg-muted" />
-      </div>
-    );
-  }
-
-  const incomplete = steps.filter((step) => step.completed_at === null);
-  const [current, ...later] = incomplete;
-  const done = steps.length - incomplete.length;
-
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        <h2 className="text-xs text-muted-foreground">Now</h2>
-        {current === undefined ? (
-          // Completing the last step leaves the task open, so this is a resting state and not an
-          // error: the session goes on until it is ended.
-          <p className="text-[15px] text-muted-foreground">No step left.</p>
-        ) : (
-          <div className="flex items-start gap-2">
-            <Button
-              variant="outline"
-              size="xs"
-              className="mt-1 shrink-0"
-              aria-label={`Complete ${current.content}`}
-              onClick={() => completion.mutate({ id: current.id, done: true })}
-            >
-              <Check />
-              Done
-            </Button>
-            <p className="text-[15px] font-medium break-words">{current.content}</p>
-          </div>
-        )}
-      </div>
-
-      {later.length === 0 ? null : (
-        <div className="flex flex-col gap-1">
-          <h2 className="text-xs text-muted-foreground">Then</h2>
-          <ul aria-label="Later steps" className="flex flex-col gap-1">
-            {later.map((step) => (
-              <li key={step.id} className="text-[13px] text-muted-foreground break-words">
-                {step.content}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* Finished steps are counted rather than listed: they are no longer the work, and the
-          screen is meant to hold only what is. */}
-      {done === 0 ? null : (
-        <p className="text-xs text-muted-foreground">
-          {done} {done === 1 ? "step" : "steps"} done
-        </p>
-      )}
-
-      {query.isError ? (
-        <p className="text-xs text-muted-foreground">These steps may be out of date.</p>
-      ) : null}
-
-      <AddStep taskId={taskId} />
-    </div>
-  );
-}
-
-function TaskBody({ taskId }: { taskId: string }) {
+function TaskTitle({ taskId }: { taskId: string }) {
   const query = useTask(taskId);
   const task = query.data;
 
   if (task === undefined) {
     return query.isError ? (
-      <div className="flex flex-col items-start gap-2">
+      <div className="flex flex-col items-center gap-2">
         <p className="text-sm text-muted-foreground">{query.error.message}</p>
         <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
           Try again
         </Button>
       </div>
     ) : (
-      <div aria-busy className="flex flex-col gap-2">
+      <div aria-busy className="flex justify-center">
         <span className="sr-only">Loading the task</span>
-        <span aria-hidden className="h-4 w-1/2 animate-pulse rounded-sm bg-muted" />
+        <span aria-hidden className="h-6 w-48 animate-pulse rounded-sm bg-muted" />
       </div>
     );
   }
 
-  const description = task.description ?? "";
-
-  return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-lg font-medium break-words">{task.title}</h1>
-      <Steps taskId={task.id} />
-      {description.trim() === "" ? null : (
-        <div className="flex flex-col gap-1 border-t pt-4">
-          <h2 className="text-xs text-muted-foreground">Description</h2>
-          <Markdown>{description}</Markdown>
-        </div>
-      )}
-    </div>
-  );
+  // The description is not here. A session is the next action and the time it is given; the
+  // reference material behind the task is read on the task.
+  return <h1 className="text-center text-lg font-medium break-words">{task.title}</h1>;
 }
 
-export function FocusSession({ session }: { session: Session }) {
+/**
+ * The timer half of the screen. It holds the ring, what the session is on, and the controls, and
+ * nothing that is said somewhere else: the state's own words are in the sidebar's session bar and
+ * in the ring's caption, and the session's running length is in that bar too.
+ *
+ * `stepsHref` is set only where the steps have no pane of their own, which is the narrow layout.
+ */
+export function FocusSession({
+  session,
+  stepsHref,
+}: {
+  session: Session;
+  stepsHref: string | null;
+}) {
   const [interrupting, setInterrupting] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const workspace = useWorkspace();
   const event = useSessionEvent(session.id, session.task_id);
-  const state = sessionStates[session.state];
+  const now = useNow(session.state !== "ended");
+  const phase = sessionPhase(session, now);
+  const look = phases[phase];
+  const ring = ringReading(session, phase, now);
   const paused = session.state === "break" || session.state === "interrupted";
 
+  useChimeOnChange(phase);
+
+  // The question is a decision about what gets recorded, so it waits for the grace period to be
+  // known rather than guessing it. Until then the ordinary controls are still the way out.
+  const asking = phase === "checkin" ? workspace.data : undefined;
+  // The line under the task is the phase's note, except while the question is up, when what the
+  // answer will record belongs there instead: it is the same line saying the same kind of thing.
+  const note =
+    asking === undefined ? look.note : checkInNote(session, now, asking.check_in_grace_minutes);
+
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-8">
-      <div className="flex flex-col gap-1">
-        <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
-          <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", state.dot)} />
-          {state.label}
-        </p>
-        <Elapsed startedAt={session.started_at} />
+    // `m-auto` rather than `justify-center`, so the session sits in the middle of the pane it has
+    // and still scrolls from the top when it outgrows it.
+    <div className="m-auto flex w-full max-w-md flex-col items-center gap-5 px-4 py-8">
+      <FocusRing fraction={ring.fraction} tone={look.tone}>
+        {/* The question takes the middle the time was being counted in, and the two cross-fade:
+            the ring itself stays, because the phase's colour and its full stand are the other
+            half of what the question is saying. */}
+        <ViewTransition
+          id={asking === undefined ? "timer" : "checkin"}
+          className="items-center gap-0.5"
+        >
+          {asking === undefined ? (
+            <>
+              <p
+                role="timer"
+                aria-label="Focus"
+                className="text-4xl font-medium text-foreground tabular-nums"
+              >
+                {ring.over ? "+" : ""}
+                {duration(ring.ms)}
+              </p>
+              <p className="text-[13px]">{ring.caption}</p>
+            </>
+          ) : (
+            <CheckInPrompt session={session} now={now} />
+          )}
+        </ViewTransition>
+      </FocusRing>
+
+      <div className="flex flex-col items-center gap-1">
+        <TaskTitle taskId={session.task_id} />
+        {note === "" ? null : (
+          <p className="text-center text-[13px] text-muted-foreground text-balance">{note}</p>
+        )}
       </div>
 
-      <TaskBody taskId={session.task_id} />
+      {stepsHref === null ? null : (
+        <div className="flex w-full items-center gap-2 border-t pt-4">
+          <CurrentStep taskId={session.task_id} className="min-w-0 flex-1" />
+          <StepsLink taskId={session.task_id} to={stepsHref} />
+        </div>
+      )}
 
-      <div className="flex flex-wrap gap-2 border-t pt-4">
-        {paused ? (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => event.mutate({ type: "resume" })}
-            disabled={event.isPending}
-          >
-            <CirclePlay />
-            Resume
-          </Button>
-        ) : (
-          <>
+      {/* Leaving is not one of the things you do during a session, so it sits at the far end of
+          the row from the things that are. While the question is being asked its answers are what
+          this row holds: they are what there is to do, and End is still the way out of it. */}
+      <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t pt-4">
+        <ViewTransition
+          id={asking === undefined ? (paused ? "paused" : "running") : "checkin"}
+          className="flex-row flex-wrap items-center gap-2"
+        >
+          {asking !== undefined ? (
+            <CheckInActions
+              session={session}
+              now={now}
+              graceMinutes={asking.check_in_grace_minutes}
+              pending={event.isPending}
+              onCheckIn={(at) =>
+                event.mutate(at === undefined ? { type: "checkin" } : { type: "checkin", at })
+              }
+            />
+          ) : paused ? (
             <Button
               variant="outline"
               size="sm"
-              onClick={() => event.mutate({ type: "break" })}
+              onClick={() => event.mutate({ type: "resume" })}
               disabled={event.isPending}
             >
-              <CirclePause />
-              Break
+              <CirclePlay />
+              Resume
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setInterrupting(true)}
-              disabled={event.isPending}
-            >
-              <TriangleAlert />
-              Interrupt
-            </Button>
-          </>
-        )}
-
+          ) : (
+            <>
+              <Button
+                variant={phase === "overtime" ? "default" : "outline"}
+                size="sm"
+                onClick={() => event.mutate({ type: "break" })}
+                disabled={event.isPending}
+              >
+                <CirclePause />
+                Break
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setInterrupting(true)}
+                disabled={event.isPending}
+              >
+                <TriangleAlert />
+                Interrupt
+              </Button>
+            </>
+          )}
+        </ViewTransition>
         <Button
           variant="outline"
           size="sm"
-          className="ml-auto"
-          onClick={() => event.mutate({ type: "end" })}
+          onClick={() => setEnding(true)}
           disabled={event.isPending}
         >
           <Square />
           End
         </Button>
-        <Button
-          size="sm"
-          onClick={() => event.mutate({ type: "end", complete_task: true })}
-          disabled={event.isPending}
-        >
-          <Check />
-          End and complete
-        </Button>
       </div>
 
-      <InterruptDialog
+      <InterruptComposer
         open={interrupting}
         pending={event.isPending}
         onOpenChange={setInterrupting}
-        onInterrupt={(note) =>
-          event.mutateAsync(note === "" ? { type: "interrupt" } : { type: "interrupt", note })
+        onInterrupt={(note, title) =>
+          event.mutateAsync(
+            note === ""
+              ? { type: "interrupt" }
+              : title === ""
+                ? { type: "interrupt", note }
+                : { type: "interrupt", note, note_title: title },
+          )
         }
+      />
+      <EndDialog
+        open={ending}
+        pending={event.isPending}
+        onOpenChange={setEnding}
+        onEnd={(completeTask) => {
+          setEnding(false);
+          event.mutate(completeTask ? { type: "end", complete_task: true } : { type: "end" });
+        }}
       />
     </div>
   );

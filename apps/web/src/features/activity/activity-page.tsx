@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useId, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { ViewTransition } from "@/components/layout/view-transition";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -65,7 +66,11 @@ function ActivityBodySkeleton() {
         ))}
       </div>
       <Shimmer className="h-80 border" />
-      <Shimmer className="h-64 border" />
+      <div className="grid gap-3 lg:grid-cols-2">
+        {[0, 1].map((slot) => (
+          <Shimmer key={slot} className="h-64 border" />
+        ))}
+      </div>
       <div className="grid gap-3 lg:grid-cols-3">
         {[0, 1, 2].map((slot) => (
           <Shimmer key={slot} className="h-60 border" />
@@ -315,7 +320,7 @@ function DailyTable({
     { key: "interruptions", label: "Interrupts", valueOf: (row) => row.interruptions },
     { key: "created", label: "Created", valueOf: (row) => row.tasks_created },
     { key: "finished", label: "Finished", valueOf: (row) => row.tasks_completed },
-    { key: "dropped", label: "Dropped", valueOf: (row) => row.tasks_dropped },
+    { key: "dropped", label: "Cancelled", valueOf: (row) => row.tasks_dropped },
     { key: "captured", label: "Captured", valueOf: (row) => row.captures_captured },
     { key: "processed", label: "Processed", valueOf: (row) => row.captures_processed },
   ];
@@ -425,21 +430,25 @@ export function ActivityPage() {
 
   if (workspace.isPending) {
     return (
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 sm:p-6">
+      <ViewTransition
+        id="workspace"
+        state="loading"
+        className="mx-auto w-full max-w-6xl gap-4 p-4 sm:p-6"
+      >
         <ActivityBodySkeleton />
-      </div>
+      </ViewTransition>
     );
   }
 
   if (workspace.data === undefined) {
     return (
-      <div className="mx-auto w-full max-w-6xl p-4 sm:p-6">
+      <ViewTransition id="workspace" state="error" className="mx-auto w-full max-w-6xl p-4 sm:p-6">
         <ErrorState
           title="Could not load the workspace"
           description={workspace.error?.message ?? "The workspace did not answer."}
           onRetry={() => void workspace.refetch()}
         />
-      </div>
+      </ViewTransition>
     );
   }
 
@@ -460,6 +469,14 @@ export function ActivityPage() {
       ? selectedDay
       : latestActive;
   const period = `${shownSpan} ${plural(shownSpan, "day")}`;
+
+  const bodyPhase = query.isPending
+    ? "loading"
+    : query.isError
+      ? "error"
+      : summary.activeDays === 0
+        ? "empty"
+        : "ready";
 
   function changeRange(next: ActivityRange) {
     if (next === range) {
@@ -485,46 +502,50 @@ export function ActivityPage() {
         <RangeSelector range={range} onChange={changeRange} />
       </div>
 
-      {query.isPending ? (
-        <ActivityBodySkeleton />
-      ) : query.isError ? (
-        <ErrorState
-          title="Could not load activity"
-          description={query.error.message}
-          onRetry={() => void query.refetch()}
-        />
-      ) : summary.activeDays === 0 ? (
-        <ActivityEmpty />
-      ) : (
-        <div
-          className={cn(
-            "flex flex-col gap-4 transition-opacity",
-            query.isPlaceholderData && "opacity-60",
-          )}
-        >
-          <StatTiles tiles={buildTiles(days, summary, previous)} period={period} />
-          <ActivityChart
-            days={days}
-            metric={metric}
-            onMetricChange={setMetric}
-            selectedDay={activeSelectedDay}
-            onSelectDay={setSelectedDay}
+      {/* The range and what the body currently is are one identity, so switching range and
+          resolving from the shimmer are the same movement. */}
+      <ViewTransition id={range} state={bodyPhase}>
+        {query.isPending ? (
+          <ActivityBodySkeleton />
+        ) : query.isError ? (
+          <ErrorState
+            title="Could not load activity"
+            description={query.error.message}
+            onRetry={() => void query.refetch()}
           />
-          {shownSpan >= PATTERN_MINIMUM_DAYS ? (
-            <ActivityPatterns
+        ) : summary.activeDays === 0 ? (
+          <ActivityEmpty />
+        ) : (
+          <div
+            className={cn(
+              "flex flex-col gap-4 transition-opacity",
+              query.isPlaceholderData && "opacity-60",
+            )}
+          >
+            <StatTiles tiles={buildTiles(days, summary, previous)} period={period} />
+            <ActivityChart
               days={days}
+              metric={metric}
+              onMetricChange={setMetric}
               selectedDay={activeSelectedDay}
               onSelectDay={setSelectedDay}
             />
-          ) : null}
-          <div className="grid gap-3 lg:grid-cols-3">
-            <SessionsPanel summary={summary} days={days} />
-            <DaysPanel summary={summary} />
-            <FlowPanel summary={summary} />
+            {shownSpan >= PATTERN_MINIMUM_DAYS ? (
+              <ActivityPatterns
+                days={days}
+                selectedDay={activeSelectedDay}
+                onSelectDay={setSelectedDay}
+              />
+            ) : null}
+            <div className="grid gap-3 lg:grid-cols-3">
+              <SessionsPanel summary={summary} days={days} />
+              <DaysPanel summary={summary} />
+              <FlowPanel summary={summary} />
+            </div>
+            <DailyTable days={days} selectedDay={activeSelectedDay} onSelectDay={setSelectedDay} />
           </div>
-          <DailyTable days={days} selectedDay={activeSelectedDay} onSelectDay={setSelectedDay} />
-        </div>
-      )}
+        )}
+      </ViewTransition>
     </div>
   );
 }

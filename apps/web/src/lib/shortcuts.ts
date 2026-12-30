@@ -1,21 +1,12 @@
 export interface Shortcut {
   key: string;
-  mod?: boolean;
 }
 
 export const CAPTURE_SHORTCUT: Shortcut = { key: "c" };
-export const SEARCH_SHORTCUT: Shortcut = { key: "k", mod: true };
+export const NEW_TASK_SHORTCUT: Shortcut = { key: "t" };
 
-function isApple(): boolean {
-  return /mac|iphone|ipad/i.test(navigator.userAgent);
-}
-
-export function shortcutLabel({ key, mod = false }: Shortcut): string {
-  const name = key.toUpperCase();
-  if (!mod) {
-    return name;
-  }
-  return isApple() ? `⌘${name}` : `Ctrl ${name}`;
+export function shortcutLabel({ key }: Shortcut): string {
+  return key.toUpperCase();
 }
 
 export const SEQUENCE_PREFIX = "g";

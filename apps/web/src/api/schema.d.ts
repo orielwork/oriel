@@ -1231,6 +1231,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tasks/planned-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count the open tasks planned for each day in a range */
+        get: {
+            parameters: {
+                query: {
+                    from: string;
+                    to: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The days in the range that hold at least one open task, oldest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlannedDays"];
+                    };
+                };
+                /** @description An invalid or too wide range */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or invalid token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tasks/{id}": {
         parameters: {
             query?: never;
@@ -2801,7 +2858,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the running session */
+        /** Read the running session, its events and its timing */
         get: {
             parameters: {
                 query?: never;
@@ -2817,7 +2874,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Session"];
+                        "application/json": components["schemas"]["SessionDetail"];
                     };
                 };
                 /** @description Missing or invalid token */
@@ -3052,7 +3109,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Interrupt, break, resume or end a session */
+        /** Interrupt, break, resume, check in on or end a session */
         post: {
             parameters: {
                 query?: never;
@@ -3328,6 +3385,87 @@ export interface paths {
                 };
                 /** @description Request body too large */
                 413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Too many requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Request timed out */
+                504: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/trash/empty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete everything in the trash permanently */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description How many records went for good. A deleted task's sessions go with it, so they are counted in sessions as well */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TrashEmptied"];
+                    };
+                };
+                /** @description Missing or invalid token */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Address not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description The workspace no longer exists */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3744,6 +3882,14 @@ export interface components {
             purge_after_days: number | null;
             /** @description How long a capture's raw payload is kept */
             payload_retention_days: number;
+            /** @description How long a new session's focus ring runs for before it suggests a break */
+            focus_minutes: number;
+            /** @description How long focus counts for without being attested to, before the session asks */
+            focus_check_in_minutes: number;
+            /** @description How long after that question an answer still counts as having been there */
+            check_in_grace_minutes: number;
+            /** @description How long a break can run before the sitting counts as over */
+            abandon_after_minutes: number;
             /** @description When a purge last removed rows, or null if none has */
             last_purged_at: number | null;
             /** @description UTC milliseconds */
@@ -3766,6 +3912,10 @@ export interface components {
             older_after_days?: number;
             purge_after_days?: number | null;
             payload_retention_days?: number;
+            focus_minutes?: number;
+            focus_check_in_minutes?: number;
+            check_in_grace_minutes?: number;
+            abandon_after_minutes?: number;
         };
         Capture: {
             id: string;
@@ -3891,6 +4041,13 @@ export interface components {
             /** Format: uuid */
             after: string;
         };
+        PlannedDays: {
+            days: {
+                /** Format: date */
+                day: string;
+                tasks: number;
+            }[];
+        };
         TaskList: {
             tasks: components["schemas"]["Task"][];
             next_cursor: string | null;
@@ -3976,12 +4133,20 @@ export interface components {
             updated_at: number;
             events: components["schemas"]["SessionEvent"][];
             durations: components["schemas"]["SessionDurations"];
+            /** @description Where the focus ring counts from, in UTC milliseconds, or null when the session is not focusing */
+            focus_since: number | null;
+            /** @description When focus stops counting and the session asks whether it is still being worked on, or null when it is not focusing */
+            check_in_due_at: number | null;
+            /** @description When the suggested break is over, or null when the session is not on one. Nothing enforces the length */
+            break_due_at: number | null;
+            /** @description When a break or interruption ran long enough that the sitting counts as over. The next write ends the session there */
+            abandoned_at: number | null;
         };
         SessionEvent: {
             id: string;
             session_id: string;
             /** @enum {string} */
-            type: "start" | "interrupt" | "break" | "resume" | "end";
+            type: "start" | "interrupt" | "break" | "resume" | "checkin" | "end";
             at: number;
             capture_id: string | null;
             created_at: number;
@@ -3996,6 +4161,7 @@ export interface components {
             /** @enum {string} */
             type: "interrupt";
             note?: string;
+            note_title?: string;
             at?: number;
         } | {
             /** @enum {string} */
@@ -4007,12 +4173,21 @@ export interface components {
             at?: number;
         } | {
             /** @enum {string} */
+            type: "checkin";
+            at?: number;
+        } | {
+            /** @enum {string} */
             type: "end";
             complete_task?: boolean;
             at?: number;
         };
         RestoreSession: {
             deletion_token?: string;
+        };
+        TrashEmptied: {
+            captures: number;
+            tasks: number;
+            sessions: number;
         };
         CloseResult: {
             /** Format: date */

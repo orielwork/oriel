@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { useOnScreen } from "@/hooks/use-on-screen";
 import { cn } from "@/lib/utils";
 import {
   type DailyStats,
@@ -15,6 +16,9 @@ import {
   weekdayLabel,
   weekdayStats,
 } from "./model";
+
+const PATTERN_CARD =
+  "flex min-w-0 flex-col gap-3 rounded-xl border bg-card/40 p-4 shadow-xs sm:p-5";
 
 const HEAT_CLASSES = [
   "bg-muted",
@@ -70,15 +74,18 @@ function FocusHeatmap({
   const weeks = heatmapWeeks(days);
   const max = days.reduce((top, row) => Math.max(top, row.focus_ms), 0);
   const [hovered, setHovered] = useState<string | null>(null);
+  // The cells take their colour once the card is on screen, week by week, so the calendar fills
+  // in the direction it is read rather than being coloured in before it is looked at.
+  const [card, drawn] = useOnScreen<HTMLElement>();
   const readoutDay = hovered ?? selectedDay;
   const readoutRow = days.find((row) => row.day === readoutDay);
 
   return (
-    <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-3">
+    <section ref={card} aria-labelledby={headingId} className={PATTERN_CARD}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 id={headingId} className="text-[13px] font-medium">
+        <h2 id={headingId} className="text-[13px] font-medium">
           Focus calendar
-        </h3>
+        </h2>
         <p className="text-xs text-muted-foreground">
           {max > 0 ? `Up to ${formatDuration(max)} in a day` : "No focus recorded"}
         </p>
@@ -100,7 +107,7 @@ function FocusHeatmap({
                 ),
               )}
             </div>
-            {weeks.map((week) => (
+            {weeks.map((week, column) => (
               <div key={week[0]?.day} className="flex shrink-0 flex-col gap-[3px]">
                 {week.map((cell) => {
                   if (cell.row === null) {
@@ -120,10 +127,16 @@ function FocusHeatmap({
                       onPointerEnter={() => setHovered(cell.day)}
                       onFocus={() => setHovered(cell.day)}
                       className={cn(
-                        "size-4 rounded-[3px] outline-none transition-transform hover:scale-115 focus-visible:ring-2 focus-visible:ring-ring/60 sm:size-5",
+                        "size-4 rounded-[3px] outline-none transition-[transform,background-color,opacity] duration-300 ease-out hover:scale-115 focus-visible:ring-2 focus-visible:ring-ring/60 sm:size-5",
                         heatClass(heatLevel(row.focus_ms, max)),
+                        !drawn && "scale-75 opacity-0",
                         selected && "ring-2 ring-foreground/60 ring-offset-1 ring-offset-card",
                       )}
+                      style={{
+                        // Bounded in the same way the chart's sweep is, so a year of weeks fills
+                        // at the pace a month of them does.
+                        transitionDelay: `${(column / Math.max(1, weeks.length - 1)) * 260}ms`,
+                      }}
                     />
                   );
                 })}
@@ -158,6 +171,7 @@ function FocusHeatmap({
 
 function WeekdayRhythm({ days }: { days: DailyStats[] }) {
   const headingId = useId();
+  const [card, drawn] = useOnScreen<HTMLElement>();
   const stats = weekdayStats(days);
   const max = stats.reduce((top, stat) => Math.max(top, weekdayAverageFocusMs(stat)), 0);
   const best = stats.reduce((top, stat) =>
@@ -165,11 +179,11 @@ function WeekdayRhythm({ days }: { days: DailyStats[] }) {
   );
 
   return (
-    <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-3">
+    <section ref={card} aria-labelledby={headingId} className={PATTERN_CARD}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 id={headingId} className="text-[13px] font-medium">
+        <h2 id={headingId} className="text-[13px] font-medium">
           Weekday rhythm
-        </h3>
+        </h2>
         <p className="text-xs text-muted-foreground">
           {max > 0 ? `${best.label} runs deepest` : "No focus recorded"}
         </p>
@@ -184,12 +198,15 @@ function WeekdayRhythm({ days }: { days: DailyStats[] }) {
                 <span aria-hidden className="h-2 min-w-0 flex-1 rounded-full bg-muted">
                   <span
                     className={cn(
-                      "block h-full rounded-full transition-[width] duration-300",
+                      "block h-full rounded-full transition-[width] duration-500 ease-out",
                       stat.index === best.index && max > 0
                         ? "bg-status-focus"
                         : "bg-status-focus/55",
                     )}
-                    style={{ width: max > 0 ? `${(average / max) * 100}%` : "0%" }}
+                    style={{
+                      width: drawn && max > 0 ? `${(average / max) * 100}%` : "0%",
+                      transitionDelay: `${stat.index * 40}ms`,
+                    }}
                   />
                 </span>
                 <span className="w-24 shrink-0 text-right text-[11px] tabular-nums">
@@ -218,7 +235,7 @@ export function ActivityPatterns({
   onSelectDay: (day: string) => void;
 }) {
   return (
-    <div className="grid gap-6 rounded-xl border bg-card/40 p-4 shadow-xs sm:p-5 lg:grid-cols-2 lg:gap-8">
+    <div className="grid gap-3 lg:grid-cols-2">
       <FocusHeatmap days={days} selectedDay={selectedDay} onSelectDay={onSelectDay} />
       <WeekdayRhythm days={days} />
     </div>

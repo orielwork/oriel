@@ -27,32 +27,34 @@ describe("the day-progress readout", () => {
     server.use(day({ planned: 7, done: 3, dropped: 1 }));
     renderApp(["/tasks"]);
 
-    expect(await screen.findByText("3 of 7 done")).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "3 of 7 done" })).toBeInTheDocument();
   });
 
-  it("says nothing was planned rather than scoring a nought out of nought", async () => {
+  it("shows nothing when nothing was planned", async () => {
     matchViewport(true);
     rememberToken("test-token");
     server.use(day({ planned: 0, done: 0 }));
-    renderApp(["/tasks"]);
+    const { queryClient } = renderApp(["/tasks"]);
 
-    expect(await screen.findByText("Nothing planned for today.")).toBeInTheDocument();
-    expect(screen.queryByText("0 of 0 done")).not.toBeInTheDocument();
+    await waitFor(() => expect(queryClient.getQueryState(["close"])?.status).toBe("success"));
+
+    expect(screen.queryByRole("img", { name: /done/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing planned for today.")).not.toBeInTheDocument();
     expect(screen.queryByText(/0 of 0/)).not.toBeInTheDocument();
   });
 
-  it("stays in the header when the sidebar is collapsed", async () => {
+  it("stays visible when the sidebar is collapsed", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
     server.use(day({ planned: 4, done: 2 }));
     renderApp(["/tasks"]);
 
-    expect(await screen.findByText("2 of 4 done")).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "2 of 4 done" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Close sidebar" }));
 
     await screen.findByRole("button", { name: "Open sidebar" });
-    expect(screen.getByText("2 of 4 done")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "2 of 4 done" })).toBeInTheDocument();
   });
 
   it("stays visible on a phone, where the sidebar is a drawer that starts closed", async () => {
@@ -61,7 +63,7 @@ describe("the day-progress readout", () => {
     server.use(day({ planned: 4, done: 2 }));
     renderApp(["/tasks"]);
 
-    expect(await screen.findByText("2 of 4 done")).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "2 of 4 done" })).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Screens" })).not.toBeInTheDocument();
   });
 
@@ -90,15 +92,19 @@ describe("the day-progress readout", () => {
     const user = userEvent.setup();
     renderApp(["/tasks"]);
 
-    expect(await screen.findByText("2 of 4 done")).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "2 of 4 done" })).toBeInTheDocument();
 
-    const row = within(await screen.findByRole("list", { name: "Today" })).getAllByRole(
+    const row = within(await screen.findByRole("list", { name: "Planned" })).getAllByRole(
       "listitem",
     )[0];
-    await user.click(within(row as HTMLElement).getByRole("button", { name: "Done" }));
+    await user.click(
+      within(row as HTMLElement).getByRole("button", { name: "Complete Ring the dentist" }),
+    );
 
     // A readout that does not move when the thing it counts moves is worse than none at all.
-    await waitFor(() => expect(screen.getByText("3 of 4 done")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("img", { name: "3 of 4 done" })).toBeInTheDocument(),
+    );
   });
 
   it("shows nothing at all until the day has answered", async () => {
@@ -119,7 +125,7 @@ describe("the day-progress readout", () => {
     await waitFor(() => expect(queryClient.getQueryState(["close"])?.status).toBe("error"), {
       timeout: 5_000,
     });
-    expect(screen.queryByText(/done$/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /done/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Nothing planned for today.")).not.toBeInTheDocument();
   });
 });
