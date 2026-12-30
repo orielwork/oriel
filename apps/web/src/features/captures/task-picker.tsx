@@ -63,10 +63,13 @@ export function TaskPicker({
             placeholder="Filter tasks"
             onChange={(event) => setFilter(event.target.value)}
             // The popover is portalled out of the composer, but Enter here still reaches its form
-            // through React's tree, so the key either picks the one match or does nothing.
+            // through React's tree, so the key either picks the one match or does nothing. It must
+            // not also reach that form: the composer submits on Ctrl or Cmd Enter, and the submit
+            // would carry the task this pick is replacing.
             onKeyDown={(event) => {
               if (event.key === "Enter") {
                 event.preventDefault();
+                event.stopPropagation();
                 const first = shown[0];
                 if (first !== undefined) {
                   pick(first);

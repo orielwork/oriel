@@ -400,6 +400,47 @@ describe("processing", () => {
     expect(await screen.findByText("Added to the task.")).toBeInTheDocument();
   });
 
+  // The filter's Enter picks a task, and the composer submits on Ctrl or Cmd Enter: one keypress
+  // reaching both wrote the capture's text over the task the pick was replacing.
+  it("picks from the filter without submitting the task it replaces", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const bodies: unknown[] = [];
+    server.use(
+      listOf([{ id: "a", text: "Also mention the broken tap" }]),
+      http.get("*/v1/tasks", ({ request }) => {
+        const view = new URL(request.url).searchParams.get("view");
+        return HttpResponse.json(
+          view === "planned"
+            ? taskList([{ id: "t-old", title: "Reply to the landlord", created_at: 1 }])
+            : taskList([{ id: "t-new", title: "Book the dentist", created_at: 2 }]),
+        );
+      }),
+      http.post("*/v1/captures/:id/process", async ({ request, params }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({
+          capture: captureFixture({ id: String(params.id), processed_at: 1 }),
+          tasks: [],
+        });
+      }),
+    );
+    renderApp(["/inbox"]);
+
+    const dialog = await sweep(user, "Add to task");
+    const picker = within(dialog).getByRole("button", { name: "Add to a task" });
+    await user.click(picker);
+    await user.click(await screen.findByRole("button", { name: "Book the dentist" }));
+    await waitFor(() => expect(picker).toHaveTextContent("Book the dentist"));
+
+    await user.click(picker);
+    await user.type(await screen.findByLabelText("Filter tasks"), "landlord");
+    await user.keyboard("{Control>}{Enter}{/Control}");
+
+    await waitFor(() => expect(picker).toHaveTextContent("Reply to the landlord"));
+    expect(bodies).toEqual([]);
+  });
+
   it("says so when there is no open task to add to", async () => {
     matchViewport(true);
     const user = userEvent.setup();

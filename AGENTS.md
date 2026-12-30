@@ -643,7 +643,8 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   and its three jobs are each where they belong. Raised with the close and deliberately not
   settled in it: whether closing can be prompted and on what signal, what a second close on the
   same day looks like, and whether the Planned view should say a passed day was never closed.
-  Known gaps with issues: held processing drafts are lost when processing fails (#113), no task
+  Known gaps with issues: held processing drafts are lost when processing fails (#113), a refused
+  save discards what was typed in the two parking paths and the panel's description (#164), no task
   view returns every open task so the picker misses deferred ones (#114), and step reordering is
   unbuilt.
 - **Decided this cycle, and recorded in `docs/frontend-decisions.md` and `docs/spec/web.md`.**
@@ -668,7 +669,13 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   was never passed, so the library read `prefers-color-scheme` and a dark app on a light desktop
   had one light surface in it. A pointer press on a row's label now takes no focus, because a
   browser redraws the ring on a focused element when its window comes back and a clicked row came
-  back ringed.
+  back ringed. **A third party was reading the page**: a tweakcn live-preview script sat in
+  `index.html`, self-closing, so HTML parsing swallowed the title and the theme bootstrap as its
+  contents, and anything it shipped ran with the page's own privileges over the stored token.
+  **One keypress reached two handlers**: the task picker's filter answers Enter by picking the one
+  match, and the composer submits on Ctrl or Cmd Enter, so the pair wrote a capture's text over the
+  task the pick was replacing; the filter stops the key rather than the form reading
+  `defaultPrevented`, which an editor keybinding would also have tripped.
 - **Decided for Focus, and recorded in all three docs.** **Focus counts only for as long as
   someone attested to it**, which adds a sixth session event, `checkin`, and caps an unattested
   stretch; **a break nobody came back from ends the sitting where it began**, settled by the next
