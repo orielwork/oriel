@@ -43,13 +43,18 @@ describe("migrateDatabase", () => {
 
   it("refuses a database that a newer version has already migrated, and leaves it alone", async () => {
     await migrateDatabase(db, MIGRATIONS_FOLDER);
+    await ensureWorkspace(db, { id: "ws-1", name: "Kept", now: NOW });
     const raw = db as unknown as LibSQLDatabase;
+    const applied = () => raw.all(sql`select hash, created_at from __drizzle_migrations`);
     await raw.run(
       sql`insert into __drizzle_migrations (hash, created_at) values ('later', ${NOW * 2})`,
     );
 
+    const before = await applied();
+
     await expect(migrateDatabase(db, MIGRATIONS_FOLDER)).rejects.toThrow(NewerDatabaseError);
-    await expect(db.select().from(workspaces)).resolves.toEqual([]);
+    await expect(db.select().from(workspaces)).resolves.toMatchObject([{ name: "Kept" }]);
+    await expect(applied()).resolves.toEqual(before);
   });
 
   it("refuses a folder without migrations", async () => {
