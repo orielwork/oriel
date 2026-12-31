@@ -46,7 +46,8 @@ umask 077
 
 cd ~/oriel
 out=~/oriel-backups
-name=oriel-$(date +%F-%H%M%S).db
+version=$(docker inspect "$(docker compose ps -q oriel)" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')
+name=oriel-$(date +%F-%H%M%S)${version:+-v$version}.db
 trap 'rm -f "$out/partial"' EXIT
 
 docker compose exec -T oriel bun -e '
@@ -60,6 +61,8 @@ mv "$out/partial" "$out/$name.gz.age"
 
 find "$out" -name 'oriel-*.age' -mtime +30 -delete
 ```
+
+The name ends with the version of Oriel that made it, unless you build the image yourself.
 
 This is for the default database file. If you set `ORIEL_DATABASE_URL` to another file, use its path in place of `/data/oriel.db`, here and when you restore. If you set it to a hosted database, use the host's own backups.
 
@@ -138,16 +141,15 @@ curl -fsS https://hc-ping.com/<your-id>
 Checking and restoring both start here. Paste the private key when it waits, press Enter, then Ctrl+D. The key shows on the screen, so clear the terminal afterwards.
 
 ```sh
-cd ~/oriel-backups
-rm -f restore.db restore.sql
-set -o pipefail
-age -d -i - oriel-<date>.db.gz.age | gunzip > partial && mv partial restore.db
+cd ~/oriel-backups && rm -f restore.db restore.sql &&
+set -o pipefail &&
+age -d -i - <name>.db.gz.age | gunzip > partial && mv partial restore.db
 ```
 
 That is for the container. For Cloudflare, the last line is:
 
 ```sh
-age -d -i - oriel-<date>.sql.gz.age | gunzip > partial && mv partial restore.sql
+age -d -i - <name>.sql.gz.age | gunzip > partial && mv partial restore.sql
 ```
 
 A damaged backup, or the wrong key, prints an error and leaves no `restore` file.
@@ -175,9 +177,10 @@ It prints `ok` and how much of each it holds.
 
 ### Cloudflare
 
-In your clone, at the version in the backup's name. This loads the backup into a database on your own machine and starts Oriel on it:
+This loads the backup into a database on your own machine and starts Oriel on it. It uses a second folder at the version in the backup's name, so that your clone stays at the version you deployed. From your clone:
 
 ```sh
+git worktree add --detach ../oriel-check <version> && cd ../oriel-check
 pnpm install
 pnpm build
 pnpm --filter @oriel/worker exec wrangler d1 migrations apply DB --local --persist-to ~/oriel-backups/check
@@ -186,7 +189,7 @@ pnpm --filter @oriel/worker exec wrangler d1 execute DB --local --persist-to ~/o
 pnpm --filter @oriel/worker exec wrangler dev --persist-to ~/oriel-backups/check --var ORIEL_TOKEN:check
 ```
 
-Open the address it prints and sign in with the token `check`. Stop it with Ctrl+C, then delete `~/oriel-backups/check`.
+Open the address it prints and sign in with the token `check`. Stop it with Ctrl+C, then delete `~/oriel-backups/check` and run `git worktree remove --force ../oriel-check` from your clone.
 
 ## Restore
 
@@ -222,7 +225,7 @@ Each command runs only if the one before it worked. If one fails, fix that befor
 
 The second command clears D1's list of applied migrations, because the backup brings its own.
 
-Afterwards, `git switch -` takes you back to the branch you were on. Keep the changed `database_name`: every command here follows it. Once you are sure, delete the old database in the Cloudflare dashboard.
+To go back to the version you had, run `git switch -`, `pnpm install` and `pnpm deploy:cloudflare`. Until you do, stay on the restored version, because each backup is named after the version your clone is on. Keep the changed `database_name`: every command here follows it. Once you are sure, delete the old database in the Cloudflare dashboard.
 
 ### Either way
 
