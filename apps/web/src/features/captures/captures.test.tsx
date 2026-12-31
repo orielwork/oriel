@@ -3,6 +3,7 @@ import { renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { onReopen } from "@/features/recovery/refused-work";
 import { rememberToken } from "@/lib/token";
 import { matchViewport, Providers, renderApp } from "@/test/render";
 import { captureFixture, captureList, server, taskFixture, taskList } from "@/test/server";
@@ -1115,6 +1116,31 @@ describe("a refused save", () => {
       expect(client.getQueryState(["tasks", "backlog"])?.isInvalidated).toBe(true);
       expect(client.getQueryState(["task", "t1"])?.isInvalidated).toBe(true);
     });
+  });
+
+  it("puts a refused capture back in the list it came from, after the host moved on", async () => {
+    rememberToken("test-token");
+    server.use(
+      http.post("*/v1/captures/:id/process", async () => {
+        await delay(50);
+        return refusal();
+      }),
+    );
+    const { result, rerender } = renderHook(
+      ({ view }: { view: "older" | "inbox" }) => useProcessCapture(view),
+      { wrapper: Providers, initialProps: { view: "older" } },
+    );
+    const opened = vi.fn();
+    const stop = onReopen(opened);
+    result.current.mutate({
+      capture: captureFixture({ id: "a" }),
+      processing: { tasks: [{ title: "Ring the dentist" }] },
+    });
+    rerender({ view: "inbox" });
+
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Open again" }));
+    stop();
+    expect(opened).toHaveBeenCalledWith(expect.objectContaining({ view: "older" }));
   });
 
   it("offers nothing to reopen where nothing was typed", async () => {
