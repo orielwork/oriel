@@ -1,0 +1,36 @@
+---
+title: "The daily loop"
+description: "Capture, process, plan, focus and close."
+---
+
+## Capture
+
+Write it down and move on. Press `C` in the web client, or [send it to the API](api.md#capture-from-anywhere) from a phone shortcut or a script. Nothing asks what kind of thing it is.
+
+## Process
+
+Go through the inbox, oldest first, and decide what each capture means:
+
+- **Create task.** Give it a title and a first step. The first step is the very next thing you can do, small enough to start.
+- **Add to task.** Use it to rewrite the description of a task you already have.
+- **Not relevant.** It leaves the inbox. You can find it under Processed.
+
+A task you have not finished shaping can be saved as a draft. Captures you leave for two weeks move to Older, so the inbox stays short.
+
+## Plan
+
+Put tasks on a day and in an order. You can also give a task a cue, such as "Start when I sit down with coffee", which ties it to a moment instead of a time. Tasks without a day wait in the Backlog.
+
+## Focus
+
+Start a session on a task. A ring counts down the length you chose and then keeps counting, because it suggests and never stops you. You can take a break, or note an interruption, which goes to your inbox so you can carry on.
+
+If you go quiet, Oriel asks whether you are still focusing. Time nobody confirms is not counted forever.
+
+## Close the day
+
+Closing sends what is left back to the backlog, or moves it to a day you pick. It is never required, and unfinished work is not marked as failed.
+
+## When something goes wrong
+
+Deleted captures and tasks go to the trash and stay there until you empty it, unless you set a time limit. If a save fails, the message lets you open the form again with what you typed.

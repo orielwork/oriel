@@ -1,0 +1,76 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Oriel",
+  "description": "Turn intentions into action.",
+  "colors": {
+    "primary": "#18181b",
+    "light": "#e4e4e7",
+    "dark": "#18181b"
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Guides",
+        "groups": [
+          {
+            "group": "Start here",
+            "pages": [
+              "index",
+              "daily-loop"
+            ]
+          },
+          {
+            "group": "Run it",
+            "pages": [
+              "guides/self-hosting",
+              "guides/cloudflare",
+              "guides/backups"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API",
+        "groups": [
+          {
+            "group": "Using the API",
+            "pages": [
+              "api"
+            ]
+          },
+          {
+            "group": "Endpoints",
+            "openapi": "https://raw.githubusercontent.com/orielwork/oriel/develop/packages/api/openapi.json"
+          }
+        ]
+      },
+      {
+        "tab": "Developing",
+        "groups": [
+          {
+            "group": "Developing Oriel",
+            "pages": [
+              "develop/architecture",
+              "develop/add-a-route",
+              "develop/states"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "GitHub",
+        "href": "https://github.com/orielwork/oriel"
+      }
+    ]
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/orielwork/oriel"
+    }
+  }
+}

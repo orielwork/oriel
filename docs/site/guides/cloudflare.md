@@ -1,8 +1,11 @@
-# Running Oriel on Cloudflare
+---
+title: "Cloudflare"
+description: "Run your own Oriel on Cloudflare's free plan, with Workers and D1."
+---
 
 This puts your own Oriel on Cloudflare's free plan: a Worker for the API, the web client beside it, and a D1 database. To run it on your own machine instead, see [self-hosting](self-hosting.md).
 
-You need a Cloudflare account, and a clone of this repository with the tools from the [quick start](../README.md#quick-start).
+You need a Cloudflare account, and a clone of this repository with the tools from the [quick start](https://github.com/orielwork/oriel#quick-start).
 
 ## Set it up
 

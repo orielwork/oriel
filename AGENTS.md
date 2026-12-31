@@ -54,6 +54,7 @@ apps/web          React web client: screens, forms, generated API types
 apps/server       Bun entry: config, logging, libSQL client, migrations on start
 apps/worker       Cloudflare entry: Workers bindings, D1, rate limiting, scheduled clean-up
 docs/             specs, decision logs, research
+docs/site/        the public docs site; every file in it is published
 assets/           images the README and the docs site point at
 ```
 
@@ -643,9 +644,9 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   Deployment has two separate paths. **Self-hosters get a container image and a Compose file** in
   v0.1 (#9). **The author's instance goes on Cloudflare Workers and D1**; it needs nothing from the
   container and does not hold up the release. Its own order is
-  the repository on D1 (done), the Worker entry (built, `docs/cloudflare.md`),
+  the repository on D1 (done), the Worker entry (built, `docs/site/guides/cloudflare.md`),
   backups outside Cloudflare (#170, a nightly encrypted job in a private repository; the guide
-  for everyone is `docs/backups.md`). Backups for a commercial service (#190) and workspace export (#191)
+  for everyone is `docs/site/guides/backups.md`). Backups for a commercial service (#190) and workspace export (#191)
   are `Later`, and nothing in v0.1 is built towards them. **The app is built while the Worker starts, not in a
   request**, because the free plan allows a request 10 ms of CPU; that still has to be measured on
   a deployed instance for long stats ranges.
@@ -664,11 +665,13 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   token starts no other workflow. The last stage of the `Dockerfile` has no `RUN`, which is what
   lets arm64 build without emulation. **`ORIEL_LOG_FORMAT=pretty` crashes the bundled server**,
   since `pino-pretty` is a development dependency, so Compose pins `json`.
-  `docs/self-hosting.md` is the guide.
+  `docs/site/guides/self-hosting.md` is the guide.
 - **A refused save gives back what was typed.** `features/recovery` holds it: the toast keeps the work
   and never times out, and `RefusedWorkHost` in the shell reopens the form from any screen. The task
   panel retries from its toast instead, and shows a refused description when the task is reopened.
-- **Decided and not built yet:** the docs site, which goes in `docs/site/` (#8).
+- **The docs site is written and not published.** `docs/site/` is a Mintlify project: the three guides
+  live there and nowhere else, and the API reference is generated from `packages/api/openapi.json`.
+  Publishing needs the repository connected in Mintlify with `/docs/site` as its folder (#8).
 - **Open questions, each an issue on the board, none to be settled in code.** The undo-to-delete tie
   (#68), where urgency comes from (#116), ordering (#44 to #46), whether starting a session plans the
   task for that day (#159), and whether a dropped task records when (#160). Not settled by the close:
