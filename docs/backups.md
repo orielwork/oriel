@@ -225,7 +225,7 @@ Each command runs only if the one before it worked. If one fails, do not deploy,
 
 The second command clears D1's list of applied migrations, because the backup brings its own.
 
-To go back to the version you had, run `git switch -`, `pnpm install` and `pnpm deploy:cloudflare`. Until you do, stay on the restored version, because each backup is named after the version your clone is on. Keep the changed `database_name`: every command here follows it. Once you are sure, delete the old database in the Cloudflare dashboard.
+To go back to the version you had, run `git switch - && pnpm install && pnpm deploy:cloudflare`. If git refuses to switch because of `wrangler.jsonc`, run `git restore apps/worker/wrangler.jsonc`, switch, and change `database_name` again before you deploy. Until then, stay on the restored version, because each backup is named after the version your clone is on. Keep the changed `database_name`: every command here follows it. Once you are sure, delete the old database in the Cloudflare dashboard.
 
 ### Either way
 

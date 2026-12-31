@@ -1,4 +1,4 @@
-<img src="assets/banner.png" alt="Oriel" style="width:100%; height:auto; display:block;">
+<h1><img src="assets/banner.png" alt="Oriel" style="width:100%; height:auto; display:block;"></h1>
 
 <div>
   <a href="https://github.com/orielwork/oriel/actions/workflows/check.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/orielwork/oriel/check.yml?branch=main&style=for-the-badge" alt="CI status"></a>
@@ -16,17 +16,15 @@ focused sessions.
 
 [Quick start](#quick-start) · [Docs](docs/README.md) · [FAQ](docs/faq.md)
 
-
-> **Early development**. Oriel is still taking shape. The API and initial web
-> client are in place, but the core capture-to-done workflow is being rebuilt
-> to match the latest specification.
+> **Early development**. The first version is built, and its release is being
+> prepared. Until then, expect changes.
 
 ## Quick start
 
 You need:
 
 - [Bun](https://bun.sh)
-- [Node.js 24](https://nodejs.org/)
+- [Node.js](https://nodejs.org/) 24 or newer
 - [pnpm](https://pnpm.io/installation)
 
 With Nix, `direnv allow` gets you all of these.
