@@ -146,6 +146,48 @@ describe("capturing a task instead of a capture", () => {
     );
   });
 
+  it("brings a refused draft back without touching what is in the composer since", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const sent: { title: string }[] = [];
+    server.use(
+      http.post("*/v1/tasks", async ({ request }) => {
+        sent.push((await request.json()) as { title: string });
+        return sent.length === 1
+          ? HttpResponse.json({ title: "Server error", status: 500 }, { status: 500 })
+          : HttpResponse.json(taskFixture({ id: "t9" }), { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp(["/tasks"]);
+
+    await user.click(await screen.findByRole("button", { name: "New task" }));
+    let dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Title"), "Ring the dentist");
+    await user.type(within(dialog).getByLabelText("First step"), "Look up the number");
+    await user.click(within(dialog).getByRole("button", { name: "Save as draft" }));
+    await screen.findByRole("button", { name: "Open again" });
+
+    await user.click(await screen.findByRole("button", { name: "New task" }));
+    dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Title"), "Something else");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Open again" }));
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("Title")).toHaveValue("Ring the dentist");
+    expect(within(dialog).getByLabelText("First step")).toHaveValue("Look up the number");
+    await user.click(within(dialog).getByRole("button", { name: "Save as draft" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ title: "Ring the dentist", status: "draft" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(await screen.findByRole("button", { name: "New task" }));
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("Title")).toHaveValue("Something else");
+  });
+
   it("does not park a task it has just created", async () => {
     matchViewport(true);
     rememberToken("test-token");

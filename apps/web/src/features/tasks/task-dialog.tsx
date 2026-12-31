@@ -34,15 +34,18 @@ interface Submission {
 
 export function TaskDialog({
   open,
+  restored,
   onOpenChange,
 }: {
   open: boolean;
+  restored?: ParkedTask;
   onOpenChange: (open: boolean) => void;
 }) {
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [firstStep, setFirstStep] = useState("");
-  const [deadline, setDeadline] = useState<string | null>(null);
+  const [initialDescription] = useState(restored?.description ?? "");
+  const [title, setTitle] = useState(restored?.title ?? "");
+  const [description, setDescription] = useState(initialDescription);
+  const [firstStep, setFirstStep] = useState(restored?.first_step ?? "");
+  const [deadline, setDeadline] = useState<string | null>(restored?.deadline ?? null);
   const [createMore, setCreateMore] = useState(false);
   const client = useQueryClient();
   const drafts = useSaveDrafts();
@@ -64,6 +67,12 @@ export function TaskDialog({
       id.current = uuidv7();
     }
   }, [open]);
+
+  useEffect(() => {
+    if (initialDescription !== "") {
+      editor.replaceBlocks(editor.document, editor.tryParseMarkdownToBlocks(initialDescription));
+    }
+  }, [editor, initialDescription]);
 
   function reset() {
     id.current = uuidv7();

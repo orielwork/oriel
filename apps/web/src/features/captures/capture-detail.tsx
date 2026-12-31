@@ -148,7 +148,7 @@ export function CaptureDetailActions({
                 {unprocessed ? (
                   <DropdownMenuItem
                     onSelect={() => {
-                      process.mutate({ id: capture.id, processing: { tasks: [] } });
+                      process.mutate({ capture, processing: { tasks: [] } });
                       onGone();
                     }}
                   >
@@ -179,17 +179,22 @@ export function CaptureDetailActions({
 
       <ProcessDialog
         capture={processing}
+        view={view}
         onClose={() => setProcessing(null)}
         onProcess={(subject, body) => {
-          process.mutate({ id: subject.id, processing: body });
+          process.mutate({ capture: subject, processing: body });
           onGone();
         }}
       />
       <AddToTaskDialog
         capture={addingToTask}
         onClose={() => setAddingToTask(null)}
-        onAdd={(subject, taskId, description) => {
-          process.mutate({ id: subject.id, processing: { task_id: taskId, description } });
+        onAdd={(subject, task, description) => {
+          process.mutate({
+            capture: subject,
+            processing: { task_id: task.id, description },
+            task,
+          });
           onGone();
         }}
       />

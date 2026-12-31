@@ -1,10 +1,11 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { rememberToken } from "@/lib/token";
-import { matchViewport, renderApp } from "@/test/render";
+import { matchViewport, Providers, renderApp } from "@/test/render";
 import { server, stepFixture, taskFixture, taskList } from "@/test/server";
+import { useTaskEdits } from "./use-edit-task";
 import type { Step } from "./use-steps";
 import type { Task } from "./use-tasks";
 
@@ -288,6 +289,42 @@ describe("editing a task in the detail panel", () => {
     await new Promise((resolve) => setTimeout(resolve, 1200));
 
     expect(patches).toEqual([]);
+  });
+
+  it("shows a refused description again when the task is reopened, until it is saved", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const patches: unknown[] = [];
+    let refuse = true;
+    server.use(
+      ...taskWith({ id: "t1", title: "Fix the tap", description: "The old text" }, []),
+      http.patch("*/v1/tasks/:id", async ({ request }) => {
+        patches.push(await request.json());
+        return refuse
+          ? HttpResponse.json(
+              { title: "Server error", status: 500, detail: "The database is busy." },
+              { status: 500 },
+            )
+          : HttpResponse.json(taskFixture({ id: "t1" }));
+      }),
+    );
+    // jsdom cannot type into the editor, so the refused write is made through the panel's hook.
+    const panel = renderHook(() => useTaskEdits("t1"), { wrapper: Providers });
+    panel.result.current.save({ description: "What I just wrote" });
+    await screen.findByText("The database is busy.");
+    panel.unmount();
+
+    renderApp(["/tasks"]);
+    const user = await openTask(/Fix the tap/);
+    expect(await screen.findByLabelText("Description")).toHaveTextContent("What I just wrote");
+
+    refuse = false;
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(patches).toHaveLength(2));
+    expect(patches[1]).toEqual({ description: "What I just wrote" });
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument(),
+    );
   });
 
   it("renames a task when the title is left, and sends nothing when it is unchanged", async () => {

@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { CaptureDialog } from "@/features/captures/capture-dialog";
 import { DayProgress } from "@/features/close/day-progress";
 import { useClosePreview } from "@/features/close/use-close-preview";
+import { RefusedWorkHost } from "@/features/recovery/refused-work-host";
 import { useActiveSession } from "@/features/sessions/use-active-session";
 import { TaskDialog } from "@/features/tasks/task-dialog";
 import { useWorkspace } from "@/features/workspace/use-workspace";
@@ -345,6 +346,7 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
 
       <CaptureDialog open={capturing} onOpenChange={closeCapture} />
       <TaskDialog open={composingTask} onOpenChange={closeTask} />
+      <RefusedWorkHost />
 
       <div
         style={{ marginLeft: docked ? width : 0 }}

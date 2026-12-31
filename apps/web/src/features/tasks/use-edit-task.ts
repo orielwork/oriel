@@ -1,10 +1,18 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useRef } from "react";
+import { useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { send } from "@/api/send";
 import { invalidateTasks } from "./invalidate";
 import type { TaskChanges } from "./use-plan";
+
+// A pane can close on a description the server then refuses, and opening the task again would
+// otherwise show the older text the server still has.
+const unsavedDescriptions = new Map<string, string>();
+
+export function unsavedDescription(taskId: string): string | undefined {
+  return unsavedDescriptions.get(taskId);
+}
 
 export interface TaskEdits {
   save: (changes: TaskChanges) => void;
@@ -19,23 +27,36 @@ export function useTaskEdits(taskId: string): TaskEdits {
   const client = useQueryClient();
   const queue = useRef<Promise<void>>(Promise.resolve());
 
-  const save = useCallback(
-    (changes: TaskChanges) => {
+  const save = useMemo(() => {
+    function write(changes: TaskChanges) {
+      const offer = `task-${taskId}-${Object.keys(changes).join("-")}`;
       queue.current = queue.current.then(async () => {
         try {
           await send(
             api.PATCH("/v1/tasks/{id}", { params: { path: { id: taskId } }, body: changes }),
             "The task was not changed.",
           );
+          if (changes.description !== undefined) {
+            unsavedDescriptions.delete(taskId);
+          }
+          toast.dismiss(offer);
         } catch (reason) {
-          toast.error((reason as Error).message);
+          if (changes.description !== undefined) {
+            unsavedDescriptions.set(taskId, changes.description ?? "");
+          }
+          toast.error((reason as Error).message, {
+            id: offer,
+            duration: Number.POSITIVE_INFINITY,
+            closeButton: true,
+            action: { label: "Try again", onClick: () => write(changes) },
+          });
         } finally {
           await invalidateTasks(client, taskId);
         }
       });
-    },
-    [client, taskId],
-  );
+    }
+    return write;
+  }, [client, taskId]);
 
   return { save };
 }

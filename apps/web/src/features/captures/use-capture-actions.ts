@@ -3,6 +3,8 @@ import { toast } from "sonner";
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
 import { receive, send } from "@/api/send";
+import { offerAgain } from "@/features/recovery/refused-work";
+import type { Task } from "@/features/tasks/use-tasks";
 import { type Capture, type CapturePages, type CaptureView, capturesKey } from "./use-captures";
 
 export type Processing = components["schemas"]["CaptureProcessing"];
@@ -91,20 +93,41 @@ function putBack(
   });
 }
 
+interface ProcessCapture {
+  capture: Capture;
+  processing: Processing;
+  task?: Task;
+}
+
+function sayRefused(reason: Error, view: CaptureView, sent: ProcessCapture): void {
+  const { capture, processing, task } = sent;
+  if ("task_id" in processing && task !== undefined) {
+    const { description } = processing;
+    offerAgain(reason.message, { kind: "add", capture, view, task, description });
+  } else if ("tasks" in processing && processing.tasks.length > 0) {
+    offerAgain(reason.message, { kind: "process", capture, view, tasks: processing.tasks });
+  } else {
+    toast.error(reason.message);
+  }
+}
+
 export function useProcessCapture(view: CaptureView) {
   const client = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ id, processing }: { id: string; processing: Processing }) =>
+    mutationFn: ({ capture, processing }: ProcessCapture) =>
       send(
-        api.POST("/v1/captures/{id}/process", { params: { path: { id } }, body: processing }),
+        api.POST("/v1/captures/{id}/process", {
+          params: { path: { id: capture.id } },
+          body: processing,
+        }),
         "The capture was not processed.",
       ),
-    onMutate: ({ id }) => dropCapture(client, view, id),
+    onMutate: ({ capture }) => dropCapture(client, view, capture.id),
     onSuccess: (_result, { processing }) => toast(processedMessage(processing)),
-    onError: (reason: Error, _variables, dropped) => {
+    onError: (reason: Error, sent, dropped) => {
       putBack(client, view, dropped);
-      toast.error(reason.message);
+      sayRefused(reason, view, sent);
     },
     onSettled: () => client.invalidateQueries({ queryKey: ["captures"] }),
   });

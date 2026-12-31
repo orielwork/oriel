@@ -39,7 +39,7 @@ import { CUE_PREFIX, CueField } from "./cue-field";
 import { PlanForDialog } from "./plan-for-dialog";
 import { StepList } from "./step-list";
 import { TaskActionsSkeleton, TaskDetailSkeleton } from "./task-skeleton";
-import { useTaskEdits } from "./use-edit-task";
+import { unsavedDescription, useTaskEdits } from "./use-edit-task";
 import { useTask } from "./use-task";
 import {
   useDeleteTask,
@@ -575,7 +575,7 @@ export function TaskBody({
       {editable ? (
         <DescriptionField
           key={task.id}
-          initial={task.description ?? ""}
+          initial={unsavedDescription(task.id) ?? task.description ?? ""}
           onSave={(description) => edits.save({ description })}
         />
       ) : task.description === null || task.description.trim() === "" ? (

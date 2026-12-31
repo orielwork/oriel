@@ -20,7 +20,7 @@ import { type ParkedTask, useSaveDrafts } from "@/features/tasks/use-save-drafts
 import { useWorkspace } from "@/features/workspace/use-workspace";
 
 import type { Processing } from "./use-capture-actions";
-import type { Capture } from "./use-captures";
+import type { Capture, CaptureView } from "./use-captures";
 
 type TaskDraft = components["schemas"]["TaskDraft"];
 
@@ -43,27 +43,35 @@ function prefill(capture: Capture): { title: string; description: string } {
 
 function ProcessForm({
   capture,
+  restored,
   onProcess,
   onAbandon,
   onPark,
 }: {
   capture: Capture;
+  restored: TaskDraft[] | undefined;
   onProcess: (processing: Processing) => void;
   onAbandon: RefObject<(() => Holding) | null>;
   onPark: () => void;
 }) {
-  const [{ title: initialTitle, description: initialDescription }] = useState(() =>
-    prefill(capture),
-  );
+  // The last task a refused save held was the one in the fields, so that is where it goes back.
+  const [{ last, title: initialTitle, description: initialDescription }] = useState(() => {
+    const last = restored?.at(-1);
+    return last === undefined
+      ? { last, ...prefill(capture) }
+      : { last, title: last.title, description: last.description ?? "" };
+  });
   const [title, setTitle] = useState(initialTitle);
   const [description, setDescription] = useState(initialDescription);
-  const [firstStep, setFirstStep] = useState("");
-  const [deadline, setDeadline] = useState<string | null>(null);
-  const [alreadyDone, setAlreadyDone] = useState(false);
+  const [firstStep, setFirstStep] = useState(last?.first_step ?? "");
+  const [deadline, setDeadline] = useState<string | null>(last?.deadline ?? null);
+  const [alreadyDone, setAlreadyDone] = useState(last?.already_done ?? false);
   const [createMore, setCreateMore] = useState(false);
-  const [queued, setQueued] = useState<{ key: number; draft: TaskDraft }[]>([]);
+  const [queued, setQueued] = useState<{ key: number; draft: TaskDraft }[]>(() =>
+    (restored ?? []).slice(0, -1).map((draft, index) => ({ key: index, draft })),
+  );
   const stepInput = useRef<HTMLInputElement>(null);
-  const nextKey = useRef(0);
+  const nextKey = useRef(queued.length);
   const today = useWorkspace().data?.current_day;
   const editor = useMarkdownEditor({
     label: "Description",
@@ -112,26 +120,7 @@ function ProcessForm({
   // has a name. A task cannot be parked without one, so this is also what decides whether the
   // button is offered.
   function parked(): ParkedTask[] {
-    return [
-      ...queued.map((entry) => ({
-        title: entry.draft.title,
-        ...(entry.draft.description == null ? {} : { description: entry.draft.description }),
-        ...(entry.draft.first_step === undefined ? {} : { first_step: entry.draft.first_step }),
-        ...(entry.draft.deadline == null ? {} : { deadline: entry.draft.deadline }),
-        ...(entry.draft.already_done === true ? { already_done: true } : {}),
-      })),
-      ...(name === ""
-        ? []
-        : [
-            {
-              title: name,
-              ...(body === "" ? {} : { description: body }),
-              ...(step === "" ? {} : { first_step: step }),
-              ...(deadline === null ? {} : { deadline }),
-              ...(alreadyDone ? { already_done: true } : {}),
-            },
-          ]),
-    ];
+    return [...queued.map((entry) => entry.draft), ...(name === "" ? [] : [current()])];
   }
 
   // The form reports what it is holding and the dialog does the writing: this component unmounts
@@ -287,10 +276,14 @@ function ProcessForm({
 
 export function ProcessDialog({
   capture,
+  view,
+  restored,
   onProcess,
   onClose,
 }: {
   capture: Capture | null;
+  view: CaptureView;
+  restored?: TaskDraft[];
   onProcess: (capture: Capture, processing: Processing) => void;
   onClose: () => void;
 }) {
@@ -302,8 +295,8 @@ export function ProcessDialog({
   const drafts = useSaveDrafts();
   const abandon = useRef<(() => Holding) | null>(null);
   const save = (holding: Holding) => {
-    if (holding.tasks.length > 0) {
-      drafts.mutate({ tasks: holding.tasks, also: "The capture is still in your inbox." });
+    if (holding.tasks.length > 0 && subject !== null) {
+      drafts.mutate({ tasks: holding.tasks, from: { capture: subject, view } });
     }
     onClose();
   };
@@ -336,6 +329,7 @@ export function ProcessDialog({
         <ProcessForm
           key={subject.id}
           capture={subject}
+          restored={restored}
           onAbandon={abandon}
           onPark={park}
           onProcess={(processing) => {

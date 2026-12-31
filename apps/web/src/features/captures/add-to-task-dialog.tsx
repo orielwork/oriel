@@ -15,13 +15,16 @@ import type { Capture } from "./use-captures";
 
 function AddToTaskForm({
   capture,
+  restored,
   onAdd,
 }: {
   capture: Capture;
-  onAdd: (taskId: string, description: string) => void;
+  restored: { task: Task; description: string } | undefined;
+  onAdd: (task: Task, description: string) => void;
 }) {
-  const [chosen, setChosen] = useState<Task | null>(null);
-  const [description, setDescription] = useState(capture.text.trim());
+  const [initial] = useState(restored?.description ?? capture.text.trim());
+  const [chosen, setChosen] = useState<Task | null>(restored?.task ?? null);
+  const [description, setDescription] = useState(initial);
   const editor = useMarkdownEditor({
     label: "Description",
     placeholder: "What is worth keeping from the capture",
@@ -30,18 +33,17 @@ function AddToTaskForm({
   // The capture arrives as markdown and the editor only takes blocks, so the text it is seeded
   // with is parsed on opening rather than held as a second copy of the description.
   useEffect(() => {
-    const text = capture.text.trim();
-    if (text !== "") {
-      editor.replaceBlocks(editor.document, editor.tryParseMarkdownToBlocks(text));
+    if (initial !== "") {
+      editor.replaceBlocks(editor.document, editor.tryParseMarkdownToBlocks(initial));
     }
-  }, [editor, capture.text]);
+  }, [editor, initial]);
 
   const ready = chosen !== null && description.trim() !== "";
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (chosen !== null && ready) {
-      onAdd(chosen.id, description.trim());
+      onAdd(chosen, description.trim());
     }
   }
 
@@ -74,12 +76,14 @@ function AddToTaskForm({
 
 export function AddToTaskDialog({
   capture,
+  restored,
   onClose,
   onAdd,
 }: {
   capture: Capture | null;
+  restored?: { task: Task; description: string };
   onClose: () => void;
-  onAdd: (capture: Capture, taskId: string, description: string) => void;
+  onAdd: (capture: Capture, task: Task, description: string) => void;
 }) {
   const shown = useRef<Capture | null>(null);
   if (capture !== null) {
@@ -103,9 +107,10 @@ export function AddToTaskDialog({
         <AddToTaskForm
           key={subject.id}
           capture={subject}
-          onAdd={(taskId, description) => {
+          restored={restored}
+          onAdd={(task, description) => {
             onClose();
-            onAdd(subject, taskId, description);
+            onAdd(subject, task, description);
           }}
         />
       )}
