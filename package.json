@@ -12,12 +12,12 @@
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
-    "test": "turbo run test",
+    "test": "turbo run test && turbo run test:d1 --concurrency=1",
     "test:watch": "vitest",
     "typecheck": "turbo run typecheck",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
-    "check": "pnpm lint && turbo run typecheck test",
+    "check": "pnpm lint && turbo run typecheck test && turbo run test:d1 --concurrency=1",
     "db:generate": "pnpm --filter @oriel/db db:generate",
     "openapi": "turbo run openapi",
     "branches:tidy": "sh scripts/tidy-branches.sh"

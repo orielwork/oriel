@@ -1,4 +1,4 @@
-import { createDatabase, type Database } from "@db/client";
+import type { Database } from "@db/database";
 import { createRepository } from "@db/repository";
 import {
   activityEvents,
@@ -9,8 +9,8 @@ import {
   tasks,
   workspaces,
 } from "@db/schema";
-import { ensureWorkspace, MIGRATIONS_FOLDER, migrateDatabase } from "@db/setup";
-import { createClient } from "@libsql/client";
+import { emptyDatabase } from "@db/testing";
+import { ensureWorkspace } from "@db/workspace";
 import {
   type CaptureProcessing,
   DAY_MS,
@@ -33,8 +33,7 @@ let db: Database;
 let repo: Repository;
 
 beforeEach(async () => {
-  db = await createDatabase(createClient({ url: ":memory:" }));
-  await migrateDatabase(db, MIGRATIONS_FOLDER);
+  db = await emptyDatabase();
   await ensureWorkspace(db, { id: "ws-1", name: "My Workspace", now: NOW });
   let nextId = 1;
   const ids: IdGenerator = { next: () => `repo-${nextId++}` };
@@ -2019,6 +2018,29 @@ describe("the daily close and stats", () => {
     const [stats] = await repo.dailyStats("ws-1", "2026-12-19", "2026-12-19", NOW + 2);
 
     expect(stats).toMatchObject({ closed: true, swept: false });
+  });
+
+  it("writes only the days whose reading changed", async () => {
+    const computed = async () =>
+      (await db.select().from(dailyStats)).map((row) => [row.day, row.computedAt]).sort();
+    await repo.dailyStats("ws-1", "2026-12-18", "2026-12-19", NOW + 1);
+
+    await repo.createCapture(await workspace(), {
+      id: "capture-1",
+      title: null,
+      text: "one",
+      source: "http",
+      payload: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    const read = await repo.dailyStats("ws-1", "2026-12-18", "2026-12-19", NOW + 2);
+
+    expect(read.map((row) => row.computedAt)).toEqual([NOW + 2, NOW + 2]);
+    await expect(computed()).resolves.toEqual([
+      ["2026-12-18", NOW + 1],
+      ["2026-12-19", NOW + 2],
+    ]);
   });
 
   it("rebuilds every daily metric from activity events and upserts the row", async () => {

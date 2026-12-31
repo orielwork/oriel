@@ -6,11 +6,14 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./schema": "./src/schema.ts"
+    "./d1": "./src/d1.ts",
+    "./schema": "./src/schema.ts",
+    "./testing": "./src/testing.ts"
   },
   "scripts": {
     "db:generate": "drizzle-kit generate",
     "test": "vitest run --passWithNoTests",
+    "test:d1": "TMPDIR=$([ -d /dev/shm ] && echo /dev/shm || echo /tmp) ORIEL_TEST_DRIVER=d1 vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -19,6 +22,8 @@
     "drizzle-orm": "0.45.4"
   },
   "devDependencies": {
-    "drizzle-kit": "0.31.11"
+    "@cloudflare/workers-types": "5.20261217.1",
+    "drizzle-kit": "0.31.11",
+    "miniflare": "5.20261217.1"
   }
 }

@@ -1,4 +1,4 @@
-import { createDatabase, type Database } from "@db/client";
+import type { Database } from "@db/database";
 import {
   activityEvents,
   captures,
@@ -9,8 +9,7 @@ import {
   tasks,
   workspaces,
 } from "@db/schema";
-import { MIGRATIONS_FOLDER, migrateDatabase } from "@db/setup";
-import { createClient } from "@libsql/client";
+import { emptyDatabase } from "@db/testing";
 import type {
   ActivityEvent,
   Capture,
@@ -42,12 +41,6 @@ async function refusal(write: PromiseLike<unknown>): Promise<string> {
     return messages.join(" / ");
   }
   return "the write was accepted";
-}
-
-async function migrated(): Promise<Database> {
-  const database = await createDatabase(createClient({ url: ":memory:" }));
-  await migrateDatabase(database, MIGRATIONS_FOLDER);
-  return database;
 }
 
 function addCapture(id: string) {
@@ -89,7 +82,7 @@ function addInterruption(id: string, sessionId: string, captureId: string) {
 }
 
 beforeEach(async () => {
-  db = await migrated();
+  db = await emptyDatabase();
   await db.insert(workspaces).values({ id: WORKSPACE, name: "Oriel", ...written });
 });
 

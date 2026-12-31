@@ -53,6 +53,7 @@ export const workspaces = sqliteTable(
       .notNull()
       .default(DEFAULT_ABANDON_AFTER_MINUTES),
     lastPurgedAt: integer("last_purged_at"),
+    revision: integer("revision").notNull().default(0),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
