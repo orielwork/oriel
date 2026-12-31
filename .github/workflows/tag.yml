@@ -80,9 +80,17 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: |
-            ghcr.io/orielwork/oriel:${{ needs.tag.outputs.version }}
-            ghcr.io/orielwork/oriel:latest
+          tags: ghcr.io/orielwork/oriel:${{ needs.tag.outputs.version }}
           labels: |
             org.opencontainers.image.version=${{ needs.tag.outputs.version }}
             org.opencontainers.image.revision=${{ steps.image.outputs.revision }}
+
+      - name: Point latest at the newest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [ "$newest" = "v$VERSION" ]; then
+            docker buildx imagetools create --tag ghcr.io/orielwork/oriel:latest "ghcr.io/orielwork/oriel:$VERSION"
+          fi

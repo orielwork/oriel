@@ -72,9 +72,15 @@ wait_until_up
 [ "$(status "$base/v1/captures/$id" -H "Authorization: Bearer $token")" = 200 ] ||
   fail "the capture did not survive a restart"
 
+# Gone from the live database, so only a restore that worked can bring it back.
+[ "$(status -X DELETE "$base/v1/captures/$id" -H "Authorization: Bearer $token")" = 204 ] ||
+  fail "could not delete the capture"
+[ "$(status "$base/v1/captures/$id" -H "Authorization: Bearer $token")" = 404 ] ||
+  fail "the deleted capture is still served"
+
 "$engine" stop "$name" >/dev/null
 "$engine" run --rm -i -v "$name:/data" "$image" sh -c \
-  'cat > /data/restore.db && rm -f /data/oriel.db-* && mv /data/restore.db /data/oriel.db' <"$backup"
+  'cat > /data/restore.partial && rm -f /data/oriel.db-* && mv /data/restore.partial /data/oriel.db' <"$backup"
 "$engine" start "$name" >/dev/null
 wait_until_up
 [ "$(status "$base/v1/captures/$id" -H "Authorization: Bearer $token")" = 200 ] ||

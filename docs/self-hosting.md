@@ -68,6 +68,7 @@ This takes a consistent copy while the server is running, then moves it out of t
 name=oriel-$(date +%F-%H%M%S).db
 docker compose exec oriel bun -e "new (require('bun:sqlite').Database)('/data/oriel.db').run(\"VACUUM INTO '/data/$name'\")"
 docker compose cp oriel:/data/$name .
+chmod 600 $name
 docker compose exec oriel rm /data/$name
 ```
 
@@ -79,7 +80,7 @@ This replaces the current database with the backup, so take a backup of the curr
 
 ```sh
 docker compose stop
-docker compose run --rm -T oriel sh -c 'cat > /data/restore.db && rm -f /data/oriel.db-* && mv /data/restore.db /data/oriel.db' < oriel-2027-01-31-090000.db
+docker compose run --rm -T oriel sh -c 'cat > /data/restore.partial && rm -f /data/oriel.db-* && mv /data/restore.partial /data/oriel.db' < oriel-2027-01-31-090000.db
 docker compose up -d
 ```
 
