@@ -364,10 +364,21 @@ describe("editing a task in the detail panel", () => {
       wrapper: Providers,
     });
     const { client, edits } = panel.result.current;
-    client.setQueryData(["task", "cached"], taskFixture({ id: "cached", description: "Old" }));
+    const old = taskFixture({ id: "cached", description: "Old" });
+    client.setQueryData(["task", "cached"], old);
+    let readOld = () => {};
+    client
+      .fetchQuery({
+        queryKey: ["task", "cached"],
+        staleTime: 0,
+        queryFn: () => new Promise((resolve) => (readOld = () => resolve(old))),
+      })
+      .catch(() => {});
     edits.save({ description: "What I just wrote" });
 
     await waitFor(() => expect(unsavedDescription("cached")).toBeUndefined());
+    readOld();
+    await delay(20);
     expect(client.getQueryData(["task", "cached"])).toMatchObject({
       description: "What I just wrote",
     });
