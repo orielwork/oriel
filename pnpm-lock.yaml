@@ -39,8 +39,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/db
       hono:
-        specifier: 5.0.3
-        version: 5.0.3
+        specifier: 5.0.6
+        version: 5.0.6
       pino:
         specifier: 10.4.0
         version: 10.4.0
@@ -176,8 +176,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/db
       hono:
-        specifier: 5.0.3
-        version: 5.0.3
+        specifier: 5.0.6
+        version: 5.0.6
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 5.20261217.1
@@ -193,13 +193,13 @@ importers:
     dependencies:
       '@hono/zod-openapi':
         specifier: 1.7.1
-        version: 1.7.1(hono@5.0.3)(zod@4.6.7)
+        version: 1.7.1(hono@5.0.6)(zod@4.6.7)
       '@oriel/core':
         specifier: workspace:*
         version: link:../core
       hono:
-        specifier: 5.0.3
-        version: 5.0.3
+        specifier: 5.0.6
+        version: 5.0.6
       linkify-it:
         specifier: 6.0.0
         version: 6.0.0
@@ -2789,8 +2789,8 @@ packages:
   help-me@5.0.0:
     resolution: {integrity: sha512-7xgomUX6ADmcYzFik0HzAxh/73YlKR9bmFzf51CZwR+b6YtzU2m0u49hQCqV6SvlqIqsaxovfwdvbnsw3b/zpg==}
 
-  hono@5.0.3:
-    resolution: {integrity: sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw==}
+  hono@5.0.6:
+    resolution: {integrity: sha512-1mYlei4WmYX7vg/+hN1Ok4MLmC2U6quQBOG4xBfwVIuAzmfWMckdF8N7oNqRNZrsGLF7iuhMvvxt660gf/C5SQ==}
     engines: {node: '>=22.12.0'}
 
   html-encoding-sniffer@7.0.0:
@@ -4143,17 +4143,17 @@ snapshots:
       prosemirror-transform: 1.13.1
       prosemirror-view: 1.45.0
 
-  '@hono/zod-openapi@1.7.1(hono@5.0.3)(zod@4.6.7)':
+  '@hono/zod-openapi@1.7.1(hono@5.0.6)(zod@4.6.7)':
     dependencies:
       '@asteasolutions/zod-to-openapi': 9.3.0(zod@4.6.7)
-      '@hono/zod-validator': 0.9.3(hono@5.0.3)(zod@4.6.7)
-      hono: 5.0.3
+      '@hono/zod-validator': 0.9.3(hono@5.0.6)(zod@4.6.7)
+      hono: 5.0.6
       openapi3-ts: 4.6.3
       zod: 4.6.7
 
-  '@hono/zod-validator@0.9.3(hono@5.0.3)(zod@4.6.7)':
+  '@hono/zod-validator@0.9.3(hono@5.0.6)(zod@4.6.7)':
     dependencies:
-      hono: 5.0.3
+      hono: 5.0.6
       zod: 4.6.7
 
   '@img/colour@1.1.0': {}
@@ -5822,7 +5822,7 @@ snapshots:
 
   help-me@5.0.0: {}
 
-  hono@5.0.3: {}
+  hono@5.0.6: {}
 
   html-encoding-sniffer@7.0.0:
     dependencies:
