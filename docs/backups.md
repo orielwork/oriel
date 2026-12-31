@@ -51,8 +51,9 @@ trap 'rm -f "$out/partial"' EXIT
 
 docker compose exec -T oriel bun -e '
   import { Database } from "bun:sqlite";
-  const db = new Database("/data/oriel.db");
+  const db = new Database("/data/oriel.db", { readwrite: true });
   db.run("PRAGMA busy_timeout = 10000");
+  db.query("SELECT id FROM workspaces").get();
   await Bun.write(Bun.stdout, db.serialize());
 ' < /dev/null | gzip | age -R "$out/key.pub" -o "$out/partial"
 mv "$out/partial" "$out/$name.gz.age"
@@ -138,11 +139,19 @@ Checking and restoring both start here. Paste the private key when it waits, pre
 
 ```sh
 cd ~/oriel-backups
-age -d -i - oriel-<date>.db.gz.age | gunzip > restore.db      # container
-age -d -i - oriel-<date>.sql.gz.age | gunzip > restore.sql    # Cloudflare
+set -o pipefail
+age -d -i - oriel-<date>.db.gz.age | gunzip > partial && mv partial restore.db
 ```
 
-This file is not encrypted. **Delete it when you are done.**
+That is for the container. For Cloudflare, the last line is:
+
+```sh
+age -d -i - oriel-<date>.sql.gz.age | gunzip > partial && mv partial restore.sql
+```
+
+A damaged backup, or the wrong key, prints an error and leaves no `restore` file.
+
+The file is not encrypted. **Delete it when you are done**, along with `partial` if there is one.
 
 ## Check a backup
 
