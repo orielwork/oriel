@@ -9,7 +9,11 @@ import type {
   SQLiteUpdateSetSource,
 } from "drizzle-orm/sqlite-core";
 
-const ATTEMPTS = 5;
+const ATTEMPTS = 8;
+
+// Requests that collided once would collide again if they all retried at the same moment.
+const pause = (attempt: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, Math.random() * Math.min(10 * 2 ** attempt, 500)));
 
 export type Reader = Pick<Database, "select">;
 
@@ -39,20 +43,31 @@ export async function atomically<T>(
   workspaceId: string,
   work: (tx: Unit) => Promise<T>,
 ): Promise<T> {
-  for (let attempt = 1; ; attempt += 1) {
-    const [seen] = await db
+  const currentRevision = async (): Promise<number | null> => {
+    const [row] = await db
       .select({ revision: workspaces.revision })
       .from(workspaces)
       .where(eq(workspaces.id, workspaceId));
+    return row?.revision ?? null;
+  };
+  for (let attempt = 1; ; attempt += 1) {
+    const seen = await currentRevision();
     const writes: BatchItem<"sqlite">[] = [];
     const result = await work(unitOver(db, writes));
     if (writes.length === 0) {
-      return result;
+      if ((await currentRevision()) === seen) {
+        return result;
+      }
+      if (attempt === ATTEMPTS) {
+        throw new Error("The workspace changed during every attempt to read it");
+      }
+      await pause(attempt);
+      continue;
     }
     const guard = db
       .update(workspaces)
       .set({
-        revision: sql`case when ${workspaces.revision} = ${seen?.revision ?? null} then ${workspaces.revision} + 1 end`,
+        revision: sql`case when ${workspaces.revision} = ${seen} then ${workspaces.revision} + 1 end`,
       })
       .where(eq(workspaces.id, workspaceId));
     try {
@@ -62,6 +77,7 @@ export async function atomically<T>(
       if (!isStale(error) || attempt === ATTEMPTS) {
         throw error;
       }
+      await pause(attempt);
     }
   }
 }
