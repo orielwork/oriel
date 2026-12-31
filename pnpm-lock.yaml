@@ -170,8 +170,8 @@ importers:
   packages/api:
     dependencies:
       '@hono/zod-openapi':
-        specifier: 1.6.4
-        version: 1.6.4(hono@5.0.3)(zod@4.6.7)
+        specifier: 1.7.1
+        version: 1.7.1(hono@5.0.3)(zod@4.6.7)
       '@oriel/core':
         specifier: workspace:*
         version: link:../core
@@ -764,15 +764,15 @@ packages:
       prosemirror-state: ^1.0.0
       prosemirror-view: ^1.0.0
 
-  '@hono/zod-openapi@1.6.4':
-    resolution: {integrity: sha512-lovYu5WjAAKLZA+wuTfEqQUpdLJK5TSlBQoQmNscoUd+Z0W1jf9cBBtS839oA/KXhLrUKQ/DN+70U5t20slzmw==}
+  '@hono/zod-openapi@1.7.1':
+    resolution: {integrity: sha512-gUPCziW7Aq+t2W1axxj4q6KtJGTiRCuNVEf0WIofAbgFKmyorBWXxpgxfbaHosbWkQZDGmXJ0Rd53swdD1lvkA==}
     engines: {node: '>=16.0.0'}
     peerDependencies:
-      hono: '>=4.10.0'
+      hono: '>=4.13.18'
       zod: ^4.0.0
 
-  '@hono/zod-validator@0.9.1':
-    resolution: {integrity: sha512-iiv6w0qrIc0arfvCtUqBWsvl4fXjzaTcQcCJTTtCnkawF9HHGE+KjEl0ox3gQJ6rKZEgE3mLExlQCF72M+mNuw==}
+  '@hono/zod-validator@0.9.3':
+    resolution: {integrity: sha512-QSFMEU++rM9Y8RYI1KWR7kvHEgC/uIRHsVDYijJ8I1VIyCz9H4nv/x6gC05WhYJeJ5340cgbS9HqD/cpxBv13Q==}
     peerDependencies:
       hono: '>=4.11.2'
       zod: ^3.25.0 || ^4.0.0
@@ -3728,15 +3728,15 @@ snapshots:
       prosemirror-transform: 1.13.1
       prosemirror-view: 1.45.0
 
-  '@hono/zod-openapi@1.6.4(hono@5.0.3)(zod@4.6.7)':
+  '@hono/zod-openapi@1.7.1(hono@5.0.3)(zod@4.6.7)':
     dependencies:
       '@asteasolutions/zod-to-openapi': 9.3.0(zod@4.6.7)
-      '@hono/zod-validator': 0.9.1(hono@5.0.3)(zod@4.6.7)
+      '@hono/zod-validator': 0.9.3(hono@5.0.3)(zod@4.6.7)
       hono: 5.0.3
       openapi3-ts: 4.6.3
       zod: 4.6.7
 
-  '@hono/zod-validator@0.9.1(hono@5.0.3)(zod@4.6.7)':
+  '@hono/zod-validator@0.9.3(hono@5.0.3)(zod@4.6.7)':
     dependencies:
       hono: 5.0.3
       zod: 4.6.7
