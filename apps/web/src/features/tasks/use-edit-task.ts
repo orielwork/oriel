@@ -1,18 +1,24 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { send } from "@/api/send";
 import { invalidateTasks } from "./invalidate";
 import type { TaskChanges } from "./use-plan";
 
-// A pane can close on a description the server then refuses, and opening the task again would
-// otherwise show the older text the server still has.
+// A pane can close on a description that is still on its way, or that the server then refuses, and
+// opening the task again would otherwise show the older text the server still has.
 const unsavedDescriptions = new Map<string, string>();
 
 export function unsavedDescription(taskId: string): string | undefined {
   return unsavedDescriptions.get(taskId);
 }
+
+// Shared by every pane on a task, because one can be closed and opened again mid-save: an older
+// save must not clear or overwrite what a newer pane wrote.
+const queues = new Map<string, Promise<void>>();
+const latest = new Map<string, number>();
+let attempts = 0;
 
 export interface TaskEdits {
   save: (changes: TaskChanges) => void;
@@ -25,35 +31,59 @@ export interface TaskEdits {
 // so two fields left in quick succession would otherwise be free to land in either order.
 export function useTaskEdits(taskId: string): TaskEdits {
   const client = useQueryClient();
-  const queue = useRef<Promise<void>>(Promise.resolve());
 
   const save = useMemo(() => {
     function write(changes: TaskChanges) {
+      const attempt = ++attempts;
+      for (const field of Object.keys(changes)) {
+        latest.set(`${taskId}.${field}`, attempt);
+      }
+      const current = (): TaskChanges =>
+        Object.fromEntries(
+          Object.entries(changes).filter(([field]) => latest.get(`${taskId}.${field}`) === attempt),
+        );
+      if (changes.description !== undefined) {
+        unsavedDescriptions.set(taskId, changes.description ?? "");
+      }
+
       const offer = `task-${taskId}-${Object.keys(changes).join("-")}`;
-      queue.current = queue.current.then(async () => {
+      const before = queues.get(taskId) ?? Promise.resolve();
+      const written = before.then(async () => {
         try {
           await send(
             api.PATCH("/v1/tasks/{id}", { params: { path: { id: taskId } }, body: changes }),
             "The task was not changed.",
           );
-          if (changes.description !== undefined) {
+          const landed = current();
+          if (landed.description !== undefined) {
             unsavedDescriptions.delete(taskId);
           }
-          toast.dismiss(offer);
+          if (Object.keys(landed).length > 0) {
+            toast.dismiss(offer);
+          }
         } catch (reason) {
-          if (changes.description !== undefined) {
-            unsavedDescriptions.set(taskId, changes.description ?? "");
+          if (Object.keys(current()).length === 0) {
+            return;
           }
           toast.error((reason as Error).message, {
             id: offer,
             duration: Number.POSITIVE_INFINITY,
             closeButton: true,
-            action: { label: "Try again", onClick: () => write(changes) },
+            action: {
+              label: "Try again",
+              onClick: () => {
+                const left = current();
+                if (Object.keys(left).length > 0) {
+                  write(left);
+                }
+              },
+            },
           });
         } finally {
           await invalidateTasks(client, taskId);
         }
       });
+      queues.set(taskId, written);
     }
     return write;
   }, [client, taskId]);
