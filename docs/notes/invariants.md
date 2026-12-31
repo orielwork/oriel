@@ -11,7 +11,7 @@ changing how the product behaves.
   unticking one, reopens it; a dropped task is revived by reopen alone.
 - **A step is one line at all three doors**, the step routes and both `first_step` doors.
 - **An already-done task may still carry its first step.** The route takes both and records the
-  step as done, so the tick softens the field rather than emptying or disabling it.
+  step as done, while the web form empties and disables the field when the tick is on.
 - **Two list orders, one rule:** a queue you must drain reads oldest first, a pool you search
   reads newest first. Every view asserts its order across several rows.
 - **Delete events are written on permanent deletion only.** Permanent deletion takes a live row
