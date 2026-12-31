@@ -168,7 +168,7 @@ export function CaptureList({
             onProcess={setProcessing}
             onAddToTask={setAddingToTask}
             onDismiss={(subject) => {
-              process.mutate({ id: subject.id, processing: { tasks: [] } });
+              process.mutate({ capture: subject, processing: { tasks: [] } });
               if (subject.id === selected) onCaptureGone?.(subject.id);
             }}
             onReopen={(subject) => {
@@ -222,17 +222,22 @@ export function CaptureList({
 
       <ProcessDialog
         capture={processing}
+        view={view}
         onClose={() => setProcessing(null)}
         onProcess={(subject, body) => {
-          process.mutate({ id: subject.id, processing: body });
+          process.mutate({ capture: subject, processing: body });
           if (subject.id === selected) onCaptureGone?.(subject.id);
         }}
       />
       <AddToTaskDialog
         capture={addingToTask}
         onClose={() => setAddingToTask(null)}
-        onAdd={(subject, taskId, description) => {
-          process.mutate({ id: subject.id, processing: { task_id: taskId, description } });
+        onAdd={(subject, task, description) => {
+          process.mutate({
+            capture: subject,
+            processing: { task_id: task.id, description },
+            task,
+          });
           if (subject.id === selected) onCaptureGone?.(subject.id);
         }}
       />

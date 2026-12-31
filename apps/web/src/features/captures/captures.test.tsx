@@ -1,7 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { onReopen } from "@/features/recovery/refused-work";
 import { rememberToken } from "@/lib/token";
 import { matchViewport, Providers, renderApp } from "@/test/render";
 import { captureFixture, captureList, server, taskFixture, taskList } from "@/test/server";
@@ -762,7 +764,7 @@ describe("processing", () => {
 
     const { result } = renderHook(() => useProcessCapture("inbox"), { wrapper: Providers });
     result.current.mutate({
-      id: "a",
+      capture: captureFixture({ id: "a" }),
       processing: { task_id: "task-1", description: "A good article" },
     });
 
@@ -945,6 +947,211 @@ describe("capture detail", () => {
     expect(screen.getByRole("region", { name: "Details" })).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Inbox" })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("a refused save", () => {
+  const refusal = () =>
+    HttpResponse.json(
+      { title: "Server error", status: 500, detail: "The database is busy." },
+      { status: 500 },
+    );
+
+  async function fillTwo(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
+    await user.click(within(dialog).getByLabelText("Create more"));
+    await user.type(within(dialog).getByLabelText("Task"), "Sort the kitchen");
+    await user.type(within(dialog).getByLabelText("First step"), "Clear the counter");
+    await user.click(within(dialog).getByRole("button", { name: "Save and add another" }));
+    await user.type(within(dialog).getByLabelText("Task"), "Defrost the freezer");
+    await user.type(within(dialog).getByLabelText("First step"), "Empty it");
+  }
+
+  it("brings back every task that was being created, ready to send again", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const bodies: unknown[] = [];
+    server.use(
+      listOf([{ id: "a", text: "Kitchen" }]),
+      http.post("*/v1/captures/:id/process", async ({ request }) => {
+        bodies.push(await request.json());
+        return bodies.length === 1
+          ? refusal()
+          : HttpResponse.json({ capture: captureFixture({ id: "a", processed_at: 1 }), tasks: [] });
+      }),
+    );
+    renderApp(["/inbox"]);
+
+    const dialog = await sweep(user, "Create task");
+    await fillTwo(user, dialog);
+    await user.click(within(dialog).getByLabelText("Create more"));
+    await user.click(within(dialog).getByRole("button", { name: "Create 2 tasks" }));
+
+    expect(await screen.findByText("The database is busy.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open again" }));
+
+    const again = await screen.findByRole("dialog");
+    expect(within(again).getByLabelText("Task")).toHaveValue("Defrost the freezer");
+    expect(within(again).getByLabelText("First step")).toHaveValue("Empty it");
+    expect(within(again).getByRole("list", { name: "Tasks to create" })).toHaveTextContent(
+      "Sort the kitchen",
+    );
+    await user.click(within(again).getByRole("button", { name: "Create 2 tasks" }));
+
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toEqual(bodies[0]);
+  });
+
+  it("brings the form back after the screen it stood on has gone", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    server.use(
+      listOf([{ id: "a", text: "Buy milk" }]),
+      http.get("*/v1/captures/:id", () =>
+        HttpResponse.json(captureFixture({ id: "a", text: "Buy milk" })),
+      ),
+      http.post("*/v1/captures/:id/process", refusal),
+    );
+    const { router } = renderApp(["/inbox?capture=a"]);
+
+    const pane = await screen.findByRole("region", { name: "Details" });
+    await user.click(await within(pane).findByRole("button", { name: "Create task" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Task"), "Buy oat milk");
+    await user.type(within(dialog).getByLabelText("First step"), "Walk to the shop");
+    await user.click(within(dialog).getByRole("button", { name: "Create task" }));
+
+    await screen.findByText("The database is busy.");
+    await router.navigate("/activity");
+    await user.click(await screen.findByRole("button", { name: "Open again" }));
+
+    const again = await screen.findByRole("dialog");
+    expect(within(again).getByLabelText("Task")).toHaveValue("Buy oat milk");
+    expect(within(again).getByLabelText("First step")).toHaveValue("Walk to the shop");
+    expect(within(again).getByLabelText("Description")).toHaveTextContent("Buy milk");
+  });
+
+  it("brings back only the drafts that failed when the others were saved", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const asked: string[] = [];
+    server.use(
+      listOf([{ id: "a", text: "Kitchen" }]),
+      http.post("*/v1/tasks", async ({ request }) => {
+        const { title } = (await request.json()) as { title: string };
+        asked.push(title);
+        return title === "Defrost the freezer" && asked.length <= 2
+          ? refusal()
+          : HttpResponse.json(taskFixture({ id: "t9" }), { status: 201 });
+      }),
+    );
+    renderApp(["/inbox"]);
+
+    const dialog = await sweep(user, "Create task");
+    await fillTwo(user, dialog);
+    await user.click(within(dialog).getByRole("button", { name: "Save as draft" }));
+
+    expect(await screen.findByText("1 of 2 tasks were not saved.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open again" }));
+
+    const again = await screen.findByRole("dialog");
+    expect(within(again).getByLabelText("Task")).toHaveValue("Defrost the freezer");
+    expect(within(again).queryByRole("list", { name: "Tasks to create" })).not.toBeInTheDocument();
+    await user.click(within(again).getByRole("button", { name: "Save as draft" }));
+
+    await waitFor(() => expect(asked).toHaveLength(3));
+    expect(asked[2]).toBe("Defrost the freezer");
+  });
+
+  it("brings back the chosen task and what was written for it", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const bodies: unknown[] = [];
+    server.use(
+      listOf([{ id: "a", text: "Mention the tap" }]),
+      http.get("*/v1/tasks", () =>
+        HttpResponse.json(taskList([{ id: "t1", title: "Reply to the landlord" }])),
+      ),
+      http.post("*/v1/captures/:id/process", async ({ request }) => {
+        bodies.push(await request.json());
+        return refusal();
+      }),
+    );
+    renderApp(["/inbox"]);
+
+    const dialog = await sweep(user, "Add to task");
+    await user.click(within(dialog).getByRole("button", { name: "Add to a task" }));
+    await user.click(await screen.findByRole("button", { name: "Reply to the landlord" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add to task" }));
+
+    await user.click(await screen.findByRole("button", { name: "Open again" }));
+    const again = await screen.findByRole("dialog");
+    await user.click(within(again).getByRole("button", { name: "Add to task" }));
+
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toEqual({ task_id: "t1", description: "Mention the tap" });
+  });
+
+  it("refreshes the task it wrote to, which can be on screen when a form is reopened", async () => {
+    rememberToken("test-token");
+    server.use(http.post("*/v1/captures/:id/process", () => HttpResponse.json({})));
+    const { result } = renderHook(
+      () => ({ process: useProcessCapture("inbox"), client: useQueryClient() }),
+      { wrapper: Providers },
+    );
+    const { client, process } = result.current;
+    client.setQueryData(["tasks", "backlog"], {});
+    client.setQueryData(["task", "t1"], {});
+
+    process.mutate({
+      capture: captureFixture({ id: "a" }),
+      processing: { task_id: "t1", description: "Mention the tap" },
+      task: taskFixture({ id: "t1" }),
+    });
+
+    await waitFor(() => {
+      expect(client.getQueryState(["tasks", "backlog"])?.isInvalidated).toBe(true);
+      expect(client.getQueryState(["task", "t1"])?.isInvalidated).toBe(true);
+    });
+  });
+
+  it("puts a refused capture back in the list it came from, after the host moved on", async () => {
+    rememberToken("test-token");
+    server.use(
+      http.post("*/v1/captures/:id/process", async () => {
+        await delay(50);
+        return refusal();
+      }),
+    );
+    const { result, rerender } = renderHook(
+      ({ view }: { view: "older" | "inbox" }) => useProcessCapture(view),
+      { wrapper: Providers, initialProps: { view: "older" } },
+    );
+    const opened = vi.fn();
+    const stop = onReopen(opened);
+    result.current.mutate({
+      capture: captureFixture({ id: "a" }),
+      processing: { tasks: [{ title: "Ring the dentist" }] },
+    });
+    rerender({ view: "inbox" });
+
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Open again" }));
+    stop();
+    expect(opened).toHaveBeenCalledWith(expect.objectContaining({ view: "older" }));
+  });
+
+  it("offers nothing to reopen where nothing was typed", async () => {
+    rememberToken("test-token");
+    server.use(http.post("*/v1/captures/:id/process", refusal));
+
+    const { result } = renderHook(() => useProcessCapture("inbox"), { wrapper: Providers });
+    result.current.mutate({ capture: captureFixture({ id: "a" }), processing: { tasks: [] } });
+
+    expect(await screen.findByText("The database is busy.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open again" })).not.toBeInTheDocument();
   });
 });
 

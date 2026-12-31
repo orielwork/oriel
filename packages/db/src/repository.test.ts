@@ -1269,8 +1269,14 @@ describe("steps", () => {
     ] as const) {
       await repo.createTask(ws, taskDraft(id), NOW);
       await repo.addStep(ws, id, { id: `${id}-step`, content: "More" }, NOW);
-      await repo.setStepCompletion(ws, id, `${id}-step`, true, NOW + 500);
+      const added = await repo.getTask("ws-1", id, false);
+      expect(added?.steps).toHaveLength(2);
+      for (const step of added?.steps ?? []) {
+        await repo.setStepCompletion(ws, id, step.id, true, NOW + 500);
+      }
       await repo.changeTaskStatus(ws, id, action, NOW + 1000);
+      const ended = await repo.getTask("ws-1", id, false);
+      expect(ended?.steps.every((step) => step.completedAt === NOW + 500)).toBe(true);
     }
 
     await expect(
@@ -1282,7 +1288,11 @@ describe("steps", () => {
     });
     await expect(
       repo.setStepCompletion(ws, "abandoned", "abandoned-step", false, NOW + 2000),
-    ).resolves.toMatchObject({ kind: "ok", details: { task: { status: "dropped" } } });
+    ).resolves.toMatchObject({
+      kind: "ok",
+      step: { completedAt: null },
+      details: { task: { status: "dropped" } },
+    });
 
     await expect(repo.getTask("ws-1", "finished", false)).resolves.toMatchObject({
       task: { status: "open", completedAt: null },

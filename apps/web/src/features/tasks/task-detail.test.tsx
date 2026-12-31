@@ -1,10 +1,12 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { useQueryClient } from "@tanstack/react-query";
+import { renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, http } from "msw";
+import { delay, HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { rememberToken } from "@/lib/token";
-import { matchViewport, renderApp } from "@/test/render";
+import { matchViewport, Providers, renderApp } from "@/test/render";
 import { server, stepFixture, taskFixture, taskList } from "@/test/server";
+import { unsavedDescription, useTaskEdits } from "./use-edit-task";
 import type { Step } from "./use-steps";
 import type { Task } from "./use-tasks";
 
@@ -288,6 +290,145 @@ describe("editing a task in the detail panel", () => {
     await new Promise((resolve) => setTimeout(resolve, 1200));
 
     expect(patches).toEqual([]);
+  });
+
+  it("shows a refused description again when the task is reopened, until it is saved", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const patches: unknown[] = [];
+    let refuse = true;
+    server.use(
+      ...taskWith({ id: "t1", title: "Fix the tap", description: "The old text" }, []),
+      http.patch("*/v1/tasks/:id", async ({ request }) => {
+        patches.push(await request.json());
+        return refuse
+          ? HttpResponse.json(
+              { title: "Server error", status: 500, detail: "The database is busy." },
+              { status: 500 },
+            )
+          : HttpResponse.json(taskFixture({ id: "t1" }));
+      }),
+    );
+    // jsdom cannot type into the editor, so the refused write is made through the panel's hook.
+    const panel = renderHook(() => useTaskEdits("t1"), { wrapper: Providers });
+    panel.result.current.save({ description: "What I just wrote" });
+    await screen.findByText("The database is busy.");
+    panel.unmount();
+
+    renderApp(["/tasks"]);
+    const user = await openTask(/Fix the tap/);
+    expect(await screen.findByLabelText("Description")).toHaveTextContent("What I just wrote");
+
+    refuse = false;
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(patches).toHaveLength(2));
+    expect(patches[1]).toEqual({ description: "What I just wrote" });
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("shows a description that is still being saved when the task is reopened", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      ...taskWith({ id: "slow", title: "Fix the tap", description: "The old text" }, []),
+      http.patch("*/v1/tasks/:id", async () => {
+        await answered;
+        return HttpResponse.json(taskFixture({ id: "slow" }));
+      }),
+    );
+    const panel = renderHook(() => useTaskEdits("slow"), { wrapper: Providers });
+    panel.result.current.save({ description: "What I just wrote" });
+    panel.unmount();
+
+    renderApp(["/tasks"]);
+    await openTask(/Fix the tap/);
+    expect(await screen.findByLabelText("Description")).toHaveTextContent("What I just wrote");
+    answer();
+    await waitFor(() => expect(unsavedDescription("slow")).toBeUndefined());
+  });
+
+  it("shows a saved description when the task is reopened from what is cached", async () => {
+    rememberToken("test-token");
+    server.use(
+      http.patch("*/v1/tasks/:id", () =>
+        HttpResponse.json(taskFixture({ id: "cached", description: "What I just wrote" })),
+      ),
+    );
+    const panel = renderHook(() => ({ edits: useTaskEdits("cached"), client: useQueryClient() }), {
+      wrapper: Providers,
+    });
+    const { client, edits } = panel.result.current;
+    client.setQueryData(["task", "cached"], taskFixture({ id: "cached", description: "Old" }));
+    edits.save({ description: "What I just wrote" });
+
+    await waitFor(() => expect(unsavedDescription("cached")).toBeUndefined());
+    expect(client.getQueryData(["task", "cached"])).toMatchObject({
+      description: "What I just wrote",
+    });
+  });
+
+  it("does not let an older pane's save clear what a newer pane could not save", async () => {
+    rememberToken("test-token");
+    const written: unknown[] = [];
+    server.use(
+      http.patch("*/v1/tasks/:id", async ({ request }) => {
+        const { description } = (await request.json()) as { description: string };
+        written.push(description);
+        if (description === "First") {
+          await delay(150);
+          return HttpResponse.json(taskFixture({ id: "two-panes" }));
+        }
+        return HttpResponse.json({ title: "Server error", status: 500 }, { status: 500 });
+      }),
+    );
+    const older = renderHook(() => useTaskEdits("two-panes"), { wrapper: Providers });
+    older.result.current.save({ description: "First" });
+    older.unmount();
+    const newer = renderHook(() => useTaskEdits("two-panes"), { wrapper: Providers });
+    newer.result.current.save({ description: "Second" });
+
+    // Long enough for the slow older save to answer last, if nothing puts the two in order.
+    await delay(400);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(written).toEqual(["First", "Second"]);
+    expect(unsavedDescription("two-panes")).toBe("Second");
+  });
+
+  it("does not retry an edit that a newer one has replaced", async () => {
+    rememberToken("test-token");
+    const written: unknown[] = [];
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      http.patch("*/v1/tasks/:id", async ({ request }) => {
+        const { description } = (await request.json()) as { description: string };
+        written.push(description);
+        if (description === "First") {
+          return HttpResponse.json({ title: "Server error", status: 500 }, { status: 500 });
+        }
+        await answered;
+        return HttpResponse.json(taskFixture({ id: "replaced" }));
+      }),
+    );
+    const user = userEvent.setup();
+    const panel = renderHook(() => useTaskEdits("replaced"), { wrapper: Providers });
+    panel.result.current.save({ description: "First" });
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    panel.result.current.save({ description: "Second" });
+    await user.click(retry);
+    answer();
+
+    await waitFor(() => expect(unsavedDescription("replaced")).toBeUndefined());
+    panel.result.current.save({ description: "Third" });
+    await waitFor(() => expect(written).toEqual(["First", "Second", "Third"]));
   });
 
   it("renames a task when the title is left, and sends nothing when it is unchanged", async () => {

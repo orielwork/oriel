@@ -2,15 +2,17 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { v7 as uuidv7 } from "uuid";
 import { api } from "@/api/client";
+import type { components } from "@/api/schema";
 import { send } from "@/api/send";
+import type { Capture, CaptureView } from "@/features/captures/use-captures";
+import { offerAgain } from "@/features/recovery/refused-work";
 import { invalidateTasks } from "./invalidate";
 
-export interface ParkedTask {
-  title: string;
-  description?: string;
-  first_step?: string;
-  deadline?: string;
-  already_done?: boolean;
+export type ParkedTask = components["schemas"]["TaskDraft"];
+
+interface Parking {
+  tasks: ParkedTask[];
+  from?: { capture: Capture; view: CaptureView };
 }
 
 function wording(drafts: number, done: number): string {
@@ -29,17 +31,17 @@ export function useSaveDrafts() {
   const client = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ tasks }: { tasks: ParkedTask[]; also?: string }) => {
-      await Promise.all(
+    mutationFn: async ({ tasks }: Parking) => {
+      const results = await Promise.allSettled(
         tasks.map((task) =>
           send(
             api.POST("/v1/tasks", {
               body: {
                 id: uuidv7(),
                 title: task.title,
-                ...(task.description === undefined ? {} : { description: task.description }),
+                ...(task.description == null ? {} : { description: task.description }),
                 ...(task.first_step === undefined ? {} : { first_step: task.first_step }),
-                ...(task.deadline === undefined ? {} : { deadline: task.deadline }),
+                ...(task.deadline == null ? {} : { deadline: task.deadline }),
                 status: task.already_done === true ? "done" : "draft",
               },
             }),
@@ -47,14 +49,31 @@ export function useSaveDrafts() {
           ),
         ),
       );
-      return tasks;
+      return {
+        saved: tasks.filter((_task, index) => results[index]?.status === "fulfilled"),
+        refused: tasks.filter((_task, index) => results[index]?.status === "rejected"),
+        reason: results.find((result) => result.status === "rejected")?.reason as Error | undefined,
+      };
     },
-    onSuccess: (tasks, { also }) => {
-      const done = tasks.filter((task) => task.already_done === true).length;
-      const said = wording(tasks.length - done, done);
-      toast(also === undefined ? said : `${said} ${also}`);
+    onSuccess: ({ saved, refused, reason }, { tasks, from }) => {
+      if (saved.length > 0) {
+        const done = saved.filter((task) => task.already_done === true).length;
+        const said = wording(saved.length - done, done);
+        toast(from === undefined ? said : `${said} The capture is still in your inbox.`);
+      }
+      const [first] = refused;
+      if (first === undefined || reason === undefined) {
+        return;
+      }
+      offerAgain(
+        saved.length === 0
+          ? reason.message
+          : `${refused.length} of ${tasks.length} tasks were not saved.`,
+        from === undefined
+          ? { kind: "task", task: first }
+          : { kind: "process", ...from, tasks: refused },
+      );
     },
-    onError: (reason: Error) => toast.error(reason.message),
     onSettled: () => {
       void invalidateTasks(client);
     },

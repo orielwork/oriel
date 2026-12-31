@@ -1,7 +1,9 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
+import { offerAgain, onReopen } from "@/features/recovery/refused-work";
 import { rememberToken } from "@/lib/token";
 import { matchViewport, renderApp } from "@/test/render";
 import { server, taskFixture } from "@/test/server";
@@ -144,6 +146,104 @@ describe("capturing a task instead of a capture", () => {
     expect(within(await screen.findByRole("dialog")).getByLabelText("Title")).toHaveValue(
       "Book the plumber",
     );
+  });
+
+  it("brings a refused draft back without touching what is in the composer since", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const sent: { title: string }[] = [];
+    server.use(
+      http.post("*/v1/tasks", async ({ request }) => {
+        sent.push((await request.json()) as { title: string });
+        return sent.length === 1
+          ? HttpResponse.json({ title: "Server error", status: 500 }, { status: 500 })
+          : HttpResponse.json(taskFixture({ id: "t9" }), { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp(["/tasks"]);
+
+    await user.click(await screen.findByRole("button", { name: "New task" }));
+    let dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Title"), "Ring the dentist");
+    await user.type(within(dialog).getByLabelText("First step"), "Look up the number");
+    await user.click(within(dialog).getByRole("button", { name: "Save as draft" }));
+    await screen.findByRole("button", { name: "Open again" });
+
+    await user.click(await screen.findByRole("button", { name: "New task" }));
+    dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Title"), "Something else");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Open again" }));
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("Title")).toHaveValue("Ring the dentist");
+    expect(within(dialog).getByLabelText("First step")).toHaveValue("Look up the number");
+    await user.click(within(dialog).getByRole("button", { name: "Save as draft" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ title: "Ring the dentist", status: "draft" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(await screen.findByRole("button", { name: "New task" }));
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("Title")).toHaveValue("Something else");
+  });
+
+  it("offers a recovered draft again, with its edits, when it is closed unsaved", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    let asked = 0;
+    server.use(
+      http.post("*/v1/tasks", () => {
+        asked += 1;
+        return asked === 1
+          ? HttpResponse.json({ title: "Server error", status: 500 }, { status: 500 })
+          : HttpResponse.json(taskFixture({ id: "t9" }), { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp(["/tasks"]);
+
+    await user.click(await screen.findByRole("button", { name: "New task" }));
+    let dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Title"), "Ring the dentist");
+    await user.click(within(dialog).getByRole("button", { name: "Save as draft" }));
+
+    await user.click(await screen.findByRole("button", { name: "Open again" }));
+    dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("First step"), "Look up the number");
+    await user.keyboard("{Escape}");
+
+    expect(await screen.findByText("That task is still not saved.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Open again" })).toHaveLength(1),
+    );
+    await user.click(screen.getByRole("button", { name: "Open again" }));
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("Title")).toHaveValue("Ring the dentist");
+    expect(within(dialog).getByLabelText("First step")).toHaveValue("Look up the number");
+
+    await user.click(within(dialog).getByRole("button", { name: "Create task" }));
+    await screen.findByText("Task created, in the backlog.");
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Open again" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("keeps the offer when there is no signed-in screen to open it on", async () => {
+    const user = userEvent.setup();
+    render(<Toaster />);
+    act(() => offerAgain("Not saved.", { kind: "task", task: { title: "Ring the dentist" } }));
+
+    await user.click(await screen.findByRole("button", { name: "Open again" }));
+    expect(await screen.findByText("Sign in first, then open it again.")).toBeInTheDocument();
+
+    const opened = vi.fn();
+    const stop = onReopen(opened);
+    await user.click(screen.getByRole("button", { name: "Open again" }));
+    stop();
+    expect(opened).toHaveBeenCalledWith({ kind: "task", task: { title: "Ring the dentist" } });
   });
 
   it("does not park a task it has just created", async () => {

@@ -34,15 +34,20 @@ interface Submission {
 
 export function TaskDialog({
   open,
+  restored,
   onOpenChange,
+  onSetAside,
 }: {
   open: boolean;
+  restored?: ParkedTask;
   onOpenChange: (open: boolean) => void;
+  onSetAside?: (task: ParkedTask, reason?: string) => void;
 }) {
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [firstStep, setFirstStep] = useState("");
-  const [deadline, setDeadline] = useState<string | null>(null);
+  const [initialDescription] = useState(restored?.description ?? "");
+  const [title, setTitle] = useState(restored?.title ?? "");
+  const [description, setDescription] = useState(initialDescription);
+  const [firstStep, setFirstStep] = useState(restored?.first_step ?? "");
+  const [deadline, setDeadline] = useState<string | null>(restored?.deadline ?? null);
   const [createMore, setCreateMore] = useState(false);
   const client = useQueryClient();
   const drafts = useSaveDrafts();
@@ -64,6 +69,12 @@ export function TaskDialog({
       id.current = uuidv7();
     }
   }, [open]);
+
+  useEffect(() => {
+    if (initialDescription !== "") {
+      editor.replaceBlocks(editor.document, editor.tryParseMarkdownToBlocks(initialDescription));
+    }
+  }, [editor, initialDescription]);
 
   function reset() {
     id.current = uuidv7();
@@ -100,7 +111,13 @@ export function TaskDialog({
       }
       toast("Task created, in the backlog.");
     },
-    onError: (reason: Error) => toast.error(reason.message),
+    onError: (reason: Error) => {
+      if (!open && onSetAside !== undefined) {
+        onSetAside(written(), reason.message);
+      } else {
+        toast.error(reason.message);
+      }
+    },
     // The refetch is background work, not part of the write: awaiting it kept the composer's
     // inputs disabled while the list was still catching up.
     onSettled: () => {
@@ -113,20 +130,27 @@ export function TaskDialog({
   const body = description.trim();
   const ready = name !== "" && step !== "";
 
+  function written(): ParkedTask {
+    return {
+      title: name,
+      ...(body === "" ? {} : { description: body }),
+      ...(step === "" ? {} : { first_step: step }),
+      ...(deadline === null ? {} : { deadline }),
+    };
+  }
+
+  function dismiss(next: boolean) {
+    const holding = name !== "" || body !== "" || step !== "" || deadline !== null;
+    if (!next && holding && !create.isPending) {
+      onSetAside?.(written());
+    }
+    onOpenChange(next);
+  }
+
   // A task cannot be parked without a name, so what can be saved is exactly what has one. That is
   // also what decides whether the button is there at all: it never shows an action that refuses.
   function parked(): ParkedTask[] {
-    if (name === "") {
-      return [];
-    }
-    return [
-      {
-        title: name,
-        ...(body === "" ? {} : { description: body }),
-        ...(step === "" ? {} : { first_step: step }),
-        ...(deadline === null ? {} : { deadline }),
-      },
-    ];
+    return name === "" ? [] : [written()];
   }
 
   // Only the button parks. Closing leaves the form as it was, which is what lets you shut the
@@ -159,7 +183,7 @@ export function TaskDialog({
   return (
     <Composer
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={dismiss}
       label="New task"
       hint="A task needs a first step. The day and the cue are decided on the Tasks screen."
       busy={create.isPending}
