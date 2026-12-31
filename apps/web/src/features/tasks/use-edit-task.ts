@@ -56,7 +56,9 @@ export function useTaskEdits(taskId: string): TaskEdits {
           );
           const landed = current();
           if (landed.description !== undefined) {
-            // A closed pane is not refetched until it opens again, on whatever is cached.
+            // A closed pane is not refetched until it opens again, on whatever is cached. A read that
+            // started before this save would put the older text back there.
+            await client.cancelQueries({ queryKey: ["task", taskId] });
             client.setQueryData(["task", taskId], task);
             unsavedDescriptions.delete(taskId);
           }

@@ -8,6 +8,7 @@ import { rememberToken } from "@/lib/token";
 import { matchViewport, Providers, renderApp } from "@/test/render";
 import { captureFixture, captureList, server, taskFixture, taskList } from "@/test/server";
 import { useProcessCapture } from "./use-capture-actions";
+import { type CapturePages, capturesKey } from "./use-captures";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -1127,20 +1128,34 @@ describe("a refused save", () => {
       }),
     );
     const { result, rerender } = renderHook(
-      ({ view }: { view: "older" | "inbox" }) => useProcessCapture(view),
+      ({ view }: { view: "older" | "inbox" }) => ({
+        process: useProcessCapture(view),
+        client: useQueryClient(),
+      }),
       { wrapper: Providers, initialProps: { view: "older" } },
     );
+    const { client, process } = result.current;
+    const listed = (view: "older" | "inbox") =>
+      client
+        .getQueryData<CapturePages>(capturesKey(view))
+        ?.pages.flatMap((page) => page.captures.map((capture) => capture.id));
+    const pages = (list: CapturePages["pages"][number]) => ({ pages: [list], pageParams: [] });
+    client.setQueryData(capturesKey("older"), pages(captureList([{ id: "a" }, { id: "b" }])));
+    client.setQueryData(capturesKey("inbox"), pages(captureList([{ id: "c" }])));
     const opened = vi.fn();
     const stop = onReopen(opened);
-    result.current.mutate({
+    process.mutate({
       capture: captureFixture({ id: "a" }),
       processing: { tasks: [{ title: "Ring the dentist" }] },
     });
+    await waitFor(() => expect(listed("older")).toEqual(["b"]));
     rerender({ view: "inbox" });
 
     await userEvent.setup().click(await screen.findByRole("button", { name: "Open again" }));
     stop();
     expect(opened).toHaveBeenCalledWith(expect.objectContaining({ view: "older" }));
+    expect(listed("older")).toEqual(["a", "b"]);
+    expect(listed("inbox")).toEqual(["c"]);
   });
 
   it("offers nothing to reopen where nothing was typed", async () => {
