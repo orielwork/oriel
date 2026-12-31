@@ -1,8 +1,13 @@
 import { join } from "node:path";
-import { createApp } from "@oriel/api";
+import {
+  createAdapters,
+  createApp,
+  staticTokenAuthenticator,
+  systemClock,
+  uuidV7Ids,
+} from "@oriel/api";
 import { DEFAULT_WORKSPACE_NAME } from "@oriel/core";
 import { createDatabase, createRepository, ensureWorkspace, migrateDatabase } from "@oriel/db";
-import { createAdapters, staticTokenAuthenticator, systemClock, uuidV7Ids } from "@server/adapters";
 import { ConfigError, readConfig } from "@server/config";
 import { getConnInfo } from "@server/conninfo";
 import { createDatabaseClient, ensureDatabaseDirectory, migrationsFolder } from "@server/database";
