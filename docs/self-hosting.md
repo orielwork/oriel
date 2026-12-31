@@ -58,31 +58,9 @@ curl -X PATCH http://127.0.0.1:8787/v1/workspace \
   -d '{"time_zone": "Europe/London"}'
 ```
 
-## Back up
+## Back up and restore
 
-These commands, and the ones for restoring, are for the default database file. If you set `ORIEL_DATABASE_URL` to another file, use its path in place of `/data/oriel.db`. If you set it to a hosted database, use the host's own backups.
-
-This takes a consistent copy while the server is running, then moves it out of the volume:
-
-```sh
-name=oriel-$(date +%F-%H%M%S).db
-docker compose exec oriel bun -e "new (require('bun:sqlite').Database)('/data/oriel.db').run(\"VACUUM INTO '/data/$name'\")"
-docker compose cp oriel:/data/$name .
-chmod 600 $name
-docker compose exec oriel rm /data/$name
-```
-
-Keep the copy on another machine. It holds everything you have captured, unencrypted.
-
-## Restore
-
-This replaces the current database with the backup, so take a backup of the current one first if it might matter. Put the name of your backup file at the end of the second line:
-
-```sh
-docker compose stop
-docker compose run --rm -T oriel sh -c 'cat > /data/restore.partial && rm -f /data/oriel.db-* && mv /data/restore.partial /data/oriel.db' < oriel-2027-01-31-090000.db
-docker compose up -d
-```
+With the default database, everything is in the `data` volume, and nothing backs it up for you. [Backups](backups.md) has a script that makes an encrypted copy while Oriel runs, and the steps to schedule, check and restore it.
 
 ## Upgrade
 
