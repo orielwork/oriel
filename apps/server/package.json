@@ -16,7 +16,7 @@
     "@oriel/api": "workspace:*",
     "@oriel/core": "workspace:*",
     "@oriel/db": "workspace:*",
-    "hono": "5.0.3",
+    "hono": "5.0.6",
     "pino": "10.4.0",
     "zod": "4.6.7"
   },
