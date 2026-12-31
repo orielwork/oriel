@@ -3,7 +3,7 @@ import { AddToTaskDialog } from "@/features/captures/add-to-task-dialog";
 import { ProcessDialog } from "@/features/captures/process-dialog";
 import { useProcessCapture } from "@/features/captures/use-capture-actions";
 import { TaskDialog } from "@/features/tasks/task-dialog";
-import { onReopen, type RefusedWork } from "./refused-work";
+import { offerAgain, onReopen, type RefusedWork } from "./refused-work";
 
 interface Reopened {
   work: RefusedWork;
@@ -63,6 +63,9 @@ export function RefusedWorkHost() {
       key={key}
       open={open}
       restored={work.task}
+      onSetAside={(task, reason = "That task is still not saved.") =>
+        offerAgain(reason, { kind: "task", task })
+      }
       onOpenChange={(next) => {
         if (!next) {
           close();
