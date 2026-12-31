@@ -124,11 +124,16 @@ export function useProcessCapture(view: CaptureView) {
         }),
         "The capture was not processed.",
       ),
-    onMutate: ({ capture }) => dropCapture(client, view, capture.id),
+    // The host can move on to a capture from another list before this one is answered.
+    onMutate: async ({ capture }) => ({
+      from: view,
+      dropped: await dropCapture(client, view, capture.id),
+    }),
     onSuccess: (_result, { processing }) => toast(processedMessage(processing)),
-    onError: (reason: Error, sent, dropped) => {
-      putBack(client, view, dropped);
-      sayRefused(reason, view, sent);
+    onError: (reason: Error, sent, context) => {
+      const from = context?.from ?? view;
+      putBack(client, from, context?.dropped);
+      sayRefused(reason, from, sent);
     },
     onSettled: (_result, _reason, { task }) => {
       void invalidateTasks(client, task?.id);

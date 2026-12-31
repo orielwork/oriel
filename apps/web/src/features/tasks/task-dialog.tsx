@@ -140,7 +140,7 @@ export function TaskDialog({
   }
 
   function dismiss(next: boolean) {
-    const holding = name !== "" || body !== "" || step !== "";
+    const holding = name !== "" || body !== "" || step !== "" || deadline !== null;
     if (!next && holding && !create.isPending) {
       onSetAside?.(written());
     }

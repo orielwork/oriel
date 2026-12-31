@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, HttpResponse, http } from "msw";
@@ -350,6 +351,26 @@ describe("editing a task in the detail panel", () => {
     expect(await screen.findByLabelText("Description")).toHaveTextContent("What I just wrote");
     answer();
     await waitFor(() => expect(unsavedDescription("slow")).toBeUndefined());
+  });
+
+  it("shows a saved description when the task is reopened from what is cached", async () => {
+    rememberToken("test-token");
+    server.use(
+      http.patch("*/v1/tasks/:id", () =>
+        HttpResponse.json(taskFixture({ id: "cached", description: "What I just wrote" })),
+      ),
+    );
+    const panel = renderHook(() => ({ edits: useTaskEdits("cached"), client: useQueryClient() }), {
+      wrapper: Providers,
+    });
+    const { client, edits } = panel.result.current;
+    client.setQueryData(["task", "cached"], taskFixture({ id: "cached", description: "Old" }));
+    edits.save({ description: "What I just wrote" });
+
+    await waitFor(() => expect(unsavedDescription("cached")).toBeUndefined());
+    expect(client.getQueryData(["task", "cached"])).toMatchObject({
+      description: "What I just wrote",
+    });
   });
 
   it("does not let an older pane's save clear what a newer pane could not save", async () => {

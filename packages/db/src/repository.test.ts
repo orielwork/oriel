@@ -1275,6 +1275,8 @@ describe("steps", () => {
         await repo.setStepCompletion(ws, id, step.id, true, NOW + 500);
       }
       await repo.changeTaskStatus(ws, id, action, NOW + 1000);
+      const ended = await repo.getTask("ws-1", id, false);
+      expect(ended?.steps.every((step) => step.completedAt === NOW + 500)).toBe(true);
     }
 
     await expect(

@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
-import { send } from "@/api/send";
+import { receive } from "@/api/send";
 import { invalidateTasks } from "./invalidate";
 import type { TaskChanges } from "./use-plan";
 
@@ -50,12 +50,14 @@ export function useTaskEdits(taskId: string): TaskEdits {
       const before = queues.get(taskId) ?? Promise.resolve();
       const written = before.then(async () => {
         try {
-          await send(
+          const task = await receive(
             api.PATCH("/v1/tasks/{id}", { params: { path: { id: taskId } }, body: changes }),
             "The task was not changed.",
           );
           const landed = current();
           if (landed.description !== undefined) {
+            // A closed pane is not refetched until it opens again, on whatever is cached.
+            client.setQueryData(["task", taskId], task);
             unsavedDescriptions.delete(taskId);
           }
           if (Object.keys(landed).length > 0) {
@@ -80,7 +82,7 @@ export function useTaskEdits(taskId: string): TaskEdits {
             },
           });
         } finally {
-          await invalidateTasks(client, taskId);
+          void invalidateTasks(client, taskId);
         }
       });
       queues.set(taskId, written);
