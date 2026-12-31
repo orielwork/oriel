@@ -31,7 +31,9 @@ export function RefusedWorkHost() {
     return null;
   }
   const { key, open } = reopened;
-  const close = () => setReopened({ ...reopened, open: false });
+  // A save that lands late must not close the form that has since taken its place.
+  const close = () =>
+    setReopened((current) => (current?.key === key ? { ...current, open: false } : current));
 
   if (work.kind === "process") {
     return (

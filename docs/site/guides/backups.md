@@ -116,7 +116,7 @@ There is a new file ending in `.age`. Now [check it](#check-a-backup).
 
 Copy the `.age` files to another machine or a storage provider, for example with `rclone` or `scp`. For a Cloudflare instance, choose somewhere outside Cloudflare, so that losing the account does not lose both.
 
-Make it part of every backup by adding the copy to the end of `backup.sh`. With `rclone`, and a remote you have named `remote`:
+Make it part of every backup by adding the copy to `backup.sh`, just above the `find` line, so that nothing is deleted here before it has been copied. With `rclone`, and a remote you have named `remote`:
 
 ```sh
 rclone copy ~/oriel-backups remote:oriel-backups --include '*.age'
