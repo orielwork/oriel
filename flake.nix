@@ -22,7 +22,7 @@
           packages = with pkgs; [
             bun
             pnpm
-            nodejs_24
+            nodejs_26
             sqlite
           ];
         };
