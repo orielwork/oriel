@@ -47,4 +47,6 @@ export async function migrateDatabase(db: Database, folder: string): Promise<voi
   } catch {
     await migrate(libsql, { migrationsFolder: folder });
   }
+  // A newer server starting beside this one may have migrated since the first look.
+  await refuseNewerDatabase(libsql, folder);
 }
