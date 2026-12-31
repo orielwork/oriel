@@ -46,35 +46,7 @@ pnpm deploy:cloudflare
 
 ## Back up and restore
 
-```sh
-pnpm --filter @oriel/worker exec wrangler d1 export DB --remote --no-schema --output "$PWD/oriel-$(date +%F).sql"
-git rev-parse HEAD
-```
-
-The file holds everything you have captured, unencrypted, so keep it private and off Cloudflare. Oriel does not answer while the export runs. Note the commit beside it: restoring needs the same version of Oriel. Keep `--no-schema`, because D1 cannot load a full export back.
-
-To restore, check out that commit, then load the file into a new database, so the old one stays as it is:
-
-1. Create it: `pnpm --filter @oriel/worker exec wrangler d1 create oriel-restored`
-2. In `apps/worker/wrangler.jsonc`, change `database_name` to `oriel-restored`.
-3. Create the tables, load the file and deploy:
-
-```sh
-pnpm --filter @oriel/worker exec wrangler d1 migrations apply DB --remote
-pnpm --filter @oriel/worker exec wrangler d1 execute DB --remote --command "delete from d1_migrations"
-pnpm --filter @oriel/worker exec wrangler d1 execute DB --remote --file "$PWD/oriel-<date>.sql"
-pnpm deploy:cloudflare
-```
-
-The second command clears D1's own list of applied migrations, which the file brings with it. Afterwards, `git switch -` takes you back to the branch you were on, ready for the next upgrade. Keep the changed `database_name`: every command here follows it.
-
-To undo a recent mistake, D1 can also go back to any minute in the last seven days on the free plan:
-
-```sh
-pnpm --filter @oriel/worker exec wrangler d1 time-travel restore DB --timestamp=<time>
-```
-
-That lives inside D1, so it is not a backup.
+D1 keeps seven days of history on the free plan, inside Cloudflare. For copies of your own, [Backups](backups.md) has a script that makes an encrypted one, and the steps to schedule, check and restore it.
 
 ## Limits of the free plan
 
