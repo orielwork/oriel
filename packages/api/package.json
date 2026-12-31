@@ -14,7 +14,7 @@
     "openapi": "bun scripts/openapi.ts"
   },
   "dependencies": {
-    "@hono/zod-openapi": "1.7.1",
+    "@hono/zod-openapi": "1.7.2",
     "@oriel/core": "workspace:*",
     "hono": "5.0.3",
     "rate-limiter-flexible": "11.9.0",
