@@ -16,6 +16,9 @@
     "test": {
       "dependsOn": ["^build"]
     },
+    "test:d1": {
+      "dependsOn": ["^build"]
+    },
     "dev": {
       "cache": false,
       "persistent": true

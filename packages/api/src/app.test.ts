@@ -127,6 +127,37 @@ describe("createApp", () => {
     expect(cleanup).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves the clean-up alone where something else runs it", async () => {
+    const cleanup = vi.fn(adapters.repo.cleanup);
+    const app = createApp(
+      { ...adapters, repo: { ...adapters.repo, cleanup } },
+      { cleanUpOnRequest: false },
+    );
+
+    const res = await app.request("/v1/workspace", authorized());
+
+    expect(res.status).toBe(200);
+    expect(cleanup).not.toHaveBeenCalled();
+  });
+
+  it("answers 429 to an address the platform's limiter refuses, before checking the token", async () => {
+    const seen: string[] = [];
+    const app = createApp(adapters, {
+      getConnInfo: () => ({ remote: { address: "203.0.113.9" } }),
+      allowRequest: async (address) => {
+        seen.push(address);
+        return false;
+      },
+    });
+
+    const res = await app.request("/v1/workspace");
+
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("60");
+    expect(res.headers.get("content-type")).toContain("application/problem+json");
+    expect(seen).toEqual(["203.0.113.9"]);
+  });
+
   it("does not clean up before reading the day, which promises to write nothing", async () => {
     const cleanup = vi.fn(adapters.repo.cleanup);
     const app = createApp({ ...adapters, repo: { ...adapters.repo, cleanup } });

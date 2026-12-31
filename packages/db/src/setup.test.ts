@@ -1,9 +1,11 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createDatabase, type Database } from "@db/client";
+import { createDatabase } from "@db/client";
+import type { Database } from "@db/database";
 import { workspaces } from "@db/schema";
-import { ensureWorkspace, MIGRATIONS_FOLDER, migrateDatabase } from "@db/setup";
+import { MIGRATIONS_FOLDER, migrateDatabase } from "@db/setup";
+import { ensureWorkspace } from "@db/workspace";
 import { createClient } from "@libsql/client";
 import { beforeEach, describe, expect, it } from "vitest";
 

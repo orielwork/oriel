@@ -22,7 +22,8 @@
       "@core/*": ["./packages/core/src/*"],
       "@db/*": ["./packages/db/src/*"],
       "@api/*": ["./packages/api/src/*"],
-      "@server/*": ["./apps/server/src/*"]
+      "@server/*": ["./apps/server/src/*"],
+      "@worker/*": ["./apps/worker/src/*"]
     }
   }
 }
