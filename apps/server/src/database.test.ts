@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,14 +9,29 @@ import { createDatabaseClient, migrationsFolder } from "@server/database";
 import { describe, expect, it } from "vitest";
 
 describe("createDatabaseClient", () => {
-  it("waits for a lock instead of failing at once", async () => {
-    const url = `file:${join(mkdtempSync(join(tmpdir(), "oriel-busy-")), "oriel.db")}`;
-    const client = createDatabaseClient({ url });
+  it("waits for another process to let go of the file, then writes", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "oriel-busy-")), "oriel.db");
+    const client = createDatabaseClient({ url: `file:${path}` });
+    await client.execute("create table notes (text text)");
 
-    const { rows } = await client.execute("PRAGMA busy_timeout");
+    const holder = spawn(process.execPath, [
+      "-e",
+      `const { DatabaseSync } = require("node:sqlite");
+       const db = new DatabaseSync(process.argv[1]);
+       db.exec("BEGIN IMMEDIATE");
+       console.log("locked");
+       setTimeout(() => { db.exec("COMMIT"); db.close(); }, 300);`,
+      path,
+    ]);
+    const released = once(holder, "exit");
+    await once(holder.stdout, "data");
+
+    await client.execute("insert into notes values ('kept')");
+    await released;
+    const { rows } = await client.execute("select text from notes");
     client.close();
 
-    expect(Number(rows[0]?.[0])).toBeGreaterThan(0);
+    expect(rows.map((row) => row.text)).toEqual(["kept"]);
   });
 });
 
