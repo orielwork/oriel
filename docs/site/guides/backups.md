@@ -192,7 +192,7 @@ pnpm --filter @oriel/worker exec wrangler d1 execute DB --local --persist-to ~/o
 pnpm --filter @oriel/worker exec wrangler dev --persist-to ~/oriel-backups/check --var ORIEL_TOKEN:check
 ```
 
-Open the address it prints and sign in with the token `check`. Stop it with Ctrl+C, then delete `~/oriel-backups/check` and run `git worktree remove ../oriel-check` from your clone. If the first line says the folder already exists, remove it that way and start again.
+Open the address it prints and sign in with the token `check`. Stop it with Ctrl+C, then delete `~/oriel-backups/check` and run `git worktree remove ../oriel-check` from your clone. If a command fails, or the first line says the folder already exists, delete both the same way and start again.
 
 ## Restore
 
