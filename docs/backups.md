@@ -143,18 +143,18 @@ Checking and restoring both start here. Paste the private key when it waits, pre
 ```sh
 cd ~/oriel-backups && rm -f restore.db restore.sql &&
 set -o pipefail &&
-age -d -i - <name>.db.gz.age | gunzip > partial && mv partial restore.db
+age -d -i - <name>.db.gz.age | gunzip > restore.partial && mv restore.partial restore.db
 ```
 
 That is for the container. For Cloudflare, the last line is:
 
 ```sh
-age -d -i - <name>.sql.gz.age | gunzip > partial && mv partial restore.sql
+age -d -i - <name>.sql.gz.age | gunzip > restore.partial && mv restore.partial restore.sql
 ```
 
 A damaged backup, or the wrong key, prints an error and leaves no `restore` file.
 
-The file is not encrypted. **Delete it when you are done**, along with `partial` if there is one.
+The file is not encrypted. **Delete it when you are done**, along with `restore.partial` if there is one.
 
 ## Check a backup
 
@@ -180,16 +180,16 @@ It prints `ok` and how much of each it holds.
 This loads the backup into a database on your own machine and starts Oriel on it. It uses a second folder at the version in the backup's name, so that your clone stays at the version you deployed. From your clone:
 
 ```sh
-git worktree add --detach ../oriel-check <version> && cd ../oriel-check
-pnpm install
-pnpm build
-pnpm --filter @oriel/worker exec wrangler d1 migrations apply DB --local --persist-to ~/oriel-backups/check
-pnpm --filter @oriel/worker exec wrangler d1 execute DB --local --persist-to ~/oriel-backups/check --command "delete from d1_migrations"
-pnpm --filter @oriel/worker exec wrangler d1 execute DB --local --persist-to ~/oriel-backups/check --file ~/oriel-backups/restore.sql
+git worktree add --detach ../oriel-check <version> && cd ../oriel-check &&
+pnpm install &&
+pnpm build &&
+pnpm --filter @oriel/worker exec wrangler d1 migrations apply DB --local --persist-to ~/oriel-backups/check &&
+pnpm --filter @oriel/worker exec wrangler d1 execute DB --local --persist-to ~/oriel-backups/check --command "delete from d1_migrations" &&
+pnpm --filter @oriel/worker exec wrangler d1 execute DB --local --persist-to ~/oriel-backups/check --file ~/oriel-backups/restore.sql &&
 pnpm --filter @oriel/worker exec wrangler dev --persist-to ~/oriel-backups/check --var ORIEL_TOKEN:check
 ```
 
-Open the address it prints and sign in with the token `check`. Stop it with Ctrl+C, then delete `~/oriel-backups/check` and run `git worktree remove --force ../oriel-check` from your clone.
+Open the address it prints and sign in with the token `check`. Stop it with Ctrl+C, then delete `~/oriel-backups/check` and run `git worktree remove ../oriel-check` from your clone. If the first line says the folder already exists, remove it that way and start again.
 
 ## Restore
 
@@ -216,12 +216,12 @@ The backup goes into a new database, so the old one stays as it is. In your clon
 
 ```sh
 pnpm --filter @oriel/worker exec wrangler d1 migrations apply DB --remote &&
-pnpm --filter @oriel/worker exec wrangler d1 execute DB --remote --command "delete from d1_migrations" &&
-pnpm --filter @oriel/worker exec wrangler d1 execute DB --remote --file ~/oriel-backups/restore.sql &&
+pnpm --filter @oriel/worker exec wrangler d1 execute DB --remote --yes --command "delete from d1_migrations" &&
+pnpm --filter @oriel/worker exec wrangler d1 execute DB --remote --yes --file ~/oriel-backups/restore.sql &&
 pnpm deploy:cloudflare
 ```
 
-Each command runs only if the one before it worked. If one fails, fix that before you deploy, or Oriel would start on an empty database.
+Each command runs only if the one before it worked. If one fails, do not deploy, or Oriel would start on an empty database. Delete the unfinished database with `pnpm --filter @oriel/worker exec wrangler d1 delete oriel-restored`, and start again from step 2.
 
 The second command clears D1's list of applied migrations, because the backup brings its own.
 
