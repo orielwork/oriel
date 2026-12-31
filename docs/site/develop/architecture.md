@@ -16,7 +16,7 @@ Oriel is a TypeScript monorepo. To set it up, follow [DEVELOPERS.md](https://git
 
 ## One app, two servers
 
-`createApp` in `packages/api` builds the whole API from the adapters it is given: a repository, a clock, a logger and a way to check the token. Each server only supplies those and starts it. Anything that works on Bun or Cloudflare alone stays in its own app.
+`createApp` in `packages/api` builds the whole API from the adapters it is given: a repository, a clock, an ID generator, a logger and a way to check the token. Each server only supplies those and starts it. Anything that works on Bun or Cloudflare alone stays in its own app.
 
 ## Writing to the database
 

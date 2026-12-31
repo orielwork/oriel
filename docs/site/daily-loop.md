@@ -15,7 +15,7 @@ Go through the inbox, oldest first, and decide what each capture means:
 - **Add to task.** Use it to rewrite the description of a task you already have.
 - **Not relevant.** It leaves the inbox. You can find it under Processed.
 
-A task you have not finished shaping can be saved as a draft. Captures you leave for two weeks move to Older, so the inbox stays short.
+A task you have not finished shaping can be saved as a draft. Captures you leave for two weeks move to Older, so the inbox stays short. You can change how long that is in the settings.
 
 ## Plan
 
@@ -33,4 +33,4 @@ Closing sends what is left back to the backlog, or moves it to a day you pick. I
 
 ## When something goes wrong
 
-Deleted captures and tasks go to the trash and stay there until you empty it, unless you set a time limit. If a save fails, the message lets you open the form again with what you typed.
+Deleted captures and tasks go to the trash and stay there until you empty it, unless you set a time limit. If a save fails, what you typed is kept: the form stays open, or the message lets you open it again or try again.
