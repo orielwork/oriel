@@ -58,7 +58,7 @@ const ListTasksQuery = z.object({
   view: z.enum(TASK_VIEWS).default("planned"),
   date: z.iso.date().optional().openapi({
     description:
-      "The day to measure planned and backlog against, as a workspace calendar date. Defaults to the workspace's current_day; done, drafts and deleted ignore it",
+      "The day to measure planned and backlog against, as a workspace calendar date. Defaults to the workspace's current_day; open, done, drafts and deleted ignore it",
   }),
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -138,7 +138,7 @@ function encodeCursor(view: TaskView, task: Task): string {
   if (view === "planned") {
     return `t1:${task.rank ?? ""}:${task.id}`;
   }
-  if (view === "backlog" || view === "drafts") {
+  if (view === "backlog" || view === "open" || view === "drafts") {
     return `c1:${task.createdAt}:${task.id}`;
   }
   return `c1:${task.updatedAt}:${task.id}`;

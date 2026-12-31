@@ -314,7 +314,8 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
     row, for analysis only. A foreign key would undo the point of the rebuild.
   - **The first-step rule gates entry into `open`, and nothing else.** An open task may have no
     incomplete step, and it can still be planned. Draft, done and dropped are exempt.
-    `next_action` is read from the first incomplete step, never stored.
+    `next_action` is read from the first incomplete step, never stored. Adding a step to a done task, or
+    unticking one, reopens it; a dropped task is revived by reopen alone.
   - **A step is one line at all three doors**, the step routes and both `first_step` doors.
   - **An already-done task may still carry its first step.** The route takes both and records the
     step as done, so the tick softens the field rather than emptying or disabling it.
@@ -664,10 +665,8 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   lets arm64 build without emulation. **`ORIEL_LOG_FORMAT=pretty` crashes the bundled server**,
   since `pino-pretty` is a development dependency, so Compose pins `json`.
   `docs/self-hosting.md` is the guide.
-- **Decided and not built yet:** unticking a step on a finished task reopens it (#98), a server that
-  refuses a newer database (#105), a longest range for stats (#52), the `open` task view for the
-  picker (#114), and giving back what was typed when a save fails (#113, #164). The docs site goes in
-  `docs/site/` (#8).
+- **Decided and not built yet:** giving back what was typed when a save fails (#113, #164), and the
+  docs site, which goes in `docs/site/` (#8).
 - **Open questions, each an issue on the board, none to be settled in code.** The undo-to-delete tie
   (#68), where urgency comes from (#116), ordering (#44 to #46), whether starting a session plans the
   task for that day (#159), and whether a dropped task records when (#160). Not settled by the close:

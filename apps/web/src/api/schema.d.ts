@@ -1040,8 +1040,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    view?: "planned" | "backlog" | "done" | "drafts" | "deleted";
-                    /** @description The day to measure planned and backlog against, as a workspace calendar date. Defaults to the workspace's current_day; done, drafts and deleted ignore it */
+                    view?: "planned" | "backlog" | "open" | "done" | "drafts" | "deleted";
+                    /** @description The day to measure planned and backlog against, as a workspace calendar date. Defaults to the workspace's current_day; open, done, drafts and deleted ignore it */
                     date?: string;
                     cursor?: string;
                     limit?: number;
@@ -3683,7 +3683,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read daily stats for a date range */
+        /** Read daily stats for a date range of at most 366 days */
         get: {
             parameters: {
                 query: {
@@ -3705,7 +3705,7 @@ export interface paths {
                         "application/json": components["schemas"]["Stats"];
                     };
                 };
-                /** @description An invalid date range */
+                /** @description An invalid or too wide date range */
                 400: {
                     headers: {
                         [name: string]: unknown;

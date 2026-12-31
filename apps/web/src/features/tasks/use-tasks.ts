@@ -1,4 +1,4 @@
-import { type InfiniteData, useInfiniteQuery, useQueries } from "@tanstack/react-query";
+import { type InfiniteData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
 import { useAuth } from "@/features/auth/auth-provider";
@@ -9,7 +9,7 @@ export type TaskView = (typeof TASK_VIEWS)[number];
 export type TaskPage = components["schemas"]["TaskList"];
 export type TaskPages = InfiniteData<TaskPage, string | null>;
 
-// The picker filters what it holds, so it reads the route's whole page rather than paging.
+// The picker filters what it holds, so it reads every page, each as large as the route allows.
 const PAGE_SIZE = 200;
 
 const LIST_PAGE_SIZE = 50;
@@ -51,18 +51,25 @@ export function useTasks(view: TaskView, date?: string, enabled = true) {
   });
 }
 
-// No view returns every open task: planned is ordered by rank, and the backlog deliberately
-// excludes anything planned for a later day, so the two together are the closest thing.
-const OPEN_VIEWS = ["planned", "backlog"] as const;
-
-async function tasksIn(view: (typeof OPEN_VIEWS)[number]): Promise<Task[]> {
-  const { data, error } = await api.GET("/v1/tasks", {
-    params: { query: { view, limit: PAGE_SIZE } },
-  });
-  if (error) {
-    throw new Error(error.detail ?? "Could not load the tasks.");
-  }
-  return data.tasks;
+async function everyOpenTask(): Promise<Task[]> {
+  const tasks: Task[] = [];
+  let cursor: string | null = null;
+  do {
+    const { data, error }: { data?: TaskPage; error?: { detail?: string } } = await api.GET(
+      "/v1/tasks",
+      {
+        params: {
+          query: { view: "open", limit: PAGE_SIZE, ...(cursor === null ? {} : { cursor }) },
+        },
+      },
+    );
+    if (data === undefined) {
+      throw new Error(error?.detail ?? "Could not load the tasks.");
+    }
+    tasks.push(...data.tasks);
+    cursor = data.next_cursor;
+  } while (cursor !== null);
+  return tasks;
 }
 
 export interface OpenTasks {
@@ -74,18 +81,10 @@ export interface OpenTasks {
 export function useOpenTasks(enabled: boolean): OpenTasks {
   const { token } = useAuth();
 
-  return useQueries({
-    queries: OPEN_VIEWS.map((view) => ({
-      queryKey: ["tasks", { view }] as const,
-      enabled: enabled && token !== null,
-      queryFn: () => tasksIn(view),
-    })),
-    combine: (results): OpenTasks => ({
-      tasks: results
-        .flatMap((result) => result.data ?? [])
-        .sort((left, right) => right.created_at - left.created_at),
-      isPending: results.some((result) => result.isPending),
-      error: results.find((result) => result.error)?.error ?? null,
-    }),
+  const { data, isPending, error } = useQuery({
+    queryKey: ["tasks", { view: "open" }] as const,
+    enabled: enabled && token !== null,
+    queryFn: everyOpenTask,
   });
+  return { tasks: data ?? [], isPending, error };
 }

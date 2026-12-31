@@ -238,6 +238,28 @@ describe("GET /v1/tasks", () => {
     });
   });
 
+  it("lists every open task whatever its day, newest first, a page at a time", async () => {
+    now = TEST_NOW;
+    const unplanned = await created({ title: "Unplanned" });
+    now = TEST_NOW + 1000;
+    const today = await created({ title: "Today", planned_for: TODAY });
+    now = TEST_NOW + 2000;
+    const later = await created({ title: "Later", planned_for: "2026-12-25" });
+    await created({ title: "Draft", status: "draft" });
+    await created({ title: "Done", status: "done" });
+
+    const read = async (query: string) =>
+      (await (await app.request(`/v1/tasks?view=open${query}`, authorized())).json()) as {
+        tasks: Array<{ id: string }>;
+        next_cursor: string | null;
+      };
+    const first = await read("&limit=2");
+    expect(first.tasks.map((task) => task.id)).toEqual([later.id, today.id]);
+
+    const rest = await read(`&limit=2&cursor=${first.next_cursor}`);
+    expect(rest).toMatchObject({ tasks: [{ id: unplanned.id }], next_cursor: null });
+  });
+
   it("leaves a day's open tasks behind in the backlog once the day has passed", async () => {
     const leftover = await created({ title: "Leftover", planned_for: TODAY });
     now = TEST_NOW + DAY_MS;

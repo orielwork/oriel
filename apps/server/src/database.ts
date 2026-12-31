@@ -11,9 +11,14 @@ export function ensureDatabaseDirectory(url: string): void {
   }
 }
 
+// A backup, or anything else reading the file, holds a lock for a moment, and SQLite refuses a
+// write that meets one unless it is told to wait.
+const BUSY_TIMEOUT_MS = 5000;
+
 export function createDatabaseClient(config: Config["database"]): Client {
   return createClient({
     url: config.url,
+    timeout: BUSY_TIMEOUT_MS,
     ...(config.authToken ? { authToken: config.authToken } : {}),
   });
 }

@@ -1261,6 +1261,39 @@ describe("steps", () => {
     ]);
   });
 
+  it("reopens a done task when a step is unticked, and leaves a dropped one dropped", async () => {
+    const ws = await workspace();
+    for (const [id, action] of [
+      ["finished", "complete"],
+      ["abandoned", "drop"],
+    ] as const) {
+      await repo.createTask(ws, taskDraft(id), NOW);
+      await repo.addStep(ws, id, { id: `${id}-step`, content: "More" }, NOW);
+      await repo.setStepCompletion(ws, id, `${id}-step`, true, NOW + 500);
+      await repo.changeTaskStatus(ws, id, action, NOW + 1000);
+    }
+
+    await expect(
+      repo.setStepCompletion(ws, "finished", "finished-step", false, NOW + 2000),
+    ).resolves.toMatchObject({
+      kind: "ok",
+      step: { completedAt: null },
+      details: { task: { status: "open", completedAt: null, updatedAt: NOW + 2000 } },
+    });
+    await expect(
+      repo.setStepCompletion(ws, "abandoned", "abandoned-step", false, NOW + 2000),
+    ).resolves.toMatchObject({ kind: "ok", details: { task: { status: "dropped" } } });
+
+    await expect(repo.getTask("ws-1", "finished", false)).resolves.toMatchObject({
+      task: { status: "open", completedAt: null },
+    });
+    const events = await db
+      .select()
+      .from(activityEvents)
+      .where(eq(activityEvents.type, "task_reopened"));
+    expect(events.map((event) => event.taskId)).toEqual(["finished"]);
+  });
+
   it("leaves a draft a draft and a dropped task dropped when a step arrives", async () => {
     const ws = await workspace();
     await repo.createTask(ws, taskDraft("draft", { firstStep: null, status: "draft" }), NOW);
