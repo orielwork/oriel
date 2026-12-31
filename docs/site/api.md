@@ -31,8 +31,8 @@ JSON can also carry a `title`, a `url`, and `captured_at` for something you wrot
 
 - **Times** are milliseconds since 1970 in UTC. **Days** are `YYYY-MM-DD` in your workspace's time zone, where a day starts at 04:00 unless you change it.
 - **Errors** are `application/problem+json`. The `detail` field says what was wrong, and `request_id` finds the request in the server's log.
-- **Lists** take `limit`, 50 by default and 200 at most. When there is more, `next_cursor` is not null: send it back as `cursor`.
-- **Retries are safe on a create** if you choose the `id` yourself, a version 7 UUID. Sending the same one again returns the record that already exists.
+- **Lists of captures and tasks** take `limit`, 50 by default and 200 at most. When there is more, `next_cursor` is not null: send it back as `cursor`. The steps of a task come all at once.
+- **Retries are safe on a create** if you choose the `id` yourself, a version 7 UUID. Sending the same one again never makes a second record: it returns the one that exists. The request is still checked first, so a retry on a later day can be refused, for example for planning a day that has passed. Then read the record by its `id` to see whether the first one landed.
 - **Deleting** moves a capture or a task to the trash. The `/permanent` endpoints cannot be undone.
 
 There is no push or live sync. Clients ask again when they need to know.

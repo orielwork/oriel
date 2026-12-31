@@ -7,7 +7,7 @@ Oriel helps you get from "I should do that" to doing it. You capture thoughts th
 
 It was built first for its author, who has ADHD, and it is for anyone who loses track between intending and starting. Its behaviour follows [published research](https://github.com/orielwork/oriel/blob/develop/docs/research.md) where there is some.
 
-You run it yourself, for one person. There is no account and no company holding your data.
+You run it yourself, for one person. There is no Oriel account, and your data stays where you put it: on your own machine, or in your own Cloudflare account.
 
 ## Get started
 

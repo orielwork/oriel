@@ -51,7 +51,8 @@ cd ~/oriel
 out=~/oriel-backups
 version=$(docker inspect "$(docker compose ps -q oriel)" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')
 name=oriel-$(date +%F-%H%M%S)${version:+-v$version}.db
-trap 'rm -f "$out/partial"' EXIT
+work=$(mktemp -d "$out/run.XXXXXX")
+trap 'rm -rf "$work"' EXIT
 
 docker compose exec -T oriel bun -e '
   import { Database } from "bun:sqlite";
@@ -59,8 +60,8 @@ docker compose exec -T oriel bun -e '
   db.run("PRAGMA busy_timeout = 10000");
   db.query("SELECT id FROM workspaces").get();
   await Bun.write(Bun.stdout, db.serialize());
-' < /dev/null | gzip | age -R "$out/key.pub" -o "$out/partial"
-mv "$out/partial" "$out/$name.gz.age"
+' < /dev/null | gzip | age -R "$out/key.pub" -o "$work/partial"
+mv "$work/partial" "$out/$name.gz.age"
 
 find "$out" -name 'oriel-*.age' -mtime +30 -delete
 ```
@@ -82,12 +83,13 @@ cd ~/oriel
 out=~/oriel-backups
 if [ -f "$out/cloudflare.env" ]; then source "$out/cloudflare.env"; fi
 name=oriel-$(date +%F-%H%M%S)-$(git rev-parse --short HEAD).sql
-trap 'rm -f "$out/partial" "$out/$name"' EXIT
+work=$(mktemp -d "$out/run.XXXXXX")
+trap 'rm -rf "$work"' EXIT
 
-pnpm --filter @oriel/worker exec wrangler d1 export DB --remote --no-schema --output "$out/$name"
-grep -q '^INSERT INTO "workspaces"' "$out/$name" || { echo "The export is empty" >&2; exit 1; }
-gzip < "$out/$name" | age -R "$out/key.pub" -o "$out/partial"
-mv "$out/partial" "$out/$name.gz.age"
+pnpm --filter @oriel/worker exec wrangler d1 export DB --remote --no-schema --output "$work/$name"
+grep -q '^INSERT INTO "workspaces"' "$work/$name" || { echo "The export is empty" >&2; exit 1; }
+gzip < "$work/$name" | age -R "$out/key.pub" -o "$work/partial"
+mv "$work/partial" "$out/$name.gz.age"
 
 find "$out" -name 'oriel-*.age' -mtime +30 -delete
 ```
@@ -114,6 +116,14 @@ There is a new file ending in `.age`. Now [check it](#check-a-backup).
 
 Copy the `.age` files to another machine or a storage provider, for example with `rclone` or `scp`. For a Cloudflare instance, choose somewhere outside Cloudflare, so that losing the account does not lose both.
 
+Make it part of every backup by adding the copy to the end of `backup.sh`. With `rclone`, and a remote you have named `remote`:
+
+```sh
+rclone copy ~/oriel-backups remote:oriel-backups --include '*.age'
+```
+
+The script stops with an error if the copy fails.
+
 Something you delete in Oriel stays in every backup made before that, until the backup itself is deleted. The script only clears the folder on its own machine, so set a limit on the other copy too.
 
 ## Do it every day
@@ -132,10 +142,9 @@ Cron looks for programs in fewer places than your shell does. If the log says `c
 (umask 077 && echo 'export CLOUDFLARE_API_TOKEN=<token>' > ~/oriel-backups/cloudflare.env)
 ```
 
-**Find out when it stops.** A job that fails, or a machine that is off, says nothing. A service such as [Healthchecks](https://healthchecks.io), which you can also host yourself, warns you when a daily signal does not arrive. It gives you an address to call. Put that at the end of the script, after the line that copies the backups somewhere else:
+**Find out when it stops.** A job that fails, or a machine that is off, says nothing. A service such as [Healthchecks](https://healthchecks.io), which you can also host yourself, warns you when a daily signal does not arrive. It gives you an address to call. Put that at the very end of the script, after the copy, so that it is only called when both worked:
 
 ```sh
-rclone copy ~/oriel-backups remote:oriel-backups --include '*.age'
 curl -fsS https://hc-ping.com/<your-id>
 ```
 
