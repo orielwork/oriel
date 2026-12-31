@@ -1,0 +1,19 @@
+services:
+  oriel:
+    image: ghcr.io/orielwork/oriel:${ORIEL_VERSION:-latest}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ORIEL_HOST: 0.0.0.0
+      ORIEL_PORT: 8787
+      ORIEL_DATA_DIR: /data
+      ORIEL_LOG_FORMAT: json
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - data:/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  data:
