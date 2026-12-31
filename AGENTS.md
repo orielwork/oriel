@@ -643,7 +643,9 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   v0.1 (#9). **The author's instance goes on Cloudflare Workers and D1**; it needs nothing from the
   container and does not hold up the release. Its own order is
   the repository on D1 (done), the Worker entry (built, `docs/cloudflare.md`),
-  backups outside Cloudflare (#170). **The app is built while the Worker starts, not in a
+  backups outside Cloudflare (#170, a nightly encrypted job in a private repository; the guide to
+  backups for everyone is #189). Backups for a commercial service (#190) and workspace export (#191)
+  are `Later`, and nothing in v0.1 is built towards them. **The app is built while the Worker starts, not in a
   request**, because the free plan allows a request 10 ms of CPU; that still has to be measured on
   a deployed instance for long stats ranges.
   **There are no interactive transactions in `packages/db`, and none may be added**: D1 has none.
