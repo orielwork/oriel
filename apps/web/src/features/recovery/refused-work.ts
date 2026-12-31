@@ -27,6 +27,17 @@ export function offerAgain(message: string, work: RefusedWork): void {
   toast.error(message, {
     duration: Number.POSITIVE_INFINITY,
     closeButton: true,
-    action: { label: "Open again", onClick: () => reopen?.(work) },
+    action: {
+      label: "Open again",
+      onClick: (event) => {
+        if (reopen === null) {
+          // Signed out: letting the click through would dismiss the only copy.
+          event.preventDefault();
+          toast("Sign in first, then open it again.", { id: "refused-work-sign-in" });
+          return;
+        }
+        reopen(work);
+      },
+    },
   });
 }

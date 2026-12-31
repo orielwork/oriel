@@ -4,6 +4,7 @@ import { api } from "@/api/client";
 import type { components } from "@/api/schema";
 import { receive, send } from "@/api/send";
 import { offerAgain } from "@/features/recovery/refused-work";
+import { invalidateTasks } from "@/features/tasks/invalidate";
 import type { Task } from "@/features/tasks/use-tasks";
 import { type Capture, type CapturePages, type CaptureView, capturesKey } from "./use-captures";
 
@@ -129,7 +130,10 @@ export function useProcessCapture(view: CaptureView) {
       putBack(client, view, dropped);
       sayRefused(reason, view, sent);
     },
-    onSettled: () => client.invalidateQueries({ queryKey: ["captures"] }),
+    onSettled: (_result, _reason, { task }) => {
+      void invalidateTasks(client, task?.id);
+      return client.invalidateQueries({ queryKey: ["captures"] });
+    },
   });
 }
 

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, HttpResponse, http } from "msw";
@@ -1091,6 +1092,29 @@ describe("a refused save", () => {
 
     await waitFor(() => expect(bodies).toHaveLength(2));
     expect(bodies[1]).toEqual({ task_id: "t1", description: "Mention the tap" });
+  });
+
+  it("refreshes the task it wrote to, which can be on screen when a form is reopened", async () => {
+    rememberToken("test-token");
+    server.use(http.post("*/v1/captures/:id/process", () => HttpResponse.json({})));
+    const { result } = renderHook(
+      () => ({ process: useProcessCapture("inbox"), client: useQueryClient() }),
+      { wrapper: Providers },
+    );
+    const { client, process } = result.current;
+    client.setQueryData(["tasks", "backlog"], {});
+    client.setQueryData(["task", "t1"], {});
+
+    process.mutate({
+      capture: captureFixture({ id: "a" }),
+      processing: { task_id: "t1", description: "Mention the tap" },
+      task: taskFixture({ id: "t1" }),
+    });
+
+    await waitFor(() => {
+      expect(client.getQueryState(["tasks", "backlog"])?.isInvalidated).toBe(true);
+      expect(client.getQueryState(["task", "t1"])?.isInvalidated).toBe(true);
+    });
   });
 
   it("offers nothing to reopen where nothing was typed", async () => {
