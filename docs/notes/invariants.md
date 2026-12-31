@@ -3,6 +3,7 @@
 Rules that are easy to break by accident. Each one cost something to arrive at. Read these before
 changing how the product behaves.
 
+- **Nothing links a capture to a task, in either direction.** The association is an activity
   row, for analysis only. A foreign key would undo the point of the rebuild.
 - **The first-step rule gates entry into `open`, and nothing else.** An open task may have no
   incomplete step, and it can still be planned. Draft, done and dropped are exempt.
