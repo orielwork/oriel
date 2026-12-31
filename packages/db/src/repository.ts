@@ -455,7 +455,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
     async updateWorkspace(id, changes, at) {
       const [row] = await db
         .update(workspaces)
-        .set({ ...changes, updatedAt: at })
+        .set({ ...changes, updatedAt: at, revision: sql`${workspaces.revision} + 1` })
         .where(eq(workspaces.id, id))
         .returning(workspaceColumns);
       return row ?? null;
