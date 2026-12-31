@@ -20,7 +20,7 @@
     "rate-limiter-flexible": "11.9.0",
     "uuid": "14.0.3",
     "zod": "4.6.7",
-    "linkify-it": "6.0.0"
+    "linkify-it": "6.1.3"
   },
   "devDependencies": {
     "@libsql/client": "0.18.0",
