@@ -27,7 +27,9 @@ RUN case "$TARGETARCH" in \
   && mkdir /data
 
 FROM oven/bun:1.5.0-slim
+# The base image sets a version of its own, which an image built from source would pass off as ours.
 LABEL org.opencontainers.image.source="https://github.com/orielwork/oriel" \
+      org.opencontainers.image.version="" \
       org.opencontainers.image.description="Self-hosted server and web client for capturing, planning and doing tasks" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 ENV NODE_ENV=production ORIEL_HOST=0.0.0.0 ORIEL_PORT=8787 ORIEL_DATA_DIR=/data
