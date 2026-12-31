@@ -16,7 +16,7 @@
     "@hono/zod-openapi": "1.6.4",
     "@oriel/core": "workspace:*",
     "hono": "5.0.3",
-    "rate-limiter-flexible": "11.8.0",
+    "rate-limiter-flexible": "11.9.0",
     "zod": "4.6.7",
     "linkify-it": "6.0.0"
   },
