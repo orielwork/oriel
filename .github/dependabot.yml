@@ -12,6 +12,10 @@ updates:
     target-branch: "develop"
     schedule:
       interval: "weekly"
+    # Node's major moves with the one CI and the Nix shell use, not on its own.
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
 
   # The composite action under .github/actions is a second manifest location;
   # "/" only covers .github/workflows, so its pins would never be updated.
