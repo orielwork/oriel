@@ -5,7 +5,7 @@ description: "Capture, process, plan, focus and close."
 
 ## Capture
 
-Write it down and move on. Press `C` in the web client, or [send it to the API](api.md#capture-from-anywhere) from a phone shortcut or a script. Nothing asks what kind of thing it is.
+Write it down and move on. Press `C` in the web client, or [send it to the API](/api#capture-from-anywhere) from a phone shortcut or a script. Nothing asks what kind of thing it is.
 
 ## Process
 

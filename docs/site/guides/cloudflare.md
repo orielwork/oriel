@@ -3,7 +3,7 @@ title: "Cloudflare"
 description: "Run your own Oriel on Cloudflare's free plan, with Workers and D1."
 ---
 
-This puts your own Oriel on Cloudflare's free plan: a Worker for the API, the web client beside it, and a D1 database. To run it on your own machine instead, see [self-hosting](self-hosting.md).
+This puts your own Oriel on Cloudflare's free plan: a Worker for the API, the web client beside it, and a D1 database. To run it on your own machine instead, see [self-hosting](/guides/self-hosting).
 
 You need a Cloudflare account, and a clone of this repository with the tools from the [quick start](https://github.com/orielwork/oriel#quick-start).
 
@@ -49,7 +49,7 @@ pnpm deploy:cloudflare
 
 ## Back up and restore
 
-D1 keeps seven days of history on the free plan, inside Cloudflare. For copies of your own, [Backups](backups.md) has a script that makes an encrypted one, and the steps to schedule, check and restore it.
+D1 keeps seven days of history on the free plan, inside Cloudflare. For copies of your own, [Backups](/guides/backups) has a script that makes an encrypted one, and the steps to schedule, check and restore it.
 
 ## Limits of the free plan
 

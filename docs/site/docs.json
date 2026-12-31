@@ -15,18 +15,11 @@
         "groups": [
           {
             "group": "Start here",
-            "pages": [
-              "index",
-              "daily-loop"
-            ]
+            "pages": ["index", "daily-loop"]
           },
           {
             "group": "Run it",
-            "pages": [
-              "guides/self-hosting",
-              "guides/cloudflare",
-              "guides/backups"
-            ]
+            "pages": ["guides/self-hosting", "guides/cloudflare", "guides/backups"]
           }
         ]
       },
@@ -35,9 +28,7 @@
         "groups": [
           {
             "group": "Using the API",
-            "pages": [
-              "api"
-            ]
+            "pages": ["api"]
           },
           {
             "group": "Endpoints",
@@ -50,11 +41,7 @@
         "groups": [
           {
             "group": "Developing Oriel",
-            "pages": [
-              "develop/architecture",
-              "develop/add-a-route",
-              "develop/states"
-            ]
+            "pages": ["develop/architecture", "develop/add-a-route", "develop/states"]
           }
         ]
       }

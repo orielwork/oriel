@@ -3,7 +3,7 @@ title: "Backups"
 description: "Make encrypted backups, store them, check them and restore them."
 ---
 
-How to back up Oriel, keep the copies safe, check them and restore them, for [the container](self-hosting.md) and for [Cloudflare](cloudflare.md). The steps are the same for both. Only making and restoring the copy differ.
+How to back up Oriel, keep the copies safe, check them and restore them, for [the container](/guides/self-hosting) and for [Cloudflare](/guides/cloudflare). The steps are the same for both. Only making and restoring the copy differ.
 
 A backup holds everything in Oriel: captures, tasks, steps, sessions and activity, including what is in the trash. It does not hold your token or your settings files.
 

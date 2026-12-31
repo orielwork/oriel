@@ -11,10 +11,10 @@ You run it yourself, for one person. There is no account and no company holding 
 
 ## Get started
 
-1. **Run it.** Use the [container](guides/self-hosting.md) on your own machine, or [Cloudflare's free plan](guides/cloudflare.md).
-2. **Learn the loop.** [The daily loop](daily-loop.md) explains the five stages in a few minutes.
-3. **Set up backups.** Nothing backs Oriel up for you, so do [this](guides/backups.md) once it holds anything you care about.
+1. **Run it.** Use the [container](/guides/self-hosting) on your own machine, or [Cloudflare's free plan](/guides/cloudflare).
+2. **Learn the loop.** [The daily loop](/daily-loop) explains the five stages in a few minutes.
+3. **Set up backups.** Nothing backs Oriel up for you, so do [this](/guides/backups) once it holds anything you care about.
 
 ## What to expect
 
-Oriel is at an early version. It has a web client that works on a phone and a computer, and an [HTTP API](api.md) for everything the client does. It does not have native apps, reminders, search, projects, tags or priorities.
+Oriel is at an early version. It has a web client that works on a phone and a computer, and an [HTTP API](/api) for everything the client does. It does not have native apps, reminders, search, projects, tags or priorities.
