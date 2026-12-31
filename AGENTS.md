@@ -153,8 +153,9 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   It runs from one container (`apps/server`) or on Cloudflare (`apps/worker`), over the same core.
 - **Live:** the author's instance is on Cloudflare, backed up every night by a job in a private
   repository (#170). Nothing is released yet, so the container image is not published.
-- **Next:** release v0.1.0 (#33). A `v0.1.0` tag and release from before the product was built still
-  exist, and `tag.yml` skips a tag that exists, so they have to go first or the version has to change.
+- **Next:** the first real release (#33). It is `v0.1.1`: the manifests already say 0.1.0, and
+  `release.yml` always raises the version. The `v0.1.0` tag and release are from before the product
+  was built, and can stay.
 - **Blocked:** the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` cannot push or
   open its pull request (#11). An organisation owner has to change that, or the release is cut by hand.
 - **Written and not published:** the docs site in `docs/site/`. It needs the repository connected in
