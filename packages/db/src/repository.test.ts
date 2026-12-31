@@ -2020,6 +2020,29 @@ describe("the daily close and stats", () => {
     expect(stats).toMatchObject({ closed: true, swept: false });
   });
 
+  it("writes only the days whose reading changed", async () => {
+    const computed = async () =>
+      (await db.select().from(dailyStats)).map((row) => [row.day, row.computedAt]).sort();
+    await repo.dailyStats("ws-1", "2026-12-18", "2026-12-19", NOW + 1);
+
+    await repo.createCapture(await workspace(), {
+      id: "capture-1",
+      title: null,
+      text: "one",
+      source: "http",
+      payload: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    const read = await repo.dailyStats("ws-1", "2026-12-18", "2026-12-19", NOW + 2);
+
+    expect(read.map((row) => row.computedAt)).toEqual([NOW + 2, NOW + 2]);
+    await expect(computed()).resolves.toEqual([
+      ["2026-12-18", NOW + 1],
+      ["2026-12-19", NOW + 2],
+    ]);
+  });
+
   it("rebuilds every daily metric from activity events and upserts the row", async () => {
     const ws = await workspace();
     await repo.createCapture(ws, {
