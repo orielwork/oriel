@@ -7,6 +7,6 @@ export type { Database } from "@db/database";
 export { createRepository } from "@db/repository";
 export { ensureWorkspace, type NewWorkspace } from "@db/workspace";
 
-export function createD1Database(binding: D1Database): Database {
-  return drizzle(binding, { schema }) as unknown as Database;
+export function createD1Database(binding: Pick<D1Database, "prepare" | "batch">): Database {
+  return drizzle(binding as D1Database, { schema }) as unknown as Database;
 }

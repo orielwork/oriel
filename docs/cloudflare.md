@@ -47,7 +47,7 @@ pnpm deploy:cloudflare
 ## Back up and restore
 
 ```sh
-pnpm --filter @oriel/worker exec wrangler d1 export oriel --remote --no-schema --output "$PWD/oriel-$(date +%F).sql"
+pnpm --filter @oriel/worker exec wrangler d1 export DB --remote --no-schema --output "$PWD/oriel-$(date +%F).sql"
 git rev-parse HEAD
 ```
 
@@ -66,12 +66,12 @@ pnpm --filter @oriel/worker exec wrangler d1 execute DB --remote --file "$PWD/or
 pnpm deploy:cloudflare
 ```
 
-The second command clears D1's own list of applied migrations, which the file brings with it.
+The second command clears D1's own list of applied migrations, which the file brings with it. Afterwards, `git switch -` takes you back to the branch you were on, ready for the next upgrade. Keep the changed `database_name`: every command here follows it.
 
 To undo a recent mistake, D1 can also go back to any minute in the last seven days on the free plan:
 
 ```sh
-pnpm --filter @oriel/worker exec wrangler d1 time-travel restore oriel --timestamp=<time>
+pnpm --filter @oriel/worker exec wrangler d1 time-travel restore DB --timestamp=<time>
 ```
 
 That lives inside D1, so it is not a backup.
