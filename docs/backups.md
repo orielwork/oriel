@@ -139,6 +139,7 @@ Checking and restoring both start here. Paste the private key when it waits, pre
 
 ```sh
 cd ~/oriel-backups
+rm -f restore.db restore.sql
 set -o pipefail
 age -d -i - oriel-<date>.db.gz.age | gunzip > partial && mv partial restore.db
 ```
@@ -211,11 +212,13 @@ The backup goes into a new database, so the old one stays as it is. In your clon
 4. Create the tables, load the backup and deploy:
 
 ```sh
-pnpm --filter @oriel/worker exec wrangler d1 migrations apply DB --remote
-pnpm --filter @oriel/worker exec wrangler d1 execute DB --remote --command "delete from d1_migrations"
-pnpm --filter @oriel/worker exec wrangler d1 execute DB --remote --file ~/oriel-backups/restore.sql
+pnpm --filter @oriel/worker exec wrangler d1 migrations apply DB --remote &&
+pnpm --filter @oriel/worker exec wrangler d1 execute DB --remote --command "delete from d1_migrations" &&
+pnpm --filter @oriel/worker exec wrangler d1 execute DB --remote --file ~/oriel-backups/restore.sql &&
 pnpm deploy:cloudflare
 ```
+
+Each command runs only if the one before it worked. If one fails, fix that before you deploy, or Oriel would start on an empty database.
 
 The second command clears D1's list of applied migrations, because the backup brings its own.
 
