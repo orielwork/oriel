@@ -7,7 +7,7 @@ import { useAuth } from "@/features/auth/auth-provider";
 // on reporting yesterday until something happened to be written.
 const POLL_MS = 60_000;
 
-export function useDayProgress() {
+export function useClosePreview() {
   const { token } = useAuth();
 
   return useQuery({

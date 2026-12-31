@@ -1,6 +1,9 @@
 import {
   ACTIVITY_TYPES,
+  DEFAULT_ABANDON_AFTER_MINUTES,
+  DEFAULT_CHECK_IN_GRACE_MINUTES,
   DEFAULT_DAY_START_HOUR,
+  DEFAULT_FOCUS_CHECK_IN_MINUTES,
   DEFAULT_OLDER_AFTER_DAYS,
   DEFAULT_PAYLOAD_RETENTION_DAYS,
   DEFAULT_PLANNED_FOCUS_MINUTES,
@@ -39,6 +42,16 @@ export const workspaces = sqliteTable(
     payloadRetentionDays: integer("payload_retention_days")
       .notNull()
       .default(DEFAULT_PAYLOAD_RETENTION_DAYS),
+    focusMinutes: integer("focus_minutes").notNull().default(DEFAULT_PLANNED_FOCUS_MINUTES),
+    focusCheckInMinutes: integer("focus_check_in_minutes")
+      .notNull()
+      .default(DEFAULT_FOCUS_CHECK_IN_MINUTES),
+    checkInGraceMinutes: integer("check_in_grace_minutes")
+      .notNull()
+      .default(DEFAULT_CHECK_IN_GRACE_MINUTES),
+    abandonAfterMinutes: integer("abandon_after_minutes")
+      .notNull()
+      .default(DEFAULT_ABANDON_AFTER_MINUTES),
     lastPurgedAt: integer("last_purged_at"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
@@ -48,6 +61,10 @@ export const workspaces = sqliteTable(
     check(
       "ws_positive_days",
       sql`${t.olderAfterDays} > 0 and ${t.payloadRetentionDays} > 0 and (${t.purgeAfterDays} is null or ${t.purgeAfterDays} > 0)`,
+    ),
+    check(
+      "ws_positive_focus_minutes",
+      sql`${t.focusMinutes} > 0 and ${t.focusCheckInMinutes} > 0 and ${t.checkInGraceMinutes} > 0 and ${t.abandonAfterMinutes} > 0`,
     ),
   ],
 );

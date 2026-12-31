@@ -29,6 +29,7 @@ import {
   type DeleteMutation,
   daysBetween,
   type IdGenerator,
+  type PlannedDay,
   type ReplacedDescription,
   type Repository,
   rankBetween,
@@ -40,6 +41,8 @@ import {
   type StepMutation,
   type StepPosition,
   sessionDurations,
+  sessionLimits,
+  sessionTiming,
   sessionTransition,
   type TaskCreate,
   type TaskDetails,
@@ -414,7 +417,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
       throw new Error("The session update returned no row");
     }
     const events = await sessionEventsFor(tx, workspace.id, session.id);
-    const durations = sessionDurations(events, at);
+    const durations = sessionDurations(events, at, sessionLimits(workspace));
     await tx.insert(activityEvents).values({
       id: ids.next(),
       workspaceId: workspace.id,
@@ -429,6 +432,24 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
       interruptions: durations.interruptions,
     });
     return updated;
+  }
+
+  // A break nobody came back from means the sitting was over when the break began, which only a
+  // write can record: a read must not be the request that ends a session. Every write that
+  // touches a running session passes through here first, and so does the hourly clean-up, so the
+  // row catches up with the rule the moment anything happens.
+  async function endIfAbandoned(
+    tx: Transaction,
+    workspace: Workspace,
+    session: SessionRow,
+    now: number,
+  ): Promise<SessionRow> {
+    const events = await sessionEventsFor(tx, workspace.id, session.id);
+    const { abandonedAt } = sessionTiming(events, now, sessionLimits(workspace));
+    if (abandonedAt === null) {
+      return session;
+    }
+    return endSession(tx, workspace, session, abandonedAt, now);
   }
 
   return {
@@ -1299,7 +1320,10 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         }
         const active = await activeSessionFor(tx, workspace.id);
         if (active !== null) {
-          return { kind: "active" };
+          const settled = await endIfAbandoned(tx, workspace, active.session, now);
+          if (settled.endedAt === null) {
+            return { kind: "active" };
+          }
         }
         const [task] = await tx
           .select()
@@ -1369,11 +1393,12 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         if (!row || row.deletedAt !== null) {
           return { kind: "missing" };
         }
+        const settled = await endIfAbandoned(tx, workspace, row, now);
         const previous = await lastSessionEventAt(tx, workspace.id, id);
         if (previous !== null && event.at < previous) {
           return { kind: "earlier-event" };
         }
-        const next = sessionTransition(row.state, event.type);
+        const next = sessionTransition(settled.state, event.type);
         if (!next.allowed) {
           return { kind: "conflict" };
         }
@@ -1420,6 +1445,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
             .values({
               id: ids.next(),
               workspaceId: workspace.id,
+              title: event.noteTitle,
               text: event.note,
               source: "interruption",
               payload: null,
@@ -1480,6 +1506,30 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         }
         return { kind: "ok", details };
       });
+    },
+
+    // One grouped read rather than a listing per day: a month grid asking day by day would be
+    // forty-two requests for a row of dots.
+    async plannedDays(workspaceId, from, to): Promise<PlannedDay[]> {
+      const rows = await db
+        .select({ day: tasks.plannedFor, total: sql<number>`count(*)` })
+        .from(tasks)
+        .where(
+          and(
+            eq(tasks.workspaceId, workspaceId),
+            isNull(tasks.deletedAt),
+            eq(tasks.status, "open"),
+            isNotNull(tasks.plannedFor),
+            gte(tasks.plannedFor, from),
+            lte(tasks.plannedFor, to),
+          ),
+        )
+        .groupBy(tasks.plannedFor)
+        .orderBy(asc(tasks.plannedFor));
+
+      return rows.flatMap((row) =>
+        row.day === null ? [] : [{ day: row.day, tasks: Number(row.total) }],
+      );
     },
 
     async previewClose(workspace, at): Promise<ClosePreview> {
@@ -2162,6 +2212,114 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
       });
     },
 
+    // Emptying is the whole trash in one transaction, and the log must not be able to tell that
+    // from the same rows going one at a time: an event and a tombstone per record, as the
+    // per-row permanent deletes write, and the resync marker moved once for the batch.
+    async emptyTrash(workspace, at) {
+      return db.transaction(async (tx) => {
+        const day = workspaceDay(at, workspace);
+        const doomedCaptures = await tx
+          .select({ id: captures.id })
+          .from(captures)
+          .where(and(eq(captures.workspaceId, workspace.id), isNotNull(captures.deletedAt)));
+        const doomedTasks = await tx
+          .select({ id: tasks.id })
+          .from(tasks)
+          .where(and(eq(tasks.workspaceId, workspace.id), isNotNull(tasks.deletedAt)));
+        // Deleting a task soft-deletes its sessions too, so every session that goes with one is
+        // already here; the rest are sessions deleted on their own, under a task still live.
+        const doomedSessions = await tx
+          .select({ id: sessions.id, taskId: sessions.taskId })
+          .from(sessions)
+          .where(and(eq(sessions.workspaceId, workspace.id), isNotNull(sessions.deletedAt)));
+
+        if (
+          doomedCaptures.length === 0 &&
+          doomedTasks.length === 0 &&
+          doomedSessions.length === 0
+        ) {
+          return { captures: 0, tasks: 0, sessions: 0 };
+        }
+
+        if (doomedCaptures.length > 0) {
+          await tx.delete(captures).where(
+            inArray(
+              captures.id,
+              doomedCaptures.map((row) => row.id),
+            ),
+          );
+        }
+        // Steps, sessions and session events cascade from the task, which is why the sessions
+        // are read before this and not after.
+        if (doomedTasks.length > 0) {
+          await tx.delete(tasks).where(
+            inArray(
+              tasks.id,
+              doomedTasks.map((row) => row.id),
+            ),
+          );
+        }
+        if (doomedSessions.length > 0) {
+          await tx.delete(sessions).where(
+            inArray(
+              sessions.id,
+              doomedSessions.map((row) => row.id),
+            ),
+          );
+        }
+
+        for (const row of doomedCaptures) {
+          await tx.insert(activityEvents).values({
+            id: ids.next(),
+            workspaceId: workspace.id,
+            type: "capture_deleted",
+            day,
+            at,
+            captureId: row.id,
+          });
+        }
+        for (const row of doomedTasks) {
+          await tx.insert(activityEvents).values({
+            id: ids.next(),
+            workspaceId: workspace.id,
+            type: "task_deleted",
+            day,
+            at,
+            taskId: row.id,
+          });
+        }
+        for (const row of doomedSessions) {
+          await tx.insert(activityEvents).values({
+            id: ids.next(),
+            workspaceId: workspace.id,
+            type: "session_deleted",
+            day,
+            at,
+            sessionId: row.id,
+            taskId: row.taskId,
+          });
+        }
+
+        const graves = [
+          ...doomedCaptures.map((row) => ({ id: row.id, kind: "capture" as const })),
+          ...doomedTasks.map((row) => ({ id: row.id, kind: "task" as const })),
+          ...doomedSessions.map((row) => ({ id: row.id, kind: "session" as const })),
+        ];
+        for (const grave of graves) {
+          await tx
+            .insert(tombstones)
+            .values({ id: grave.id, workspaceId: workspace.id, kind: grave.kind, deletedAt: at });
+        }
+        await movePurgeMarker(tx, workspace.id, at);
+
+        return {
+          captures: doomedCaptures.length,
+          tasks: doomedTasks.length,
+          sessions: doomedSessions.length,
+        };
+      });
+    },
+
     async cleanup(workspaceId, at) {
       return db.transaction(async (tx) => {
         const [workspace] = await tx
@@ -2170,7 +2328,26 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           .where(eq(workspaces.id, workspaceId))
           .limit(1);
         if (!workspace) {
-          return { purged: false, payloadsCleared: 0 };
+          return { purged: false, payloadsCleared: 0, sessionsEnded: 0 };
+        }
+        // A session left on a break outlives the tab it was started in, so the clean-up is what
+        // closes it: nothing else runs when the user is not there.
+        const running = await tx
+          .select()
+          .from(sessions)
+          .where(
+            and(
+              eq(sessions.workspaceId, workspaceId),
+              isNull(sessions.endedAt),
+              isNull(sessions.deletedAt),
+            ),
+          );
+        let sessionsEnded = 0;
+        for (const session of running) {
+          const settled = await endIfAbandoned(tx, workspace, session, at);
+          if (settled.endedAt !== null) {
+            sessionsEnded += 1;
+          }
         }
         let purged = false;
         if (workspace.purgeAfterDays !== null) {
@@ -2244,7 +2421,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
               .where(eq(captures.id, capture.id));
           }
         }
-        return { purged, payloadsCleared };
+        return { purged, payloadsCleared, sessionsEnded };
       });
     },
   };

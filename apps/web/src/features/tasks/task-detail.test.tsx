@@ -25,7 +25,7 @@ function taskWith(overrides: Partial<Task>, steps: Step[]) {
 
 async function openTask(name: RegExp) {
   const user = userEvent.setup();
-  const list = await screen.findByRole("list", { name: "Today" });
+  const list = await screen.findByRole("list", { name: "Planned" });
   await user.click(within(list).getByRole("link", { name }));
   return user;
 }
@@ -48,11 +48,33 @@ describe("a task's description and steps", () => {
 
     await openTask(/Fix the tap/);
 
-    const sheet = await screen.findByRole("dialog");
-    expect(within(sheet).getByText("drips").tagName).toBe("STRONG");
-    // The renderer never emits raw html, so the tag arrives as text rather than an element.
-    expect(sheet.querySelector("img")).toBeNull();
-    expect(within(sheet).getByText(/img src=x/)).toBeInTheDocument();
+    const pane = await screen.findByRole("region", { name: "Details" });
+    expect(within(pane).getByText("drips").tagName).toBe("STRONG");
+    expect(pane.querySelector("[onerror]")).toBeNull();
+    expect(within(pane).queryByText(/img src=x/)).not.toBeInTheDocument();
+    expect(within(pane).queryByText(/onerror/)).not.toBeInTheDocument();
+  });
+
+  it("renders a checklist, ticked where the markdown ticked it", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      ...taskWith(
+        { id: "t1", title: "Fix the tap", description: "- [ ] Buy milk\n- [x] Done thing" },
+        [],
+      ),
+    );
+    renderApp(["/tasks"]);
+
+    await openTask(/Fix the tap/);
+
+    const pane = await screen.findByRole("region", { name: "Details" });
+    // The description is written here rather than only read, so the boxes are the editor's own
+    // and live: the app paints them through `index.css` rather than swapping the component.
+    const checkboxes = pane.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+    expect(checkboxes).toHaveLength(2);
+    expect(Array.from(checkboxes).some((input) => input.disabled)).toBe(false);
+    expect(Array.from(checkboxes).map((input) => input.checked)).toEqual([false, true]);
   });
 
   it("marks the first incomplete step as the next action and follows the list", async () => {
@@ -74,11 +96,11 @@ describe("a task's description and steps", () => {
     );
     expect(steps).toHaveLength(3);
     expect(steps[0]).toHaveTextContent("Ring the plumber");
-    const sheet = screen.getByRole("dialog");
-    expect(within(sheet).getByText("Find the stopcock", { selector: "button" })).toHaveClass(
+    const pane = screen.getByRole("region", { name: "Details" });
+    expect(within(pane).getByText("Find the stopcock", { selector: "button" })).toHaveClass(
       "font-medium",
     );
-    expect(within(sheet).getByText("Turn the water off", { selector: "button" })).not.toHaveClass(
+    expect(within(pane).getByText("Turn the water off", { selector: "button" })).not.toHaveClass(
       "font-medium",
     );
   });
@@ -160,8 +182,12 @@ describe("a task's description and steps", () => {
 
     await openTask(/Fix the tap/);
 
-    const list = within(await screen.findByRole("dialog")).getByRole("list");
-    expect(list).toHaveAttribute("start", "3");
+    const pane = await screen.findByRole("region", { name: "Details" });
+    expect(pane.querySelectorAll('[data-content-type="numberedListItem"]')).toHaveLength(2);
+    expect(pane.querySelector('[data-content-type="numberedListItem"]')).toHaveAttribute(
+      "data-start",
+      "3",
+    );
   });
 
   it("completes a step, uncompletes it, and deletes one", async () => {
@@ -192,6 +218,29 @@ describe("a task's description and steps", () => {
     await waitFor(() => expect(calls).toEqual(["complete s1", "delete s1"]));
   });
 
+  it("orders a step from its handle rather than a pair of arrows", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const moves: unknown[] = [];
+    server.use(
+      ...taskWith({ id: "t1", title: "Fix the tap" }, [
+        stepFixture({ id: "s1", content: "Find the stopcock" }),
+        stepFixture({ id: "s2", content: "Ring the plumber" }),
+      ]),
+      http.patch("*/v1/tasks/:id/steps/:stepId", async ({ request, params }) => {
+        moves.push({ step: params.stepId, ...((await request.json()) as object) });
+        return HttpResponse.json({ step: stepFixture({}), task: taskFixture({}) });
+      }),
+    );
+    renderApp(["/tasks"]);
+
+    const user = await openTask(/Fix the tap/);
+
+    await user.click(await screen.findByRole("button", { name: "Move Find the stopcock" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move down" }));
+    await waitFor(() => expect(moves).toEqual([{ step: "s1", position: { after: "s2" } }]));
+  });
+
   it("edits a step in place and sends only a changed one", async () => {
     matchViewport(true);
     rememberToken("test-token");
@@ -215,5 +264,110 @@ describe("a task's description and steps", () => {
     await user.type(field, "Find the stopcock under the sink{Enter}");
 
     await waitFor(() => expect(edits).toEqual([{ content: "Find the stopcock under the sink" }]));
+  });
+});
+
+describe("editing a task in the detail panel", () => {
+  it("opens a task without writing its description back over itself", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const patches: unknown[] = [];
+    server.use(
+      ...taskWith({ id: "t1", title: "Fix the tap", description: "- Buy a washer\n- Fit it" }, []),
+      http.patch("*/v1/tasks/:id", async ({ request }) => {
+        patches.push(await request.json());
+        return HttpResponse.json(taskFixture({ id: "t1" }));
+      }),
+    );
+    renderApp(["/tasks"]);
+
+    await openTask(/Fix the tap/);
+    await screen.findByRole("region", { name: "Details" });
+    // The markdown comes back from the editor re-serialised, so an opened task would otherwise
+    // save a description nobody typed. Waited out past the pause that commits an edit.
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+
+    expect(patches).toEqual([]);
+  });
+
+  it("renames a task when the title is left, and sends nothing when it is unchanged", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const patches: unknown[] = [];
+    server.use(
+      ...taskWith({ id: "t1", title: "Fix the tap" }, []),
+      http.patch("*/v1/tasks/:id", async ({ request }) => {
+        patches.push(await request.json());
+        return HttpResponse.json(taskFixture({ id: "t1" }));
+      }),
+    );
+    renderApp(["/tasks"]);
+
+    const user = await openTask(/Fix the tap/);
+    const title = await screen.findByLabelText("Title");
+
+    await user.click(title);
+    await user.tab();
+    expect(patches).toEqual([]);
+
+    await user.clear(title);
+    await user.type(title, "Fix the kitchen tap");
+    await user.tab();
+
+    await waitFor(() => expect(patches).toEqual([{ title: "Fix the kitchen tap" }]));
+  });
+
+  it("reopens a finished task from the header, leaving the menu its own actions", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const calls: string[] = [];
+    server.use(
+      ...taskWith({ id: "t1", title: "Fix the tap", status: "done", completed_at: 1 }, []),
+      http.post("*/v1/tasks/:id/:action", ({ params }) => {
+        calls.push(`${params.action} ${params.id}`);
+        return HttpResponse.json(taskFixture({ id: String(params.id) }));
+      }),
+    );
+    renderApp(["/tasks"]);
+
+    const user = await openTask(/Fix the tap/);
+
+    const pane = await screen.findByRole("region", { name: "Details" });
+    await user.click(within(pane).getByRole("button", { name: "Reopen" }));
+    await waitFor(() => expect(calls).toEqual(["reopen t1"]));
+
+    // Reopening is the header's job now, so what is left in the menu is destructive and needs
+    // no rule standing over nothing.
+    await user.click(within(pane).getByRole("button", { name: "More actions" }));
+    const menu = await screen.findByRole("menu");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Delete to trash", "Delete permanently"]);
+    expect(menu.querySelectorAll('[data-slot="dropdown-menu-separator"]')).toHaveLength(0);
+  });
+
+  it("refuses to save an emptied title, and puts the name back", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const patches: unknown[] = [];
+    server.use(
+      ...taskWith({ id: "t1", title: "Fix the tap" }, []),
+      http.patch("*/v1/tasks/:id", async ({ request }) => {
+        patches.push(await request.json());
+        return HttpResponse.json(taskFixture({ id: "t1" }));
+      }),
+    );
+    renderApp(["/tasks"]);
+
+    const user = await openTask(/Fix the tap/);
+    const title = await screen.findByLabelText("Title");
+    await user.clear(title);
+    await user.tab();
+
+    // A task cannot be nameless, so the field is the wrong place to learn that: it just refuses.
+    expect(patches).toEqual([]);
+    expect(title).toHaveValue("Fix the tap");
   });
 });

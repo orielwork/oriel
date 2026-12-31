@@ -10,21 +10,33 @@ import { WorkspaceLayout } from "@/components/layout/workspace-layout";
 import { LoadingScreen } from "@/components/loading-screen";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useDelayed } from "@/hooks/use-delayed";
+import { ActivityRoute } from "./routes/activity";
 import { FocusRoute } from "./routes/focus";
 import { InboxRoute } from "./routes/inbox";
 import { LoginRoute } from "./routes/login";
 import { NotFoundRoute } from "./routes/not-found";
 import { PlaceholderRoute } from "./routes/placeholder";
-import { focusScreen, inboxScreen, screens, settingsScreen, tasksScreen } from "./routes/screens";
+import {
+  focusScreen,
+  inboxScreen,
+  screens,
+  settingsScreen,
+  statsScreen,
+  tasksScreen,
+  trashScreen,
+} from "./routes/screens";
 import { SettingsRoute } from "./routes/settings";
 import { TasksRoute } from "./routes/tasks";
+import { TrashRoute } from "./routes/trash";
 
 const LOADER_DELAY_MS = 150;
 
 const screenElements: Record<string, ReactNode> = {
   [inboxScreen.path]: <InboxRoute />,
   [tasksScreen.path]: <TasksRoute />,
+  [trashScreen.path]: <TrashRoute />,
   [focusScreen.path]: <FocusRoute />,
+  [statsScreen.path]: <ActivityRoute />,
   [settingsScreen.path]: <SettingsRoute />,
 };
 

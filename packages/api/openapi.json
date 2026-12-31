@@ -92,6 +92,30 @@
             "exclusiveMinimum": 0,
             "description": "How long a capture's raw payload is kept"
           },
+          "focus_minutes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 1440,
+            "description": "How long a new session's focus ring runs for before it suggests a break"
+          },
+          "focus_check_in_minutes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 1440,
+            "description": "How long focus counts for without being attested to, before the session asks"
+          },
+          "check_in_grace_minutes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 1440,
+            "description": "How long after that question an answer still counts as having been there"
+          },
+          "abandon_after_minutes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 1440,
+            "description": "How long a break can run before the sitting counts as over"
+          },
           "last_purged_at": {
             "type": [
               "integer",
@@ -117,6 +141,10 @@
           "older_after_days",
           "purge_after_days",
           "payload_retention_days",
+          "focus_minutes",
+          "focus_check_in_minutes",
+          "check_in_grace_minutes",
+          "abandon_after_minutes",
           "last_purged_at",
           "created_at",
           "updated_at"
@@ -181,6 +209,26 @@
           "payload_retention_days": {
             "type": "integer",
             "exclusiveMinimum": 0
+          },
+          "focus_minutes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 1440
+          },
+          "focus_check_in_minutes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 1440
+          },
+          "check_in_grace_minutes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 1440
+          },
+          "abandon_after_minutes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 1440
           }
         },
         "additionalProperties": false
@@ -680,6 +728,33 @@
           }
         ]
       },
+      "PlannedDays": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "tasks": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "day",
+                "tasks"
+              ]
+            }
+          }
+        },
+        "required": [
+          "days"
+        ]
+      },
       "TaskList": {
         "type": "object",
         "properties": {
@@ -1031,6 +1106,34 @@
           },
           "durations": {
             "$ref": "#/components/schemas/SessionDurations"
+          },
+          "focus_since": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Where the focus ring counts from, in UTC milliseconds, or null when the session is not focusing"
+          },
+          "check_in_due_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "When focus stops counting and the session asks whether it is still being worked on, or null when it is not focusing"
+          },
+          "break_due_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "When the suggested break is over, or null when the session is not on one. Nothing enforces the length"
+          },
+          "abandoned_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "When a break or interruption ran long enough that the sitting counts as over. The next write ends the session there"
           }
         },
         "required": [
@@ -1045,7 +1148,11 @@
           "created_at",
           "updated_at",
           "events",
-          "durations"
+          "durations",
+          "focus_since",
+          "check_in_due_at",
+          "break_due_at",
+          "abandoned_at"
         ]
       },
       "SessionEvent": {
@@ -1064,6 +1171,7 @@
               "interrupt",
               "break",
               "resume",
+              "checkin",
               "end"
             ]
           },
@@ -1126,6 +1234,9 @@
               "note": {
                 "type": "string"
               },
+              "note_title": {
+                "type": "string"
+              },
               "at": {
                 "type": "integer"
               }
@@ -1177,6 +1288,24 @@
               "type": {
                 "type": "string",
                 "enum": [
+                  "checkin"
+                ]
+              },
+              "at": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
                   "end"
                 ]
               },
@@ -1204,6 +1333,25 @@
           }
         },
         "additionalProperties": false
+      },
+      "TrashEmptied": {
+        "type": "object",
+        "properties": {
+          "captures": {
+            "type": "integer"
+          },
+          "tasks": {
+            "type": "integer"
+          },
+          "sessions": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "captures",
+          "tasks",
+          "sessions"
+        ]
       },
       "CloseResult": {
         "type": "object",
@@ -2653,6 +2801,66 @@
           },
           "504": {
             "description": "Request timed out",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/planned-days": {
+      "get": {
+        "summary": "Count the open tasks planned for each day in a range",
+        "tags": [
+          "Tasks"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": true,
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": true,
+            "name": "to",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The days in the range that hold at least one open task, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedDays"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An invalid or too wide range",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4294,14 +4502,14 @@
     },
     "/v1/sessions/active": {
       "get": {
-        "summary": "Read the running session",
+        "summary": "Read the running session, its events and its timing",
         "responses": {
           "200": {
             "description": "The active session",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Session"
+                  "$ref": "#/components/schemas/SessionDetail"
                 }
               }
             }
@@ -4540,7 +4748,7 @@
     },
     "/v1/sessions/{id}/events": {
       "post": {
-        "summary": "Interrupt, break, resume or end a session",
+        "summary": "Interrupt, break, resume, check in on or end a session",
         "parameters": [
           {
             "schema": {
@@ -4824,6 +5032,73 @@
           },
           "413": {
             "description": "Request body too large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Request timed out",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/trash/empty": {
+      "post": {
+        "summary": "Delete everything in the trash permanently",
+        "responses": {
+          "200": {
+            "description": "How many records went for good. A deleted task's sessions go with it, so they are counted in sessions as well",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashEmptied"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Address not allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace no longer exists",
             "content": {
               "application/problem+json": {
                 "schema": {

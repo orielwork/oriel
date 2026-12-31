@@ -1,5 +1,7 @@
 import { TriangleAlert } from "lucide-react";
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { PANE } from "@/components/layout/split-view";
+import { VIEW_ENTER } from "@/components/layout/view-transition";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -23,7 +25,7 @@ interface ErrorBoundaryState {
 
 export function ErrorView({ error, onRetry }: { error: Error; onRetry: () => void }) {
   return (
-    <div role="alert" className="flex flex-1 flex-col">
+    <div role="alert" className={cn("flex flex-1 flex-col", VIEW_ENTER)}>
       <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
@@ -66,10 +68,16 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return this.props.fallback(this.state.error, reset);
     }
 
-    const screen = (this.props.variant ?? "screen") === "screen";
+    const view = <ErrorView error={this.state.error} onRetry={reset} />;
+    if ((this.props.variant ?? "screen") !== "screen") {
+      return <div className="flex flex-1 flex-col">{view}</div>;
+    }
+
+    // A failure outside the workspace has no card around it, so it draws the ground and the pane
+    // the working area sits in rather than reporting itself against a bare page.
     return (
-      <div className={cn("flex flex-col", screen ? "min-h-svh" : "flex-1")}>
-        <ErrorView error={this.state.error} onRetry={reset} />
+      <div className="flex min-h-svh flex-col bg-sidebar sm:p-2">
+        <div className={cn(PANE, "flex-1")}>{view}</div>
       </div>
     );
   }

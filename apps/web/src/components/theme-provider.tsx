@@ -7,6 +7,7 @@ const THEME_STORAGE_KEY = "oriel.theme";
 
 interface ThemeState {
   theme: Theme;
+  resolvedTheme: "light" | "dark";
   setTheme: (theme: Theme) => void;
 }
 
@@ -25,17 +26,20 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const stored = readStored(THEME_STORAGE_KEY);
     return isTheme(stored) ? stored : "system";
   });
+  const [system, setSystem] = useState<"light" | "dark">(systemTheme);
+  const resolvedTheme = theme === "system" ? system : theme;
 
   useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => {
-      const resolved = theme === "system" ? systemTheme() : theme;
-      document.documentElement.classList.toggle("dark", resolved === "dark");
-    };
-    apply();
+    document.documentElement.classList.toggle("dark", resolvedTheme === "dark");
+  }, [resolvedTheme]);
+
+  useEffect(() => {
     if (theme !== "system") {
       return undefined;
     }
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => setSystem(media.matches ? "dark" : "light");
+    apply();
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
   }, [theme]);
@@ -43,12 +47,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       theme,
+      resolvedTheme,
       setTheme: (next: Theme) => {
         writeStored(THEME_STORAGE_KEY, next);
         setThemeState(next);
       },
     }),
-    [theme],
+    [theme, resolvedTheme],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

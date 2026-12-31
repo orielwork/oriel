@@ -11,6 +11,7 @@ import { healthRoute } from "@api/routes/health";
 import { sessionsRoutes } from "@api/routes/sessions";
 import { stepsRoutes } from "@api/routes/steps";
 import { tasksRoutes } from "@api/routes/tasks";
+import { trashRoutes } from "@api/routes/trash";
 import { workspaceRoutes } from "@api/routes/workspace";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Adapters } from "@oriel/core";
@@ -148,6 +149,7 @@ export function createApp(adapters: Adapters, options: HttpOptions = {}) {
   app.route("/v1", tasksRoutes());
   app.route("/v1", stepsRoutes());
   app.route("/v1", sessionsRoutes());
+  app.route("/v1", trashRoutes());
   app.route("/v1", activityRoutes());
   app.doc31(OPENAPI_PATH, openApiConfig);
 

@@ -31,3 +31,21 @@ export async function send(
     throw new Error(detailOf(answer.error) ?? refused);
   }
 }
+
+// The same rule, for a write whose answer the caller needs to read.
+export async function receive<T>(
+  call: Promise<Answer & { data?: T }>,
+  refused: string,
+  unreachable: string = UNREACHABLE,
+): Promise<T> {
+  let answer: Answer & { data?: T };
+  try {
+    answer = await call;
+  } catch {
+    throw new Error(unreachable);
+  }
+  if (!answer.response.ok || answer.data === undefined) {
+    throw new Error(detailOf(answer.error) ?? refused);
+  }
+  return answer.data;
+}

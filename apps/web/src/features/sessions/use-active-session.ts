@@ -3,7 +3,9 @@ import { api } from "@/api/client";
 import type { components } from "@/api/schema";
 import { useAuth } from "@/features/auth/auth-provider";
 
-export type Session = components["schemas"]["Session"];
+// The running session answers with its events and its timing, because the ring, the check-in and
+// the suggested break are all read from the server's own reckoning rather than recomputed here.
+export type Session = components["schemas"]["SessionDetail"];
 
 export const ACTIVE_SESSION_KEY = ["sessions", "active"] as const;
 

@@ -63,31 +63,45 @@ describe("POST /v1/sessions", () => {
       updated_at: TEST_NOW,
     });
 
+    const startEvent = {
+      id: expect.any(String),
+      session_id: session.id,
+      type: "start",
+      at: TEST_NOW,
+      capture_id: null,
+      created_at: TEST_NOW,
+    };
+
+    // The running session answers with its timing as well as its totals, because the ring, the
+    // check-in and the suggested break are all read from it.
     const active = await app.request("/v1/sessions/active", authorized());
     expect(active.status).toBe(200);
-    await expect(active.json()).resolves.toEqual(session);
+    await expect(active.json()).resolves.toEqual({
+      ...session,
+      events: [startEvent],
+      durations: { focus_ms: 0, interrupted_ms: 0, break_ms: 0, interruptions: 0 },
+      focus_since: TEST_NOW,
+      check_in_due_at: TEST_NOW + 60 * MINUTE,
+      break_due_at: null,
+      abandoned_at: null,
+    });
 
     now = TEST_NOW + 5 * MINUTE;
     const detail = await app.request(`/v1/sessions/${session.id}`, authorized());
     expect(detail.status).toBe(200);
     await expect(detail.json()).resolves.toEqual({
       ...session,
-      events: [
-        {
-          id: expect.any(String),
-          session_id: session.id,
-          type: "start",
-          at: TEST_NOW,
-          capture_id: null,
-          created_at: TEST_NOW,
-        },
-      ],
+      events: [startEvent],
       durations: {
         focus_ms: 5 * MINUTE,
         interrupted_ms: 0,
         break_ms: 0,
         interruptions: 0,
       },
+      focus_since: TEST_NOW,
+      check_in_due_at: TEST_NOW + 60 * MINUTE,
+      break_due_at: null,
+      abandoned_at: null,
     });
   });
 
@@ -444,5 +458,209 @@ describe("POST /v1/sessions/{id}/events", () => {
       authorized({ method: "POST", body: JSON.stringify({ type: "resume" }) }),
     );
     expect(missing.status).toBe(400);
+  });
+});
+
+describe("the focus check-in", () => {
+  it("counts the hour and no more while nobody has answered", async () => {
+    const session = await startedSession(await createdTask());
+
+    now = TEST_NOW + 8 * 60 * MINUTE;
+    const res = await app.request("/v1/sessions/active", authorized());
+
+    await expect(res.json()).resolves.toMatchObject({
+      durations: { focus_ms: 60 * MINUTE },
+      focus_since: TEST_NOW,
+      check_in_due_at: TEST_NOW + 60 * MINUTE,
+      abandoned_at: null,
+    });
+    expect(session.state).toBe("focus");
+  });
+
+  it("credits the whole stretch when the answer comes while the question is fresh", async () => {
+    const session = await startedSession(await createdTask());
+
+    now = TEST_NOW + 65 * MINUTE;
+    const res = await sendEvent(session.id, { type: "checkin" });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      state: "focus",
+      durations: { focus_ms: 65 * MINUTE },
+      // The clock restarts from the answer, so the question comes back an hour after it.
+      check_in_due_at: TEST_NOW + 125 * MINUTE,
+    });
+  });
+
+  it("credits only what a backdated answer claims, and restarts from its arrival", async () => {
+    const session = await startedSession(await createdTask());
+
+    now = TEST_NOW + 8 * 60 * MINUTE;
+    const res = await sendEvent(session.id, { type: "checkin", at: TEST_NOW + 60 * MINUTE });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      state: "focus",
+      // The hour it attests to and nothing for the seven the laptop spent asleep.
+      durations: { focus_ms: 60 * MINUTE },
+      focus_since: now,
+      check_in_due_at: now + 60 * MINUTE,
+    });
+  });
+
+  it("trims the hour when the work stopped earlier than the cap", async () => {
+    const session = await startedSession(await createdTask());
+
+    now = TEST_NOW + 8 * 60 * MINUTE;
+    const res = await sendEvent(session.id, { type: "checkin", at: TEST_NOW + 20 * MINUTE });
+
+    await expect(res.json()).resolves.toMatchObject({ durations: { focus_ms: 20 * MINUTE } });
+  });
+
+  it("refuses a check-in on a session that is not focusing", async () => {
+    const session = await startedSession(await createdTask());
+    await sendEvent(session.id, { type: "break" });
+
+    const res = await sendEvent(session.id, { type: "checkin" });
+
+    expect(res.status).toBe(409);
+  });
+});
+
+describe("a session left on a break", () => {
+  it("stops being the running session, while the read itself writes nothing", async () => {
+    const session = await startedSession(await createdTask());
+    now = TEST_NOW + 25 * MINUTE;
+    await sendEvent(session.id, { type: "break" });
+
+    // Short of the hour, so the clean-up has not had its turn and this really is only a read.
+    now = TEST_NOW + 58 * MINUTE;
+    expect((await app.request("/v1/sessions/active", authorized())).status).toBe(404);
+
+    const detail = await app.request(`/v1/sessions/${session.id}`, authorized());
+    await expect(detail.json()).resolves.toMatchObject({
+      // Still the running row: reading the session is not the act that ends it.
+      state: "break",
+      ended_at: null,
+      abandoned_at: TEST_NOW + 25 * MINUTE,
+      durations: { focus_ms: 25 * MINUTE, break_ms: 0 },
+    });
+  });
+
+  it("is closed by the hourly clean-up when nobody comes back to it", async () => {
+    const session = await startedSession(await createdTask());
+    now = TEST_NOW + 25 * MINUTE;
+    await sendEvent(session.id, { type: "break" });
+
+    // Nothing the user does ends a session they walked away from, so the clean-up is what must.
+    now = TEST_NOW + 90 * MINUTE;
+    const active = await app.request("/v1/sessions/active", authorized());
+
+    expect(active.status).toBe(404);
+    const detail = await app.request(`/v1/sessions/${session.id}`, authorized());
+    await expect(detail.json()).resolves.toMatchObject({
+      state: "ended",
+      ended_at: TEST_NOW + 25 * MINUTE,
+    });
+  });
+
+  it("is ended where the break began by the next write, which then refuses the event", async () => {
+    const session = await startedSession(await createdTask());
+    now = TEST_NOW + 25 * MINUTE;
+    await sendEvent(session.id, { type: "break" });
+
+    now = TEST_NOW + 58 * MINUTE;
+    const res = await sendEvent(session.id, { type: "resume" });
+
+    expect(res.status).toBe(409);
+    const detail = await app.request(`/v1/sessions/${session.id}`, authorized());
+    await expect(detail.json()).resolves.toMatchObject({
+      state: "ended",
+      ended_at: TEST_NOW + 25 * MINUTE,
+      durations: { focus_ms: 25 * MINUTE, break_ms: 0 },
+    });
+  });
+
+  it("does not stand in the way of the next session", async () => {
+    const taskId = await createdTask();
+    const session = await startedSession(taskId);
+    now = TEST_NOW + 25 * MINUTE;
+    await sendEvent(session.id, { type: "break" });
+
+    now = TEST_NOW + 58 * MINUTE;
+    const res = await jsonRequest("/v1/sessions", "POST", { task_id: taskId });
+
+    expect(res.status).toBe(201);
+    const detail = await app.request(`/v1/sessions/${session.id}`, authorized());
+    await expect(detail.json()).resolves.toMatchObject({ state: "ended" });
+  });
+
+  it("holds a break that is still inside the limit", async () => {
+    const session = await startedSession(await createdTask());
+    now = TEST_NOW + 25 * MINUTE;
+    await sendEvent(session.id, { type: "break" });
+
+    now = TEST_NOW + 40 * MINUTE;
+    const res = await sendEvent(session.id, { type: "resume" });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      state: "focus",
+      durations: { break_ms: 15 * MINUTE },
+    });
+  });
+
+  it("names when the suggested break is over, read from the focus it followed", async () => {
+    const session = await startedSession(await createdTask());
+    now = TEST_NOW + 40 * MINUTE;
+    const res = await sendEvent(session.id, { type: "break" });
+
+    // Forty minutes of focus earns eight, not the five a shorter stretch would.
+    await expect(res.json()).resolves.toMatchObject({
+      break_due_at: TEST_NOW + 48 * MINUTE,
+    });
+  });
+});
+
+describe("an interruption's note", () => {
+  it("carries a title into the capture it becomes", async () => {
+    const session = await startedSession(await createdTask());
+
+    const res = await sendEvent(session.id, {
+      type: "interrupt",
+      note_title: "The landlord rang",
+      note: "He wants the form by Friday",
+    });
+
+    expect(res.status).toBe(200);
+    const captures = await app.request("/v1/captures", authorized());
+    await expect(captures.json()).resolves.toMatchObject({
+      captures: [
+        {
+          title: "The landlord rang",
+          text: "He wants the form by Friday",
+          source: "interruption",
+        },
+      ],
+    });
+  });
+
+  it("refuses a title with no note to belong to", async () => {
+    const session = await startedSession(await createdTask());
+
+    const res = await sendEvent(session.id, { type: "interrupt", note_title: "The phone" });
+
+    expect(res.status).toBe(400);
+  });
+
+  it("still interrupts with nothing written at all", async () => {
+    const session = await startedSession(await createdTask());
+
+    const res = await sendEvent(session.id, { type: "interrupt" });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({ state: "interrupted" });
+    const captures = await app.request("/v1/captures", authorized());
+    await expect(captures.json()).resolves.toMatchObject({ captures: [] });
   });
 });

@@ -1,9 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { api } from "@/api/client";
 import type { components } from "@/api/schema";
-import { send } from "@/api/send";
-import { invalidateTasks } from "./invalidate";
 
 export type TaskChanges = components["schemas"]["TaskChanges"];
 
@@ -14,29 +9,4 @@ export function isCalendarDate(value: string | null): value is string {
   }
   const parsed = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
-
-// Scoped by task id, which makes TanStack run one task's writes in series. The cue saves on both
-// Enter and blur, so two quick edits could otherwise land out of order and the older one would
-// win: the repository writes whatever it is given with no version check behind it.
-export function usePlanTask(taskId: string) {
-  const client = useQueryClient();
-
-  return useMutation({
-    scope: { id: `plan-${taskId}` },
-    mutationFn: ({ changes }: { changes: TaskChanges; told?: string }) =>
-      send(
-        api.PATCH("/v1/tasks/{id}", { params: { path: { id: taskId } }, body: changes }),
-        "The task was not changed.",
-      ),
-    onSuccess: (_result, { told }) => {
-      if (told !== undefined) {
-        toast(told);
-      }
-    },
-    onError: (reason: Error) => toast.error(reason.message),
-    onSettled: async () => {
-      await invalidateTasks(client, taskId);
-    },
-  });
 }

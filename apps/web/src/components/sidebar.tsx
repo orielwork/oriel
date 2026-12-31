@@ -8,7 +8,6 @@ import {
   LogOut,
   type LucideIcon,
   PanelLeft,
-  Search,
   Settings as SettingsIcon,
   SquarePen,
 } from "lucide-react";
@@ -16,10 +15,10 @@ import { type ComponentProps, useRef } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useInboxCount } from "@/features/captures/use-inbox-count";
-import { useActiveSession } from "@/features/sessions/use-active-session";
+
 import {
   CAPTURE_SHORTCUT,
-  SEARCH_SHORTCUT,
+  NEW_TASK_SHORTCUT,
   type Shortcut,
   sequenceLabel,
   shortcutLabel,
@@ -41,13 +40,14 @@ import {
   tasksScreen,
   viewPath,
 } from "@/routes/screens";
-import { SessionBar } from "./session-bar";
+
 import { Button } from "./ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
@@ -179,7 +179,6 @@ interface SidebarContentProps {
   onViewsOpenChange: (open: boolean) => void;
   onCapture: (origin?: HTMLElement) => void;
   onNewTask: (origin?: HTMLElement) => void;
-  onSearch: () => void;
   onNavigate?: (() => void) | undefined;
   onMenuOpenChange?: ((open: boolean) => void) | undefined;
 }
@@ -193,7 +192,6 @@ export function SidebarContent({
   onViewsOpenChange,
   onCapture,
   onNewTask,
-  onSearch,
   onNavigate,
   onMenuOpenChange,
 }: SidebarContentProps) {
@@ -203,7 +201,6 @@ export function SidebarContent({
   const activeView = searchParams.get("view");
   const settings = activeScreen(pathname)?.viewsInSidebar === true;
   const inboxCount = useInboxCount();
-  const session = useActiveSession().data;
   const initial = workspaceName.trim().charAt(0).toUpperCase() || "O";
   // A menu item unmounts when selected, so focus has to come back to its caret rather than to
   // the element that was focused when the dialog opened.
@@ -215,7 +212,6 @@ export function SidebarContent({
         <IconAction label={toggleLabel} icon={PanelLeft} onClick={onToggle} />
 
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
-          <IconAction label="Search" icon={Search} shortcut={SEARCH_SHORTCUT} onClick={onSearch} />
           {/* The button captures and nothing else, because capture is meant to take seconds and
               involve no decisions. Choosing a task instead is a decision, so it lives behind the
               caret where it costs a deliberate second click. */}
@@ -234,23 +230,25 @@ export function SidebarContent({
                     ref={caret}
                     variant="ghost"
                     size="icon-sm"
-                    aria-label="Capture options"
+                    aria-label="Create options"
                     className="-ml-px w-5 rounded-l-none border border-border bg-muted/40 text-foreground hover:bg-muted/60"
                   >
                     <ChevronDown className="size-3 text-muted-foreground" />
                   </Button>
                 </DropdownMenuTrigger>
               </TooltipTrigger>
-              <TooltipContent>Capture options</TooltipContent>
+              <TooltipContent>Create options</TooltipContent>
             </Tooltip>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => onCapture(caret.current ?? undefined)}>
                 <SquarePen />
                 Capture
+                <DropdownMenuShortcut>{shortcutLabel(CAPTURE_SHORTCUT)}</DropdownMenuShortcut>
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => onNewTask(caret.current ?? undefined)}>
                 <ListChecks />
                 New task
+                <DropdownMenuShortcut>{shortcutLabel(NEW_TASK_SHORTCUT)}</DropdownMenuShortcut>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -331,8 +329,7 @@ export function SidebarContent({
                           to={targetPath(target)}
                           label={targetLabel(target)}
                           icon={targetIcon(target)}
-                          active={false}
-                          current={isViewActive(pathname, activeView, target)}
+                          active={isViewActive(pathname, activeView, target)}
                           shortcut={targetShortcut(target)}
                           onNavigate={onNavigate}
                         />
@@ -345,15 +342,6 @@ export function SidebarContent({
           )}
         </div>
       </nav>
-
-      {session ? (
-        <SessionBar
-          taskId={session.task_id}
-          startedAt={session.started_at}
-          state={session.state}
-          onNavigate={onNavigate}
-        />
-      ) : null}
 
       <footer className="flex items-center gap-0.5">
         <DropdownMenu onOpenChange={onMenuOpenChange}>
@@ -387,6 +375,11 @@ export function SidebarContent({
               <Link to={settingsScreen.path} onClick={onNavigate}>
                 <SettingsIcon className="size-4" />
                 {settingsScreen.label}
+                {settingsScreen.shortcut ? (
+                  <DropdownMenuShortcut>
+                    {sequenceLabel(settingsScreen.shortcut)}
+                  </DropdownMenuShortcut>
+                ) : null}
               </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />

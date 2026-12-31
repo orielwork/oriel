@@ -1,17 +1,31 @@
 import {
   type SessionEvent,
   type SessionEventType,
+  type SessionLimits,
   sessionDurations,
+  sessionLimits,
+  sessionTiming,
   sessionTransition,
+  suggestedBreakMs,
 } from "@core/session";
 import { describe, expect, it } from "vitest";
 
 const START = Date.parse("2026-12-19T09:00:00Z");
 const MINUTE = 60_000;
 
-const event = (type: SessionEventType, minute: number): Pick<SessionEvent, "type" | "at"> => ({
+const LIMITS: SessionLimits = sessionLimits({
+  focusCheckInMinutes: 60,
+  abandonAfterMinutes: 30,
+});
+
+const event = (
+  type: SessionEventType,
+  minute: number,
+  receivedAtMinute = minute,
+): Pick<SessionEvent, "type" | "at" | "createdAt"> => ({
   type,
   at: START + minute * MINUTE,
+  createdAt: START + receivedAtMinute * MINUTE,
 });
 
 describe("sessionTransition", () => {
@@ -22,6 +36,7 @@ describe("sessionTransition", () => {
   it("refuses any other first event", () => {
     expect(sessionTransition(null, "interrupt")).toEqual({ allowed: false });
     expect(sessionTransition(null, "end")).toEqual({ allowed: false });
+    expect(sessionTransition(null, "checkin")).toEqual({ allowed: false });
   });
 
   it("refuses to start a session that is already running", () => {
@@ -46,6 +61,15 @@ describe("sessionTransition", () => {
     expect(sessionTransition("focus", "resume")).toEqual({ allowed: false });
   });
 
+  // A check-in answers a question only a focusing session asks, and answering it changes nothing
+  // about the state: the session was being worked on and still is.
+  it("checks in from focus and from nowhere else", () => {
+    expect(sessionTransition("focus", "checkin")).toEqual({ allowed: true, state: "focus" });
+    expect(sessionTransition("break", "checkin")).toEqual({ allowed: false });
+    expect(sessionTransition("interrupted", "checkin")).toEqual({ allowed: false });
+    expect(sessionTransition("ended", "checkin")).toEqual({ allowed: false });
+  });
+
   it("ends from any running state", () => {
     for (const state of ["focus", "interrupted", "break"] as const) {
       expect(sessionTransition(state, "end")).toEqual({ allowed: true, state: "ended" });
@@ -53,7 +77,7 @@ describe("sessionTransition", () => {
   });
 
   it("allows nothing once a session has ended", () => {
-    for (const type of ["interrupt", "break", "resume", "end"] as const) {
+    for (const type of ["interrupt", "break", "resume", "checkin", "end"] as const) {
       expect(sessionTransition("ended", type)).toEqual({ allowed: false });
     }
   });
@@ -70,7 +94,7 @@ describe("sessionDurations", () => {
       event("end", 50),
     ];
 
-    expect(sessionDurations(events, START + 90 * MINUTE)).toEqual({
+    expect(sessionDurations(events, START + 90 * MINUTE, LIMITS)).toEqual({
       focusMs: 43 * MINUTE,
       interruptedMs: 2 * MINUTE,
       breakMs: 5 * MINUTE,
@@ -81,7 +105,7 @@ describe("sessionDurations", () => {
   it("measures the current span of a running session up to the given instant", () => {
     const events = [event("start", 0), event("interrupt", 10)];
 
-    expect(sessionDurations(events, START + 15 * MINUTE)).toEqual({
+    expect(sessionDurations(events, START + 15 * MINUTE, LIMITS)).toEqual({
       focusMs: 10 * MINUTE,
       interruptedMs: 5 * MINUTE,
       breakMs: 0,
@@ -92,7 +116,7 @@ describe("sessionDurations", () => {
   it("does not depend on the order the events arrive in", () => {
     const shuffled = [event("end", 20), event("start", 0), event("resume", 8), event("break", 5)];
 
-    expect(sessionDurations(shuffled, START)).toEqual({
+    expect(sessionDurations(shuffled, START, LIMITS)).toEqual({
       focusMs: 17 * MINUTE,
       interruptedMs: 0,
       breakMs: 3 * MINUTE,
@@ -101,7 +125,7 @@ describe("sessionDurations", () => {
   });
 
   it("counts nothing before the session starts", () => {
-    expect(sessionDurations([], START)).toEqual({
+    expect(sessionDurations([], START, LIMITS)).toEqual({
       focusMs: 0,
       interruptedMs: 0,
       breakMs: 0,
@@ -110,7 +134,7 @@ describe("sessionDurations", () => {
   });
 
   it("never measures a negative span when the clock is behind the last event", () => {
-    expect(sessionDurations([event("start", 10)], START)).toEqual({
+    expect(sessionDurations([event("start", 10)], START, LIMITS)).toEqual({
       focusMs: 0,
       interruptedMs: 0,
       breakMs: 0,
@@ -126,7 +150,7 @@ describe("sessionDurations", () => {
       event("interrupt", 25),
     ];
 
-    expect(sessionDurations(events, START + 30 * MINUTE)).toEqual({
+    expect(sessionDurations(events, START + 30 * MINUTE, LIMITS)).toEqual({
       focusMs: 10 * MINUTE,
       interruptedMs: 0,
       breakMs: 0,
@@ -137,10 +161,137 @@ describe("sessionDurations", () => {
   it("keeps the given order for events at the same instant", () => {
     const events = [event("start", 0), event("end", 10), event("interrupt", 10)];
 
-    expect(sessionDurations(events, START + 20 * MINUTE)).toMatchObject({
+    expect(sessionDurations(events, START + 20 * MINUTE, LIMITS)).toMatchObject({
       focusMs: 10 * MINUTE,
       interruptedMs: 0,
       interruptions: 0,
     });
+  });
+});
+
+describe("the focus check-in", () => {
+  it("stops counting focus nobody attested to", () => {
+    // A laptop asleep for eight hours leaves the session in focus the whole time.
+    const timing = sessionTiming([event("start", 0)], START + 480 * MINUTE, LIMITS);
+
+    expect(timing.durations.focusMs).toBe(60 * MINUTE);
+    expect(timing.focusSince).toBe(START);
+    expect(timing.checkInDueAt).toBe(START + 60 * MINUTE);
+  });
+
+  it("counts the whole stretch a check-in attests to", () => {
+    // Answered five minutes after the question, so the gap was real work.
+    const events = [event("start", 0), event("checkin", 65)];
+
+    expect(sessionDurations(events, START + 65 * MINUTE, LIMITS).focusMs).toBe(65 * MINUTE);
+  });
+
+  it("counts only what a late answer claims, and restarts from when it arrived", () => {
+    // Away for seven hours, back at minute 480, keeping the hour already counted and no more.
+    const events = [event("start", 0), event("checkin", 60, 480)];
+    const timing = sessionTiming(events, START + 490 * MINUTE, LIMITS);
+
+    // The hour attested to, plus the ten minutes since the answer landed. The gap between the
+    // two is neither focus nor break: nobody was working through it.
+    expect(timing.durations.focusMs).toBe(70 * MINUTE);
+    expect(timing.focusSince).toBe(START + 480 * MINUTE);
+    expect(timing.checkInDueAt).toBe(START + 540 * MINUTE);
+  });
+
+  it("trims the hour when the work really stopped earlier", () => {
+    const events = [event("start", 0), event("checkin", 20, 480)];
+
+    expect(sessionDurations(events, START + 480 * MINUTE, LIMITS).focusMs).toBe(20 * MINUTE);
+  });
+
+  it("asks again an hour after the answer, not an hour after the start", () => {
+    const events = [event("start", 0), event("checkin", 65)];
+
+    expect(sessionTiming(events, START + 70 * MINUTE, LIMITS).checkInDueAt).toBe(
+      START + 125 * MINUTE,
+    );
+  });
+});
+
+describe("a forgotten break", () => {
+  it("ends the sitting where the break began", () => {
+    const events = [event("start", 0), event("break", 25)];
+    const timing = sessionTiming(events, START + 90 * MINUTE, LIMITS);
+
+    expect(timing.abandonedAt).toBe(START + 25 * MINUTE);
+    // The break itself counts for nothing: it was not rest, it was the end of the sitting.
+    expect(timing.durations).toEqual({
+      focusMs: 25 * MINUTE,
+      interruptedMs: 0,
+      breakMs: 0,
+      interruptions: 0,
+    });
+  });
+
+  it("ends an interruption nobody came back from", () => {
+    const events = [event("start", 0), event("interrupt", 25)];
+
+    expect(sessionTiming(events, START + 90 * MINUTE, LIMITS).abandonedAt).toBe(
+      START + 25 * MINUTE,
+    );
+  });
+
+  it("holds a break that is still inside the limit", () => {
+    const events = [event("start", 0), event("break", 25)];
+    const timing = sessionTiming(events, START + 45 * MINUTE, LIMITS);
+
+    expect(timing.abandonedAt).toBeNull();
+    expect(timing.durations.breakMs).toBe(20 * MINUTE);
+  });
+
+  it("does not let a late resume revive the sitting", () => {
+    const events = [event("start", 0), event("break", 25), event("resume", 120)];
+    const timing = sessionTiming(events, START + 180 * MINUTE, LIMITS);
+
+    expect(timing.abandonedAt).toBe(START + 25 * MINUTE);
+    expect(timing.durations.focusMs).toBe(25 * MINUTE);
+  });
+
+  it("leaves an ended session alone however long its last break was", () => {
+    const events = [event("start", 0), event("break", 25), event("end", 25)];
+
+    expect(sessionTiming(events, START + 500 * MINUTE, LIMITS).abandonedAt).toBeNull();
+  });
+});
+
+describe("the suggested break", () => {
+  it("grows with the focus it follows", () => {
+    expect(suggestedBreakMs(20 * MINUTE)).toBe(5 * MINUTE);
+    expect(suggestedBreakMs(25 * MINUTE)).toBe(5 * MINUTE);
+    expect(suggestedBreakMs(40 * MINUTE)).toBe(8 * MINUTE);
+    expect(suggestedBreakMs(50 * MINUTE)).toBe(8 * MINUTE);
+    expect(suggestedBreakMs(90 * MINUTE)).toBe(10 * MINUTE);
+  });
+
+  it("is read from the focus actually worked, so overtime is not taken out of the rest", () => {
+    const events = [event("start", 0), event("break", 40)];
+
+    expect(sessionTiming(events, START + 45 * MINUTE, LIMITS).breakDueAt).toBe(START + 48 * MINUTE);
+  });
+
+  it("counts the whole run of focus, which a check-in splits but does not rest", () => {
+    const events = [event("start", 0), event("checkin", 30), event("break", 45)];
+
+    // Forty-five minutes of work in two stretches earns the forty-five minute break, not the one
+    // the last stretch alone would.
+    expect(sessionTiming(events, START + 50 * MINUTE, LIMITS).breakDueAt).toBe(START + 53 * MINUTE);
+  });
+
+  it("starts the run again after a break, since that is the one thing that rests you", () => {
+    const events = [event("start", 0), event("break", 40), event("resume", 48), event("break", 58)];
+
+    // Ten minutes since coming back, so five again rather than the eight the first break earned.
+    expect(sessionTiming(events, START + 60 * MINUTE, LIMITS).breakDueAt).toBe(START + 63 * MINUTE);
+  });
+
+  it("is offered only while the session is on a break", () => {
+    const events = [event("start", 0), event("interrupt", 40)];
+
+    expect(sessionTiming(events, START + 45 * MINUTE, LIMITS).breakDueAt).toBeNull();
   });
 });

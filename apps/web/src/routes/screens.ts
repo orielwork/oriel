@@ -13,7 +13,6 @@ import {
   Settings,
   Settings2,
   SlidersHorizontal,
-  Sunset,
   Timer,
   Trash2,
 } from "lucide-react";
@@ -29,6 +28,7 @@ export interface ScreenView {
 export interface Screen {
   path: string;
   label: string;
+  headerTitle?: string;
   icon: LucideIcon;
   summary: string;
   views?: ScreenView[];
@@ -36,15 +36,18 @@ export interface Screen {
   viewsInSidebar?: boolean;
   shortcut?: string;
   action?: string;
+  frameless?: boolean;
 }
 
 export const inboxScreen: Screen = {
   path: "/inbox",
   label: "Inbox",
+  headerTitle: "Capture",
   icon: Inbox,
   summary: "Capture anything, then process the oldest first.",
   shortcut: "i",
   action: "New capture",
+  frameless: true,
   views: [
     {
       value: "inbox",
@@ -65,27 +68,22 @@ export const inboxScreen: Screen = {
       icon: Check,
       shortcut: "c",
     },
-    {
-      value: "deleted",
-      label: "Deleted",
-      summary: "Deleted captures and tasks, restorable until retention removes them.",
-      icon: Trash2,
-      shortcut: "x",
-    },
   ],
 };
 
 export const tasksScreen: Screen = {
   path: "/tasks",
-  label: "Tasks",
+  label: "Planned",
+  headerTitle: "Tasks",
   icon: ListChecks,
   summary: "The day's tasks, in the order you plan to do them.",
   shortcut: "t",
   action: "New task",
+  frameless: true,
   views: [
     {
       value: "planned",
-      label: "Today",
+      label: "Planned",
       summary: "The day's tasks, in the order you plan to do them.",
     },
     {
@@ -98,7 +96,7 @@ export const tasksScreen: Screen = {
     {
       value: "done",
       label: "Done",
-      summary: "Tasks you have finished or dropped.",
+      summary: "Tasks you have finished or cancelled.",
       icon: CircleCheck,
       shortcut: "d",
     },
@@ -113,11 +111,32 @@ export const tasksScreen: Screen = {
 };
 
 export const statsScreen: Screen = {
-  path: "/stats",
-  label: "Stats",
+  path: "/activity",
+  label: "Activity",
   icon: ChartColumn,
-  summary: "Daily counts for the range you pick.",
+  summary: "Focus, tasks and captures, day by day.",
   shortcut: "p",
+};
+
+export const trashScreen: Screen = {
+  path: "/trash",
+  label: "Deleted",
+  icon: Trash2,
+  summary: "Deleted captures and tasks, restorable until retention removes them.",
+  shortcut: "x",
+  frameless: true,
+  views: [
+    {
+      value: "captures",
+      label: "Captures",
+      summary: "Deleted captures, newest first.",
+    },
+    {
+      value: "tasks",
+      label: "Tasks",
+      summary: "Deleted tasks, newest first.",
+    },
+  ],
 };
 
 export const focusScreen: Screen = {
@@ -127,15 +146,9 @@ export const focusScreen: Screen = {
   summary: "The active session, and nothing else on the screen.",
   parent: "/tasks",
   shortcut: "f",
-};
-
-export const closeScreen: Screen = {
-  path: "/close",
-  label: "Close",
-  icon: Sunset,
-  summary: "Carry what is left, return the rest, then close the day.",
-  parent: "/tasks",
-  shortcut: "e",
+  // The session and its steps are two panes with a divider between them, so the screen draws its
+  // own frame the way every other split screen does.
+  frameless: true,
 };
 
 export const settingsScreen: Screen = {
@@ -159,6 +172,12 @@ export const settingsScreen: Screen = {
       icon: Palette,
     },
     {
+      value: "focus",
+      label: "Focus",
+      summary: "How long the ring runs, and when a session asks whether you are still there.",
+      icon: Timer,
+    },
+    {
       value: "workspace",
       label: "Workspace",
       summary: "The workspace name, its day and how long records are kept.",
@@ -173,13 +192,13 @@ export const settingsScreen: Screen = {
   ],
 };
 
-export const navScreens: Screen[] = [inboxScreen, tasksScreen, statsScreen];
+export const navScreens: Screen[] = [inboxScreen, tasksScreen, trashScreen, statsScreen];
 
 export const screens: Screen[] = [
   inboxScreen,
   tasksScreen,
+  trashScreen,
   focusScreen,
-  closeScreen,
   statsScreen,
   settingsScreen,
 ];
@@ -197,41 +216,7 @@ export const navViews: NavTarget[] = [
   ...viewTargets(inboxScreen),
   ...viewTargets(tasksScreen),
   { screen: focusScreen },
-  { screen: closeScreen },
 ];
-
-export interface PaletteTarget {
-  key: string;
-  label: string;
-  path: string;
-  icon?: LucideIcon | undefined;
-}
-
-export function paletteTargets(): PaletteTarget[] {
-  const targets: PaletteTarget[] = [];
-  const seen = new Set<string>();
-  const add = (target: PaletteTarget) => {
-    const id = `${target.label}\u0000${target.path}`;
-    if (seen.has(id)) {
-      return;
-    }
-    seen.add(id);
-    targets.push(target);
-  };
-
-  for (const screen of screens) {
-    add({ key: screen.path, label: screen.label, path: screen.path, icon: screen.icon });
-    for (const view of screen.views ?? []) {
-      add({
-        key: `${screen.path}:${view.value}`,
-        label: view.label,
-        path: viewPath(screen, view),
-        icon: view.icon,
-      });
-    }
-  }
-  return targets;
-}
 
 export function screenView(screen: Screen, value: string | null): ScreenView | undefined {
   return screen.views?.find((view) => view.value === value) ?? screen.views?.[0];

@@ -3,7 +3,7 @@ import type { Shortcut } from "@/lib/shortcuts";
 
 const typingTags = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 
-export function useShortcut({ key, mod = false }: Shortcut, handler: () => void): void {
+export function useShortcut({ key }: Shortcut, handler: () => void): void {
   const latest = useRef(handler);
 
   useEffect(() => {
@@ -15,7 +15,7 @@ export function useShortcut({ key, mod = false }: Shortcut, handler: () => void)
       if (event.key.toLowerCase() !== key || event.altKey) {
         return;
       }
-      if (mod !== (event.metaKey || event.ctrlKey)) {
+      if (event.metaKey || event.ctrlKey) {
         return;
       }
       const target = event.target as HTMLElement | null;
@@ -31,5 +31,5 @@ export function useShortcut({ key, mod = false }: Shortcut, handler: () => void)
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [key, mod]);
+  }, [key]);
 }

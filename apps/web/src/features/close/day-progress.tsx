@@ -1,30 +1,34 @@
-import { useDayProgress } from "./use-day-progress";
+import { useClosePreview } from "./use-close-preview";
 
-const NOTHING_PLANNED = "Nothing planned for today.";
-
-// A day nobody planned is not a day nobody achieved anything in, so it reports no fraction at all
-// rather than a nought out of nought that reads as a verdict.
 export function DayProgress() {
-  const { data } = useDayProgress();
+  const { data } = useClosePreview();
+  const visible = data !== undefined && data.tasks_planned > 0;
+  const total = data?.tasks_planned ?? 0;
+  const done = Math.min(data?.tasks_done ?? 0, total);
 
-  if (data === undefined) {
+  if (!visible) {
     return null;
   }
 
-  if (data.tasks_planned === 0) {
-    // Only one of the two is ever displayed, so only one is ever announced. The short form is the
-    // same neutral statement: a phone header cannot hold the sentence beside a title and a button.
-    return (
-      <p className="min-w-0 truncate text-xs text-muted-foreground" title={NOTHING_PLANNED}>
-        <span className="hidden sm:inline">{NOTHING_PLANNED}</span>
-        <span className="sm:hidden">Nothing planned</span>
-      </p>
-    );
-  }
-
   return (
-    <p className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">
-      {data.tasks_done} of {data.tasks_planned} done
-    </p>
+    <div className="flex w-full justify-end px-3 py-1 sm:ml-auto sm:max-w-[348px] sm:px-1">
+      <div
+        className="flex w-full items-center gap-0.5 sm:max-w-[300px]"
+        aria-label={`${done} of ${total} done`}
+        role="img"
+      >
+        {Array.from({ length: total }, (_, index) => (
+          <span
+            // biome-ignore lint/suspicious/noArrayIndexKey: segments are positional and never reorder
+            key={index}
+            className={
+              index < done
+                ? "h-1.5 min-w-0 flex-1 rounded-full bg-foreground/25"
+                : "h-1.5 min-w-0 flex-1 rounded-full bg-foreground/8"
+            }
+          />
+        ))}
+      </div>
+    </div>
   );
 }

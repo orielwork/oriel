@@ -42,6 +42,15 @@ export function Providers({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * A window wide enough for a screen's two panes to split. jsdom reports 1024px, which is under
+ * the floor `useSplitPane` holds two 380px panes to, so a test that wants the split has to say
+ * so. Cleared by `vi.unstubAllGlobals()` like the viewport match beside it.
+ */
+export function widenViewport(width = 1600): void {
+  vi.stubGlobal("innerWidth", width);
+}
+
 export function matchViewport(matches: boolean): void {
   vi.stubGlobal(
     "matchMedia",

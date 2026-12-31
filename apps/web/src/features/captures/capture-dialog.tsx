@@ -3,7 +3,16 @@ import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import {
+  Composer,
+  ComposerControls,
+  ComposerEditor,
+  ComposerFooter,
+  ComposerForm,
+  ComposerHeader,
+  ComposerTitle,
+} from "@/components/ui/composer";
+import { AttachMenu, useMarkdownEditor } from "@/components/ui/markdown-editor";
 
 export function CaptureDialog({
   open,
@@ -12,19 +21,26 @@ export function CaptureDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const queryClient = useQueryClient();
+  const editor = useMarkdownEditor({
+    label: "What is on your mind?",
+    placeholder: "Context worth keeping, or type '/' for commands",
+  });
 
   const capture = useMutation({
-    mutationFn: async (value: string) => {
-      const { data, error } = await api.POST("/v1/captures", { body: { text: value } });
+    mutationFn: async (value: { title?: string; text: string }) => {
+      const { data, error } = await api.POST("/v1/captures", { body: value });
       if (error) {
         throw new Error(error.detail ?? "The capture did not save.");
       }
       return data;
     },
     onSuccess: () => {
+      setTitle("");
       setText("");
+      editor.replaceBlocks(editor.document, [{ type: "paragraph" }]);
       onOpenChange(false);
       void queryClient.invalidateQueries({ queryKey: ["captures"] });
     },
@@ -33,55 +49,47 @@ export function CaptureDialog({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const nextTitle = title.trim();
     const value = text.trim();
     if (value !== "" && !capture.isPending) {
-      capture.mutate(value);
+      capture.mutate(nextTitle ? { title: nextTitle, text: value } : { text: value });
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby={undefined}>
-        <div className="flex flex-col gap-1">
-          <DialogTitle>Capture</DialogTitle>
-          <DialogDescription>
-            Write it down now. Deciding what it means happens later, in the inbox.
-          </DialogDescription>
-        </div>
-        <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-          <label htmlFor="capture-text" className="sr-only">
-            What is on your mind?
-          </label>
-          <textarea
-            id="capture-text"
+    <Composer
+      open={open}
+      onOpenChange={onOpenChange}
+      label="Capture"
+      hint="Write it down now. Deciding what it means happens later, in the inbox."
+      busy={capture.isPending}
+    >
+      <ComposerForm onSubmit={handleSubmit}>
+        <ComposerHeader>
+          <ComposerTitle
+            id="capture-title"
+            label="Title"
             autoFocus
-            rows={3}
-            placeholder="What is on your mind?"
-            disabled={capture.isPending}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                event.currentTarget.form?.requestSubmit();
-              }
-            }}
-            className="w-full resize-none rounded-lg border border-input bg-input/30 px-3 py-2 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            placeholder="What is it?"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
           />
-          <div className="flex items-center justify-end gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              size="sm"
-              aria-busy={capture.isPending}
-              disabled={capture.isPending || text.trim() === ""}
-            >
-              Capture
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+        </ComposerHeader>
+        <ComposerEditor editor={editor} onChange={setText} />
+        <ComposerFooter>
+          <ComposerControls>
+            <AttachMenu editor={editor} disabled={capture.isPending} />
+          </ComposerControls>
+          <Button
+            type="submit"
+            size="sm"
+            aria-busy={capture.isPending}
+            disabled={capture.isPending || text.trim() === ""}
+          >
+            Create capture
+          </Button>
+        </ComposerFooter>
+      </ComposerForm>
+    </Composer>
   );
 }

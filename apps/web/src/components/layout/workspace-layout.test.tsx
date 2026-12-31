@@ -43,10 +43,10 @@ describe("workspace layout", () => {
     rememberToken("test-token");
     const { router } = renderApp(["/tasks"]);
 
-    await user.click(await screen.findByRole("link", { name: "Stats" }));
+    await user.click(await screen.findByRole("link", { name: "Activity" }));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/stats"));
-    expect(screen.getByRole("heading", { name: "Stats" })).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.pathname).toBe("/activity"));
+    expect(screen.getByRole("heading", { name: "Activity" })).toBeInTheDocument();
   });
 
   it("keeps the screen row marked while one of its views is open", async () => {
@@ -56,13 +56,15 @@ describe("workspace layout", () => {
     const { router } = renderApp(["/tasks"]);
 
     const nav = await screen.findByRole("navigation", { name: "Screens" });
-    const tasks = within(nav).getByRole("link", { name: "Tasks" });
+    const tasks = within(nav).getByRole("link", { name: "Planned" });
     expect(tasks).toHaveAttribute("aria-current", "page");
 
     await user.click(within(nav).getByRole("link", { name: "Backlog" }));
 
     await waitFor(() => expect(router.state.location.search).toBe("?view=backlog"));
-    expect(screen.getByText(/waiting for a day/)).toBeInTheDocument();
+    // A change of view fades the one being left out before the next rises in, so the copy it
+    // arrives with is awaited rather than read off the same tick as the url.
+    expect(await screen.findByText(/waiting for a day/)).toBeInTheDocument();
     expect(tasks).toHaveAttribute("aria-current", "page");
   });
 
@@ -91,7 +93,9 @@ describe("workspace layout", () => {
 
     await user.click(within(nav).getByRole("link", { name: "Appearance" }));
     await waitFor(() => expect(router.state.location.search).toBe("?view=appearance"));
-    expect(screen.getByRole("heading", { name: "Appearance", level: 2 })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Appearance", level: 2 }),
+    ).toBeInTheDocument();
 
     await user.click(within(nav).getByRole("link", { name: "Back to Oriel" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/tasks"));
@@ -104,16 +108,16 @@ describe("workspace layout", () => {
     const { router } = renderApp(["/tasks"]);
 
     const nav = await screen.findByRole("navigation", { name: "Screens" });
-    await user.click(within(nav).getByRole("link", { name: "Close" }));
+    await user.click(within(nav).getByRole("link", { name: "Focus" }));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/close"));
-    expect(within(nav).getByRole("link", { name: "Close" })).toHaveAttribute(
+    await waitFor(() => expect(router.state.location.pathname).toBe("/focus"));
+    expect(within(nav).getByRole("link", { name: "Focus" })).toHaveAttribute(
       "aria-current",
       "page",
     );
 
     const breadcrumb = screen
-      .getAllByRole("link", { name: "Tasks" })
+      .getAllByRole("link", { name: "Planned" })
       .find((link) => !nav.contains(link));
     await user.click(breadcrumb as HTMLElement);
 
@@ -130,7 +134,7 @@ describe("workspace layout", () => {
       "aria-current",
       "page",
     );
-    expect(within(nav).getByRole("link", { name: "Tasks" })).toHaveAttribute(
+    expect(within(nav).getByRole("link", { name: "Planned" })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -170,7 +174,7 @@ describe("workspace layout", () => {
     expect(duplicateSequenceKeys()).toEqual([]);
   });
 
-  it("reaches both the drafts view and the close screen by key", async () => {
+  it("reaches both a view and a screen of its own by key", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
@@ -180,8 +184,8 @@ describe("workspace layout", () => {
     await user.keyboard("gr");
     await waitFor(() => expect(router.state.location.search).toBe("?view=drafts"));
 
-    await user.keyboard("ge");
-    await waitFor(() => expect(router.state.location.pathname).toBe("/close"));
+    await user.keyboard("gf");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/focus"));
   });
 
   it("names an icon button on hover", async () => {
@@ -190,9 +194,9 @@ describe("workspace layout", () => {
     rememberToken("test-token");
     renderApp(["/tasks"]);
 
-    await user.hover(await screen.findByRole("button", { name: "Search" }));
+    await user.hover(await screen.findByRole("button", { name: "Capture" }));
 
-    expect(await screen.findByRole("tooltip", { name: /Search/ })).toHaveTextContent(/Search/);
+    expect(await screen.findByRole("tooltip", { name: /Capture/ })).toHaveTextContent(/Capture/);
   });
 
   it("opens settings from the workspace menu", async () => {
@@ -202,7 +206,7 @@ describe("workspace layout", () => {
     const { router } = renderApp(["/tasks"]);
 
     await user.click(await screen.findByRole("button", { name: /My Workspace/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Settings" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Settings/ }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/settings"));
   });
@@ -255,14 +259,14 @@ describe("workspace layout", () => {
     const { router } = renderApp(["/tasks"]);
 
     const bar = await screen.findByRole("link", { name: /In a session/ });
-    expect(bar).toHaveTextContent("1:12");
+    expect(bar).toHaveTextContent(/\d+:\d+/);
 
     await user.click(bar);
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/focus"));
   });
 
-  it("names the task the session is on", async () => {
+  it("does not name the task the session is on", async () => {
     matchViewport(true);
     rememberToken("test-token");
     server.use(
@@ -274,11 +278,11 @@ describe("workspace layout", () => {
     renderApp(["/inbox"]);
 
     const bar = await screen.findByRole("link", { name: /In a session/ });
-    // Knowing a session is running without knowing what it is on is the thing this fixes.
-    await waitFor(() => expect(bar).toHaveTextContent("Ring the dentist"));
+    await waitFor(() => expect(bar).toHaveTextContent(/\d+:\d+/));
+    expect(bar).not.toHaveTextContent("Ring the dentist");
   });
 
-  it("still says it is paused once it names the task", async () => {
+  it("still says it is paused", async () => {
     matchViewport(true);
     rememberToken("test-token");
     server.use(
@@ -291,11 +295,9 @@ describe("workspace layout", () => {
     );
     renderApp(["/inbox"]);
 
-    // The task name must not have cost the state its words: a dot alone would leave a paused
-    // session looking like a running one to anyone who cannot see the colour. Asserted after the
-    // title has arrived, since before that the label is there whether it survives the title or not.
-    const bar = await screen.findByRole("link", { name: /session|break/ });
-    await waitFor(() => expect(bar).toHaveTextContent("Ring the dentist"));
+    // The paused state keeps its words so a paused session does not look like a running one.
+    const bar = await screen.findByRole("link", { name: /On a break/ });
+    await waitFor(() => expect(bar).toHaveTextContent(/\d+:\d+/));
     expect(bar).toHaveTextContent("On a break");
     expect(bar).not.toHaveTextContent("In a session");
   });

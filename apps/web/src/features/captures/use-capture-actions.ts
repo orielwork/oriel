@@ -2,7 +2,7 @@ import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-q
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
-import { send } from "@/api/send";
+import { receive, send } from "@/api/send";
 import { type Capture, type CapturePages, type CaptureView, capturesKey } from "./use-captures";
 
 export type Processing = components["schemas"]["CaptureProcessing"];
@@ -202,6 +202,28 @@ export function useDeleteCapture(view: CaptureView) {
       putBack(client, view, dropped);
       toast.error(reason.message);
     },
+    onSettled: () => client.invalidateQueries({ queryKey: ["captures"] }),
+  });
+}
+
+// One bounded request the server owns, not a loop over rows: the count it answers with is the
+// only record of what moved, and restoring it all would need the token against every id.
+export function useClearProcessedCaptures() {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: () =>
+      receive<components["schemas"]["CapturesCleared"]>(
+        api.POST("/v1/captures/clear-processed", {}),
+        "The processed captures were not cleared.",
+      ),
+    onSuccess: ({ cleared }) =>
+      toast(
+        cleared === 0
+          ? "There was nothing processed to clear."
+          : `${cleared} processed capture${cleared === 1 ? "" : "s"} moved to the trash.`,
+      ),
+    onError: (reason: Error) => toast.error(reason.message),
     onSettled: () => client.invalidateQueries({ queryKey: ["captures"] }),
   });
 }

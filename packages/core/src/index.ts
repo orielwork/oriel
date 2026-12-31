@@ -47,11 +47,13 @@ export type {
   ClosePreview,
   CloseSummary,
   DeleteMutation,
+  EmptiedTrash,
   NewCapture,
   NewSession,
   NewStep,
   NewTask,
   NewTaskDraft,
+  PlannedDay,
   ReplacedDescription,
   Repository,
   RestoreMutation,
@@ -74,6 +76,9 @@ export type {
   WorkspaceChanges,
 } from "@core/repository";
 export {
+  DEFAULT_ABANDON_AFTER_MINUTES,
+  DEFAULT_CHECK_IN_GRACE_MINUTES,
+  DEFAULT_FOCUS_CHECK_IN_MINUTES,
   DEFAULT_PLANNED_FOCUS_MINUTES,
   SESSION_EVENT_TYPES,
   SESSION_STATES,
@@ -81,9 +86,14 @@ export {
   type SessionDurations,
   type SessionEvent,
   type SessionEventType,
+  type SessionLimits,
   type SessionState,
+  type SessionTiming,
   sessionDurations,
+  sessionLimits,
+  sessionTiming,
   sessionTransition,
+  suggestedBreakMs,
 } from "@core/session";
 export { hasIncompleteStep, nextAction, type Step } from "@core/step";
 export {

@@ -1,13 +1,21 @@
-import { ArrowLeft, Flame, Trash2, Undo2, X } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { CircleSlash, Ellipsis, Flame, ListPlus, Trash2, Undo2, WandSparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ViewTransition } from "@/components/layout/view-transition";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Markdown } from "@/components/ui/markdown";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useWorkspace } from "@/features/workspace/use-workspace";
-import { formatMoment, timeAgo } from "@/lib/time";
-import { inboxHref } from "./capture-href";
+
+import { AddToTaskDialog } from "./add-to-task-dialog";
+import { CaptureActionsSkeleton, CaptureDetailSkeleton } from "./capture-skeleton";
+import { LinkPreview } from "./link-preview";
 import { ProcessDialog } from "./process-dialog";
 import { useCapture } from "./use-capture";
 import {
@@ -19,88 +27,73 @@ import {
 } from "./use-capture-actions";
 import { type Capture, type CaptureView, canReopen } from "./use-captures";
 
-const viewLabels: Record<CaptureView, string> = {
-  inbox: "Inbox",
-  older: "Older",
-  processed: "Processed",
-  deleted: "Deleted",
-};
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 border-b py-2 last:border-b-0">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-right text-[13px]">{children}</dd>
-    </div>
-  );
-}
-
-function CaptureBody({ id, view, onGone }: { id: string; view: CaptureView; onGone: () => void }) {
+export function CaptureDetailActions({
+  id,
+  view,
+  onGone,
+}: {
+  id: string;
+  view: CaptureView;
+  onGone: () => void;
+}) {
   const inTrash = view === "deleted";
   const query = useCapture(id, inTrash);
-  const timeZone = useWorkspace().data?.time_zone;
   const process = useProcessCapture(view);
   const reopen = useReopenCapture();
   const remove = useDeleteCapture(view);
   const removeForever = useDeleteCapturePermanently(view);
   const restore = useRestoreCapture(view);
   const [processing, setProcessing] = useState<Capture | null>(null);
+  const [addingToTask, setAddingToTask] = useState<Capture | null>(null);
   const [confirming, setConfirming] = useState<Capture | null>(null);
 
-  if (query.isPending) {
-    return (
-      <div aria-busy className="flex flex-col gap-2">
-        <span className="sr-only">Loading the capture</span>
-        <span aria-hidden className="h-3 w-3/4 animate-pulse rounded-sm bg-muted" />
-        <span aria-hidden className="h-3 w-1/2 animate-pulse rounded-sm bg-muted" />
-      </div>
-    );
-  }
-
-  if (query.isError) {
-    return (
-      <div className="flex flex-col items-start gap-3">
-        <p className="text-sm text-muted-foreground">{query.error.message}</p>
-        <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
-
+  // Two buttons and the menu is what an unprocessed capture carries, which is every row in the
+  // inbox and the only case worth holding room for.
+  if (query.isPending) return <CaptureActionsSkeleton buttons={3} />;
+  if (!query.data) return null;
   const capture = query.data;
+  const unprocessed = capture.processed_at === null;
 
   return (
-    <div className="flex flex-col gap-4">
-      {capture.title === null ? null : <h2 className="text-sm font-medium">{capture.title}</h2>}
-      <p className="text-sm break-words whitespace-pre-wrap">{capture.text}</p>
-
-      {/* Opened from the trash the record is a tombstone, so it answers for the same two actions
-          the row does and not for the ones that only make sense on a live capture. */}
-      <div className="flex flex-wrap gap-2">
-        {inTrash ? (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              restore.mutate(capture.id);
-              onGone();
-            }}
-          >
-            <Undo2 />
-            Restore
-          </Button>
-        ) : (
-          <>
-            {capture.processed_at === null ? (
-              <Button variant="outline" size="sm" onClick={() => setProcessing(capture)}>
-                Process
-              </Button>
-            ) : null}
-            {canReopen(capture) ? (
+    <>
+      <div className="flex items-center gap-1">
+        {unprocessed && !inTrash ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
               <Button
-                variant="outline"
-                size="sm"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Create task"
+                onClick={() => setProcessing(capture)}
+              >
+                <WandSparkles className="text-muted-foreground" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Create task</TooltipContent>
+          </Tooltip>
+        ) : null}
+        {unprocessed && !inTrash ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Add to task"
+                onClick={() => setAddingToTask(capture)}
+              >
+                <ListPlus className="text-muted-foreground" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Add to task</TooltipContent>
+          </Tooltip>
+        ) : null}
+        {canReopen(capture) && !inTrash ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Reopen"
                 aria-busy={reopen.isPending}
                 disabled={reopen.isPending}
                 onClick={() => {
@@ -108,66 +101,95 @@ function CaptureBody({ id, view, onGone }: { id: string; view: CaptureView; onGo
                   onGone();
                 }}
               >
-                <Undo2 />
-                Reopen
+                <Undo2 className="text-muted-foreground" />
               </Button>
-            ) : null}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                remove.mutate(capture.id);
-                onGone();
-              }}
-            >
-              <Trash2 />
-              Delete
-            </Button>
-          </>
-        )}
-        <Button variant="ghost" size="sm" onClick={() => setConfirming(capture)}>
-          <Flame />
-          Delete permanently
-        </Button>
-      </div>
+            </TooltipTrigger>
+            <TooltipContent>Reopen</TooltipContent>
+          </Tooltip>
+        ) : null}
+        {inTrash ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Restore"
+                onClick={() => {
+                  restore.mutate(capture.id);
+                  onGone();
+                }}
+              >
+                <Undo2 className="text-muted-foreground" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Restore</TooltipContent>
+          </Tooltip>
+        ) : null}
 
-      <dl className="flex flex-col">
-        <Field label="Captured">
-          <span title={formatMoment(capture.created_at, timeZone)}>
-            {timeAgo(capture.created_at)}
-          </span>
-        </Field>
-        <Field label="Source">{capture.source}</Field>
-        {capture.processed_at === null ? null : (
-          <Field label="Processed">{timeAgo(capture.processed_at)}</Field>
-        )}
-      </dl>
-
-      {capture.links.length > 0 ? (
-        <div className="flex flex-col gap-1">
-          <h3 className="text-xs text-muted-foreground">Links</h3>
-          <ul className="flex flex-col gap-1">
-            {capture.links.map((link) => (
-              <li key={link}>
-                <a
-                  href={link}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-[13px] break-all underline underline-offset-4 hover:text-primary"
+        <DropdownMenu>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="More actions">
+                  <Ellipsis className="text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent>More actions</TooltipContent>
+          </Tooltip>
+          <DropdownMenuContent align="end">
+            {inTrash ? (
+              <DropdownMenuItem variant="destructive" onSelect={() => setConfirming(capture)}>
+                <Flame />
+                Delete permanently
+              </DropdownMenuItem>
+            ) : (
+              <>
+                {unprocessed ? (
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      process.mutate({ id: capture.id, processing: { tasks: [] } });
+                      onGone();
+                    }}
+                  >
+                    <CircleSlash />
+                    Not relevant
+                  </DropdownMenuItem>
+                ) : null}
+                {unprocessed ? <DropdownMenuSeparator /> : null}
+                <DropdownMenuItem
+                  variant="destructive"
+                  onSelect={() => {
+                    remove.mutate(capture.id);
+                    onGone();
+                  }}
                 >
-                  {link}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+                  <Trash2 />
+                  Delete to trash
+                </DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onSelect={() => setConfirming(capture)}>
+                  <Flame />
+                  Delete permanently
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
 
       <ProcessDialog
         capture={processing}
         onClose={() => setProcessing(null)}
         onProcess={(subject, body) => {
           process.mutate({ id: subject.id, processing: body });
+          onGone();
+        }}
+      />
+      <AddToTaskDialog
+        capture={addingToTask}
+        onClose={() => setAddingToTask(null)}
+        onAdd={(subject, taskId, description) => {
+          process.mutate({ id: subject.id, processing: { task_id: taskId, description } });
           onGone();
         }}
       />
@@ -189,101 +211,71 @@ function CaptureBody({ id, view, onGone }: { id: string; view: CaptureView; onGo
           }
         }}
       >
-        <p className="line-clamp-3 break-words text-foreground">
-          {confirming?.title ?? confirming?.text}
-        </p>
         <p>This capture and its stored payload go now. There is no undo and no trash.</p>
       </ConfirmDialog>
-    </div>
+    </>
   );
 }
 
-export function CaptureSheet({ id, view }: { id: string | null; view: CaptureView }) {
-  const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const q = params.get("q")?.trim() || undefined;
-  const shown = useRef<string | null>(null);
-  const openedFrom = useRef<HTMLElement | null>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const wasOpen = useRef(false);
-  // Radix hands focus back to a DialogTrigger, and a row link opens this sheet instead.
-  if (id !== null && !wasOpen.current) {
-    openedFrom.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+export function CaptureBody({
+  id,
+  view,
+  onGone,
+}: {
+  id: string;
+  view: CaptureView;
+  onGone?: (() => void) | undefined;
+}) {
+  const inTrash = view === "deleted";
+  const query = useCapture(id, inTrash);
+
+  useEffect(() => {
+    if (!query.isError) return;
+    const message = query.error.message.toLowerCase();
+    if (message.includes("does not exist") || message.includes("not found")) {
+      onGone?.();
+    }
+  }, [query.isError, query.error, onGone]);
+
+  // The record and what the pane currently is are one identity, so opening another capture and
+  // resolving from the skeleton are the same movement in the same pane.
+  if (query.isPending) {
+    return (
+      <ViewTransition id={id} state="loading">
+        <CaptureDetailSkeleton />
+      </ViewTransition>
+    );
   }
-  wasOpen.current = id !== null;
-  if (id !== null) {
-    shown.current = id;
-  }
-  const subject = shown.current;
-  const close = () => navigate(inboxHref(view, undefined, q), { replace: true });
 
-  return (
-    <Dialog
-      open={id !== null}
-      onOpenChange={(open) => {
-        if (!open) {
-          close();
-        }
-      }}
-    >
-      {subject === null ? null : (
-        <DialogContent
-          key={subject}
-          ref={panel}
-          tabIndex={-1}
-          variant="sheet"
-          aria-describedby={undefined}
-          // A tooltip on the first control would open with it and swallow the first Escape.
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            panel.current?.focus();
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            openedFrom.current?.focus();
-          }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <DialogTitle>Capture</DialogTitle>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <DialogClose asChild>
-                  <Button variant="ghost" size="icon-sm" aria-label="Close">
-                    <X className="text-muted-foreground" />
-                  </Button>
-                </DialogClose>
-              </TooltipTrigger>
-              <TooltipContent>Close</TooltipContent>
-            </Tooltip>
-          </div>
-          <CaptureBody id={subject} view={view} onGone={close} />
-        </DialogContent>
-      )}
-    </Dialog>
-  );
-}
-
-export function CapturePage({ id, view }: { id: string; view: CaptureView }) {
-  const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const q = params.get("q")?.trim() || undefined;
-
-  return (
-    <div className="flex flex-col gap-4 p-2">
-      <div className="flex items-center">
-        <Button variant="ghost" size="sm" asChild>
-          <Link to={inboxHref(view, undefined, q)}>
-            <ArrowLeft />
-            {viewLabels[view]}
-          </Link>
+  if (query.isError) {
+    const message = query.error.message.toLowerCase();
+    if (onGone && (message.includes("does not exist") || message.includes("not found"))) {
+      return null;
+    }
+    return (
+      <ViewTransition id={id} state="error" className="items-start gap-3">
+        <p className="text-sm text-muted-foreground">{query.error.message}</p>
+        <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+          Try again
         </Button>
-      </div>
-      <CaptureBody
-        id={id}
-        view={view}
-        onGone={() => navigate(inboxHref(view, undefined, q), { replace: true })}
-      />
-    </div>
+      </ViewTransition>
+    );
+  }
+
+  const capture = query.data;
+
+  return (
+    <ViewTransition id={id} state="ready" className="gap-4">
+      {capture.title === null ? null : <h2 className="text-2xl font-bold">{capture.title}</h2>}
+      <Markdown>{capture.text}</Markdown>
+
+      {capture.links.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          {capture.links.map((link) => (
+            <LinkPreview key={link} url={link} />
+          ))}
+        </div>
+      ) : null}
+    </ViewTransition>
   );
 }

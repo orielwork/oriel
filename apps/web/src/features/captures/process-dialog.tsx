@@ -1,50 +1,82 @@
-import { type FormEvent, useRef, useState } from "react";
+import { CircleCheck, CornerDownRight, X } from "lucide-react";
+import { type FormEvent, type RefObject, useEffect, useRef, useState } from "react";
 import type { components } from "@/api/schema";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import type { Task } from "@/features/tasks/use-tasks";
-import { TaskDescription, TaskPicker } from "./task-picker";
+import {
+  Composer,
+  ComposerControls,
+  ComposerEditor,
+  ComposerField,
+  ComposerFooter,
+  ComposerForm,
+  ComposerHeader,
+  ComposerTitle,
+} from "@/components/ui/composer";
+import { DateToken } from "@/components/ui/date-token";
+import { AttachMenu, useMarkdownEditor } from "@/components/ui/markdown-editor";
+import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { type ParkedTask, useSaveDrafts } from "@/features/tasks/use-save-drafts";
+import { useWorkspace } from "@/features/workspace/use-workspace";
+
 import type { Processing } from "./use-capture-actions";
 import type { Capture } from "./use-captures";
 
 type TaskDraft = components["schemas"]["TaskDraft"];
 
+// What the form would park, and how much of it the user had already set aside behind "create
+// more". The second decides whether closing rescues anything at all.
+interface Holding {
+  tasks: ParkedTask[];
+  collected: number;
+}
+
 // The processing route caps one capture's tasks, and the whole batch is refused past it.
 const MAX_TASKS = 200;
 
-interface ProcessFormProps {
+// A collector's title names the thing, and where there is none the form asks rather than guesses.
+// The text is the context either way, and it is carried over whole: splitting a first line off it
+// produced a name out of a sentence fragment and tore the body in half to do it.
+function prefill(capture: Capture): { title: string; description: string } {
+  return { title: capture.title?.trim() ?? "", description: capture.text.trim() };
+}
+
+function ProcessForm({
+  capture,
+  onProcess,
+  onAbandon,
+  onPark,
+}: {
   capture: Capture;
   onProcess: (processing: Processing) => void;
-  onCancel: () => void;
-}
-
-// A collector's title names the thing and the text is all context. Without one the first line
-// is the closest thing to a name, so it becomes the title and only the rest is context.
-function prefill(capture: Capture): { title: string; description: string } {
-  const text = capture.text.trim();
-  if (capture.title !== null) {
-    return { title: capture.title, description: text };
-  }
-  const [first = "", ...rest] = text.split("\n");
-  return { title: first, description: rest.join("\n").trim() };
-}
-
-function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
+  onAbandon: RefObject<(() => Holding) | null>;
+  onPark: () => void;
+}) {
   const [{ title: initialTitle, description: initialDescription }] = useState(() =>
     prefill(capture),
   );
   const [title, setTitle] = useState(initialTitle);
   const [description, setDescription] = useState(initialDescription);
   const [firstStep, setFirstStep] = useState("");
+  const [deadline, setDeadline] = useState<string | null>(null);
   const [alreadyDone, setAlreadyDone] = useState(false);
   const [createMore, setCreateMore] = useState(false);
   const [queued, setQueued] = useState<{ key: number; draft: TaskDraft }[]>([]);
-  const [picking, setPicking] = useState(false);
-  const [chosen, setChosen] = useState<Task | null>(null);
   const stepInput = useRef<HTMLInputElement>(null);
   const nextKey = useRef(0);
+  const today = useWorkspace().data?.current_day;
+  const editor = useMarkdownEditor({
+    label: "Description",
+    placeholder: "Context worth keeping, or type '/' for commands",
+  });
+
+  // The capture arrives as markdown and the editor only takes blocks, so the text it is seeded
+  // with is parsed on opening rather than held as a second copy of the description.
+  useEffect(() => {
+    if (initialDescription !== "") {
+      editor.replaceBlocks(editor.document, editor.tryParseMarkdownToBlocks(initialDescription));
+    }
+  }, [editor, initialDescription]);
 
   const name = title.trim();
   const step = firstStep.trim();
@@ -54,9 +86,6 @@ function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
   const started = name !== "" || step !== "" || body !== "";
   const full = queued.length >= MAX_TASKS;
   const pending = queued.length + (ready && !full ? 1 : 0);
-  // An emptied form after "save and add another" is not a task being written, so the browser
-  // must stop demanding a first step or it blocks the submit that sends what is already held.
-  const writing = queued.length === 0 || started;
   // Submitting past a half-written task would drop it without saying so.
   const blocked = pending === 0 || (started && (!ready || full));
 
@@ -65,15 +94,63 @@ function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
       title: name,
       ...(body === "" ? {} : { description: body }),
       ...(step === "" ? {} : { first_step: step }),
+      ...(deadline === null ? {} : { deadline }),
       ...(alreadyDone ? { already_done: true } : {}),
     };
   }
+
+  // Finished work has no plan to make, so the tick takes the step away rather than leaving one
+  // in a field it has just disabled.
+  function markDone(done: boolean) {
+    setAlreadyDone(done);
+    if (done) {
+      setFirstStep("");
+    }
+  }
+
+  // Everything the form is holding: the tasks already set aside, and the one being written if it
+  // has a name. A task cannot be parked without one, so this is also what decides whether the
+  // button is offered.
+  function parked(): ParkedTask[] {
+    return [
+      ...queued.map((entry) => ({
+        title: entry.draft.title,
+        ...(entry.draft.description == null ? {} : { description: entry.draft.description }),
+        ...(entry.draft.first_step === undefined ? {} : { first_step: entry.draft.first_step }),
+        ...(entry.draft.deadline == null ? {} : { deadline: entry.draft.deadline }),
+        ...(entry.draft.already_done === true ? { already_done: true } : {}),
+      })),
+      ...(name === ""
+        ? []
+        : [
+            {
+              title: name,
+              ...(body === "" ? {} : { description: body }),
+              ...(step === "" ? {} : { first_step: step }),
+              ...(deadline === null ? {} : { deadline }),
+              ...(alreadyDone ? { already_done: true } : {}),
+            },
+          ]),
+    ];
+  }
+
+  // The form reports what it is holding and the dialog does the writing: this component unmounts
+  // the moment the dialog closes, and react-query drops an unmounted observer's callbacks, so a
+  // save started from here would go through with nothing to say it had.
+  useEffect(() => {
+    onAbandon.current = () => ({ tasks: parked(), collected: queued.length });
+    return () => {
+      onAbandon.current = null;
+    };
+  });
 
   function clear() {
     setTitle("");
     setDescription("");
     setFirstStep("");
+    setDeadline(null);
     setAlreadyDone(false);
+    editor.replaceBlocks(editor.document, [{ type: "paragraph" }]);
     stepInput.current?.focus();
   }
 
@@ -96,126 +173,103 @@ function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
     onProcess({ tasks: ready && !full ? [...held, current()] : held });
   }
 
-  const heading = (
-    <div className="flex flex-col gap-1">
-      <DialogTitle>Process</DialogTitle>
-      <DialogDescription className="max-h-28 overflow-y-auto whitespace-pre-wrap">
-        {capture.text}
-      </DialogDescription>
-    </div>
-  );
-
-  if (chosen !== null) {
-    return (
-      <>
-        {heading}
-        <TaskDescription
-          task={chosen}
-          text={capture.text}
-          onBack={() => setChosen(null)}
-          onSave={(written) => onProcess({ task_id: chosen.id, description: written })}
-        />
-      </>
-    );
-  }
-
-  if (picking) {
-    return (
-      <>
-        {heading}
-        <TaskPicker onPick={setChosen} onCancel={() => setPicking(false)} />
-      </>
-    );
-  }
-
   return (
-    <>
-      {heading}
+    <ComposerForm onSubmit={handleSubmit}>
+      <ComposerHeader
+        actions={
+          parked().length === 0 ? null : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="text-muted-foreground"
+              onClick={onPark}
+            >
+              Save as draft
+            </Button>
+          )
+        }
+      >
+        <ComposerTitle
+          id="process-title"
+          label="Task"
+          autoFocus={initialTitle === ""}
+          placeholder="What is it?"
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+        />
+      </ComposerHeader>
 
       {queued.length === 0 ? null : (
         <ul
           aria-label="Tasks to create"
-          className="flex max-h-28 flex-col gap-1 overflow-y-auto border-t pt-3"
+          className="flex max-h-16 shrink-0 flex-wrap gap-1 overflow-y-auto"
         >
           {queued.map((entry) => (
-            <li key={entry.key} className="flex items-center justify-between gap-2 text-[13px]">
-              <span className="truncate">{entry.draft.title}</span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                aria-label={`Remove ${entry.draft.title}`}
-                onClick={() => setQueued(queued.filter((held) => held.key !== entry.key))}
-              >
-                Remove
-              </Button>
+            <li key={entry.key}>
+              <span className="inline-flex max-w-56 items-center gap-1 rounded-md border bg-muted/40 py-0.5 pr-0.5 pl-2 text-xs">
+                <span className="truncate">{entry.draft.title}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`Remove ${entry.draft.title}`}
+                  onClick={() => setQueued(queued.filter((held) => held.key !== entry.key))}
+                >
+                  <X className="text-muted-foreground" />
+                </Button>
+              </span>
             </li>
           ))}
         </ul>
       )}
 
-      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="process-first-step" className="text-[13px] font-medium">
-            First step{alreadyDone ? " (not needed)" : ""}
+      <ComposerEditor editor={editor} onChange={setDescription} />
+
+      <ComposerField
+        id="process-first-step"
+        label="First step"
+        ref={stepInput}
+        autoFocus={initialTitle !== ""}
+        icon={<CornerDownRight className="size-4 text-muted-foreground" />}
+        placeholder={alreadyDone ? "Nothing left to do" : "The very next step you can take"}
+        disabled={alreadyDone}
+        value={firstStep}
+        onChange={(event) => setFirstStep(event.target.value)}
+      />
+
+      <ComposerFooter>
+        <ComposerControls>
+          <AttachMenu editor={editor} />
+          <DateToken label="Deadline" value={deadline} onChange={setDeadline} today={today} />
+          {/* A toggle, not a token: it keeps its size and takes a fill when it is on, where the
+              deadline grows because it has a date to show and this has nothing to say. */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant={alreadyDone ? "secondary" : "ghost"}
+                size="icon-sm"
+                aria-pressed={alreadyDone}
+                aria-label="Already done"
+                onClick={() => markDone(!alreadyDone)}
+              >
+                <CircleCheck
+                  className={alreadyDone ? "text-foreground" : "text-muted-foreground"}
+                />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Already done</TooltipContent>
+          </Tooltip>
+        </ComposerControls>
+        <div className="flex items-center gap-3">
+          <label
+            htmlFor="process-create-more"
+            className="flex items-center gap-2 text-xs text-muted-foreground"
+          >
+            <Switch id="process-create-more" checked={createMore} onCheckedChange={setCreateMore} />
+            Create more
           </label>
-          <Input
-            id="process-first-step"
-            ref={stepInput}
-            autoFocus
-            required={!alreadyDone && writing}
-            value={firstStep}
-            placeholder={alreadyDone ? "Nothing left to do" : "The very next step you can take"}
-            onChange={(event) => setFirstStep(event.target.value)}
-          />
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="process-title" className="text-[13px] font-medium">
-            Task
-          </label>
-          <Input
-            id="process-title"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="process-description" className="text-[13px] font-medium">
-            Description
-          </label>
-          <Textarea
-            id="process-description"
-            rows={3}
-            value={description}
-            placeholder="Context worth keeping"
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </div>
-
-        <label className="flex items-center gap-2 text-[13px]">
-          <input
-            type="checkbox"
-            checked={alreadyDone}
-            onChange={(event) => setAlreadyDone(event.target.checked)}
-          />
-          Already done
-        </label>
-
-        <label className="flex items-center gap-2 text-[13px]">
-          <input
-            type="checkbox"
-            checked={createMore}
-            onChange={(event) => setCreateMore(event.target.checked)}
-          />
-          Create more
-        </label>
-
-        <div className="flex items-center justify-end gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
-            Cancel
-          </Button>
           <Button type="submit" size="sm" disabled={blocked}>
             {createMore && ready
               ? "Save and add another"
@@ -226,72 +280,70 @@ function ProcessForm({ capture, onProcess, onCancel }: ProcessFormProps) {
                   : "Create task"}
           </Button>
         </div>
-      </form>
-
-      <div className="flex flex-col gap-2 border-t pt-3">
-        <p className="text-xs text-muted-foreground">
-          {queued.length === 0
-            ? "Belongs to something already, or nothing to do?"
-            : "Remove the held tasks to take either of these."}
-        </p>
-        {/* Both of these create no task, so they would throw held work away without saying so. */}
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={queued.length > 0}
-            onClick={() => setPicking(true)}
-          >
-            Add to a task
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={queued.length > 0}
-            onClick={() => onProcess({ tasks: [] })}
-          >
-            Not relevant
-          </Button>
-        </div>
-      </div>
-    </>
+      </ComposerFooter>
+    </ComposerForm>
   );
 }
 
-interface ProcessDialogProps {
+export function ProcessDialog({
+  capture,
+  onProcess,
+  onClose,
+}: {
   capture: Capture | null;
   onProcess: (capture: Capture, processing: Processing) => void;
   onClose: () => void;
-}
-
-export function ProcessDialog({ capture, onProcess, onClose }: ProcessDialogProps) {
+}) {
   const shown = useRef<Capture | null>(null);
   if (capture !== null) {
     shown.current = capture;
   }
   const subject = shown.current;
+  const drafts = useSaveDrafts();
+  const abandon = useRef<(() => Holding) | null>(null);
+  const save = (holding: Holding) => {
+    if (holding.tasks.length > 0) {
+      drafts.mutate({ tasks: holding.tasks, also: "The capture is still in your inbox." });
+    }
+    onClose();
+  };
+  const park = () => save(abandon.current?.() ?? { tasks: [], collected: 0 });
+  // Closing rescues only what "create more" has already banked. One task half-written is the
+  // same as closing any other form, but a task you pressed Save and add another on reads as put
+  // away, and it only ever lived in memory until the one process request went.
+  const close = () => {
+    const holding = abandon.current?.() ?? { tasks: [], collected: 0 };
+    if (holding.collected > 0) {
+      save(holding);
+    } else {
+      onClose();
+    }
+  };
 
   return (
-    <Dialog
+    <Composer
       open={capture !== null}
       onOpenChange={(open) => {
         if (!open) {
-          onClose();
+          close();
         }
       }}
+      label="Create task"
+      hint="Name the work and write the very next step. The day and the cue come later."
+      variant="form"
     >
       {subject === null ? null : (
-        <DialogContent key={subject.id} className="max-w-xl">
-          <ProcessForm
-            capture={subject}
-            onCancel={onClose}
-            onProcess={(processing) => {
-              onClose();
-              onProcess(subject, processing);
-            }}
-          />
-        </DialogContent>
+        <ProcessForm
+          key={subject.id}
+          capture={subject}
+          onAbandon={abandon}
+          onPark={park}
+          onProcess={(processing) => {
+            onClose();
+            onProcess(subject, processing);
+          }}
+        />
       )}
-    </Dialog>
+    </Composer>
   );
 }

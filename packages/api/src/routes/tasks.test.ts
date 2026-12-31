@@ -1,5 +1,6 @@
 import { createApp } from "@api/app";
 import { authorized, TEST_NOW, testAdapters } from "@api/testing";
+import { DAY_MS } from "@oriel/core";
 import { beforeEach, describe, expect, it } from "vitest";
 
 const TASK_ID = "0193c0de-0000-7000-8000-0000000000bb";
@@ -200,7 +201,6 @@ describe("GET /v1/tasks", () => {
     const first = await created({ title: "First", planned_for: TODAY });
     const second = await created({ title: "Second", planned_for: TODAY });
     await created({ title: "Tomorrow", planned_for: "2026-12-20" });
-    await created({ title: "Yesterday", planned_for: "2026-12-18" });
     await created({ title: "Unplanned" });
     const done = await created({ title: "Done", planned_for: TODAY });
     await taskAction(done.id, "complete");
@@ -224,16 +224,43 @@ describe("GET /v1/tasks", () => {
     now = TEST_NOW;
     const unplanned = await created({ title: "Unplanned" });
     now = TEST_NOW + 1000;
-    await created({ title: "Future", planned_for: "2026-12-20" });
-    now = TEST_NOW + 2000;
-    const past = await created({ title: "Past", planned_for: "2026-12-18" });
-    await created({ title: "Today", planned_for: TODAY });
+    const past = await created({ title: "Past", planned_for: TODAY });
+    // A day passing is the only way a task comes to be planned for one that has gone, now that
+    // writing such a day is refused.
+    now = TEST_NOW + DAY_MS;
+    await created({ title: "Future", planned_for: "2026-12-21" });
+    await created({ title: "Today", planned_for: "2026-12-20" });
 
     const res = await app.request("/v1/tasks?view=backlog", authorized());
     await expect(res.json()).resolves.toMatchObject({
       tasks: [{ id: past.id }, { id: unplanned.id }],
       next_cursor: null,
     });
+  });
+
+  it("leaves a day's open tasks behind in the backlog once the day has passed", async () => {
+    const leftover = await created({ title: "Leftover", planned_for: TODAY });
+    now = TEST_NOW + DAY_MS;
+
+    // The planned view answers for the day asked about, so yesterday's leftovers are not in it.
+    await expect(
+      (await app.request("/v1/tasks?view=planned", authorized())).json(),
+    ).resolves.toMatchObject({ tasks: [] });
+    // They are in the backlog instead, still carrying the day they were planned for until a
+    // close either moves them on or sends them back.
+    await expect(
+      (await app.request("/v1/tasks?view=backlog", authorized())).json(),
+    ).resolves.toMatchObject({ tasks: [{ id: leftover.id, planned_for: TODAY }] });
+  });
+
+  it("refuses a plan for a day that has passed, on create and on edit", async () => {
+    const task = await created({ title: "Later", planned_for: TODAY });
+    now = TEST_NOW + DAY_MS;
+
+    expect((await patchTask(task.id, { planned_for: TODAY })).status).toBe(400);
+    expect((await createTask({ title: "Backdated", planned_for: TODAY })).status).toBe(400);
+    // Clearing a plan is always allowed, whatever day the task was on.
+    expect((await patchTask(task.id, { planned_for: null })).status).toBe(200);
   });
 
   it("lists done and dropped tasks most recently changed first", async () => {
@@ -328,6 +355,64 @@ describe("GET /v1/tasks", () => {
     const res = await app.request(`/v1/tasks?${query}`, authorized());
 
     expect(res.status).toBe(400);
+  });
+});
+
+describe("GET /v1/tasks/planned-days", () => {
+  const plannedDays = (from: string, to: string) =>
+    app.request(`/v1/tasks/planned-days?from=${from}&to=${to}`, authorized());
+
+  it("counts the tasks on each day that holds any, oldest first", async () => {
+    await created({ title: "One", planned_for: TODAY });
+    await created({ title: "Two", planned_for: TODAY });
+    await created({ title: "Later", planned_for: "2026-12-24" });
+    // Unplanned, so it belongs to no day and must not appear anywhere in the answer.
+    await created({ title: "Someday" });
+
+    const res = await plannedDays("2026-12-01", "2026-12-31");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      days: [
+        { day: TODAY, tasks: 2 },
+        { day: "2026-12-24", tasks: 1 },
+      ],
+    });
+  });
+
+  it("leaves out the days outside the range and the records in the trash", async () => {
+    await created({ title: "Inside", planned_for: TODAY });
+    const outside = await created({ title: "Outside", planned_for: "2027-02-02" });
+    const binned = await created({ title: "Binned", planned_for: "2026-12-20" });
+    expect(
+      (await app.request(`/v1/tasks/${binned.id}`, authorized({ method: "DELETE" }))).status,
+    ).toBe(204);
+
+    const res = await plannedDays("2026-12-01", "2026-12-31");
+    expect(await res.json()).toEqual({ days: [{ day: TODAY, tasks: 1 }] });
+    expect(outside.id).toBeDefined();
+  });
+
+  it("stops counting a day once its work is finished, so a marked day never opens empty", async () => {
+    const done = await created({ title: "Will finish", planned_for: TODAY });
+    const open = await created({ title: "Still open", planned_for: TODAY });
+
+    await taskAction(done.id, "complete");
+    await expect((await plannedDays(TODAY, TODAY)).json()).resolves.toEqual({
+      days: [{ day: TODAY, tasks: 1 }],
+    });
+
+    await taskAction(open.id, "complete");
+    await expect((await plannedDays(TODAY, TODAY)).json()).resolves.toEqual({ days: [] });
+  });
+
+  it("refuses a backwards range and one wider than a year", async () => {
+    expect((await plannedDays("2026-12-31", "2026-12-01")).status).toBe(400);
+    expect((await plannedDays("2026-01-01", "2027-12-31")).status).toBe(400);
+  });
+
+  // The path sits where a task id would, so the static route has to win the match.
+  it("is not read as a task id", async () => {
+    expect((await plannedDays(TODAY, TODAY)).status).toBe(200);
   });
 });
 

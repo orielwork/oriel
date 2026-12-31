@@ -24,12 +24,12 @@ export function pagedTasks(pages: TaskPages | undefined): Task[] {
   return pages?.pages.flatMap((page) => page.tasks) ?? [];
 }
 
-export function useTasks(view: TaskView, date?: string) {
+export function useTasks(view: TaskView, date?: string, enabled = true) {
   const { token } = useAuth();
 
   return useInfiniteQuery({
     queryKey: tasksKey(view, date),
-    enabled: token !== null,
+    enabled: token !== null && enabled,
     initialPageParam: null as string | null,
     getNextPageParam: (page: TaskPage) => page.next_cursor,
     queryFn: async ({ pageParam }) => {

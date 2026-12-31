@@ -5,7 +5,7 @@ import type { components } from "@/api/schema";
 type Capture = components["schemas"]["Capture"];
 type Task = components["schemas"]["Task"];
 type Step = components["schemas"]["Step"];
-type Session = components["schemas"]["Session"];
+type Session = components["schemas"]["SessionDetail"];
 
 function authorized(request: Request): boolean {
   return request.headers.get("Authorization") === "Bearer test-token";
@@ -90,10 +90,26 @@ const baseSession: Session = {
   deletion_token: null,
   created_at: 0,
   updated_at: 0,
+  events: [],
+  durations: { focus_ms: 0, interrupted_ms: 0, break_ms: 0, interruptions: 0 },
+  focus_since: 0,
+  check_in_due_at: 60 * 60_000,
+  break_due_at: null,
+  abandoned_at: null,
 };
 
+// A session the screen reads as having just started, whatever the clock says: the fixtures are
+// written against a fixed zero and the ring is read from now, so a test that wants a particular
+// phase names the instants it needs rather than inheriting them.
 export function sessionFixture(overrides: Partial<Session> = {}): Session {
-  return { ...baseSession, ...overrides };
+  const now = Date.now();
+  return {
+    ...baseSession,
+    started_at: now,
+    focus_since: now,
+    check_in_due_at: now + 60 * 60_000,
+    ...overrides,
+  };
 }
 
 export const handlers = [
@@ -110,10 +126,21 @@ export const handlers = [
       older_after_days: 30,
       purge_after_days: null,
       payload_retention_days: 30,
+      focus_minutes: 25,
+      focus_check_in_minutes: 60,
+      check_in_grace_minutes: 10,
+      abandon_after_minutes: 30,
       last_purged_at: null,
       created_at: 0,
       updated_at: 0,
     });
+  }),
+
+  http.get("*/v1/stats", ({ request }) => {
+    if (!authorized(request)) {
+      return unauthorized;
+    }
+    return HttpResponse.json({ stats: [] });
   }),
 
   http.get("*/v1/close", ({ request }) => {
@@ -134,6 +161,13 @@ export const handlers = [
       return unauthorized;
     }
     return HttpResponse.json({ captures: [], next_cursor: null });
+  }),
+
+  http.get("*/v1/tasks/planned-days", ({ request }) => {
+    if (!authorized(request)) {
+      return unauthorized;
+    }
+    return HttpResponse.json({ days: [] });
   }),
 
   http.get("*/v1/tasks", ({ request }) => {
@@ -194,6 +228,16 @@ export const handlers = [
     }
     return HttpResponse.json(captureFixture({ id: String(params.id) }));
   }),
+
+  http.post("*/v1/captures/clear-processed", ({ request }) => {
+    if (!authorized(request)) {
+      return unauthorized;
+    }
+    return HttpResponse.json({ cleared: 2, deletion_token: "cleared-token" });
+  }),
+
+  // Link previews ask a third party for a page's metadata, and a test must never reach it.
+  http.get("https://api.microlink.io/", () => HttpResponse.json({ status: "success", data: {} })),
 
   http.get("*/v1/sessions/active", ({ request }) => {
     if (!authorized(request)) {

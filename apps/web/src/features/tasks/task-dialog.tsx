@@ -1,18 +1,34 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { CornerDownRight } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { v7 as uuidv7 } from "uuid";
 import { api } from "@/api/client";
 import { send } from "@/api/send";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import {
+  Composer,
+  ComposerControls,
+  ComposerEditor,
+  ComposerField,
+  ComposerFooter,
+  ComposerForm,
+  ComposerHeader,
+  ComposerTitle,
+} from "@/components/ui/composer";
+import { DateToken } from "@/components/ui/date-token";
+import { AttachMenu, useMarkdownEditor } from "@/components/ui/markdown-editor";
+import { Switch } from "@/components/ui/switch";
+import { useWorkspace } from "@/features/workspace/use-workspace";
 import { invalidateTasks } from "./invalidate";
+import { type ParkedTask, useSaveDrafts } from "./use-save-drafts";
 
 interface Submission {
   id: string;
   title: string;
   first_step: string;
+  description?: string;
+  deadline?: string;
   session: number;
 }
 
@@ -24,11 +40,21 @@ export function TaskDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
   const [firstStep, setFirstStep] = useState("");
+  const [deadline, setDeadline] = useState<string | null>(null);
+  const [createMore, setCreateMore] = useState(false);
   const client = useQueryClient();
+  const drafts = useSaveDrafts();
+  const editor = useMarkdownEditor({
+    label: "Description",
+    placeholder: "Context worth keeping, or type '/' for commands",
+  });
+  const titleInput = useRef<HTMLInputElement>(null);
+  const today = useWorkspace().data?.current_day;
   // The API accepts a client-supplied id on create and returns the existing task when it is
-  // reused, so a lost reply cannot turn a retry into a second task. Both change with each opening,
-  // and the session tells a late success from the composer that has since been reopened.
+  // reused, so a lost reply cannot turn a retry into a second task. A new one is minted only once
+  // a create has landed, and the session tells a late success from a composer since reopened.
   const session = useRef(0);
   const id = useRef(uuidv7());
 
@@ -39,6 +65,15 @@ export function TaskDialog({
     }
   }, [open]);
 
+  function reset() {
+    id.current = uuidv7();
+    setTitle("");
+    setDescription("");
+    setFirstStep("");
+    setDeadline(null);
+    editor.replaceBlocks(editor.document, [{ type: "paragraph" }]);
+  }
+
   const create = useMutation({
     mutationFn: (task: Submission) =>
       send(
@@ -47,6 +82,8 @@ export function TaskDialog({
             id: task.id,
             title: task.title,
             first_step: task.first_step,
+            ...(task.description === undefined ? {} : { description: task.description }),
+            ...(task.deadline === undefined ? {} : { deadline: task.deadline }),
             status: "open",
           },
         }),
@@ -54,9 +91,12 @@ export function TaskDialog({
       ),
     onSuccess: (_data, submitted) => {
       if (session.current === submitted.session) {
-        setTitle("");
-        setFirstStep("");
-        onOpenChange(false);
+        reset();
+        if (createMore) {
+          titleInput.current?.focus();
+        } else {
+          onOpenChange(false);
+        }
       }
       toast("Task created, in the backlog.");
     },
@@ -68,62 +108,123 @@ export function TaskDialog({
     },
   });
 
-  const ready = title.trim() !== "" && firstStep.trim() !== "";
+  const name = title.trim();
+  const step = firstStep.trim();
+  const body = description.trim();
+  const ready = name !== "" && step !== "";
+
+  // A task cannot be parked without a name, so what can be saved is exactly what has one. That is
+  // also what decides whether the button is there at all: it never shows an action that refuses.
+  function parked(): ParkedTask[] {
+    if (name === "") {
+      return [];
+    }
+    return [
+      {
+        title: name,
+        ...(body === "" ? {} : { description: body }),
+        ...(step === "" ? {} : { first_step: step }),
+        ...(deadline === null ? {} : { deadline }),
+      },
+    ];
+  }
+
+  // Only the button parks. Closing leaves the form as it was, which is what lets you shut the
+  // composer to look something up and come back to what you were writing.
+  function park() {
+    const holding = parked();
+    if (holding.length > 0 && !create.isPending) {
+      drafts.mutate({ tasks: holding });
+      // The composer outlives its own closing, so what it parked has to leave the form with it:
+      // reopening would otherwise offer the draft back and file a second copy on the next close.
+      reset();
+    }
+    onOpenChange(false);
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (ready && !create.isPending) {
       create.mutate({
         id: id.current,
-        title: title.trim(),
-        first_step: firstStep.trim(),
+        title: name,
+        first_step: step,
+        ...(body === "" ? {} : { description: body }),
+        ...(deadline === null ? {} : { deadline }),
         session: session.current,
       });
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby={undefined}>
-        <div className="flex flex-col gap-1">
-          <DialogTitle>New task</DialogTitle>
-          {/* The composer asks for the two things a task cannot open without, and the Tasks
-              screen owns the rest: a day, a deadline and a cue are decisions for planning. */}
-          <DialogDescription>
-            A task needs a first step. The day, the deadline and the cue are decided on the Tasks
-            screen.
-          </DialogDescription>
-        </div>
-        <form className="flex flex-col gap-3" onSubmit={submit}>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="task-title" className="text-xs text-muted-foreground">
-              Title
-            </label>
-            <Input
-              id="task-title"
-              autoFocus
-              placeholder="What is it?"
+    <Composer
+      open={open}
+      onOpenChange={onOpenChange}
+      label="New task"
+      hint="A task needs a first step. The day and the cue are decided on the Tasks screen."
+      busy={create.isPending}
+      variant="form"
+    >
+      <ComposerForm onSubmit={submit}>
+        <ComposerHeader
+          actions={
+            parked().length === 0 ? null : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="text-muted-foreground"
+                disabled={create.isPending}
+                onClick={park}
+              >
+                Save as draft
+              </Button>
+            )
+          }
+        >
+          <ComposerTitle
+            id="task-title"
+            label="Title"
+            ref={titleInput}
+            autoFocus
+            placeholder="What is it?"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+        </ComposerHeader>
+        <ComposerEditor editor={editor} onChange={setDescription} />
+        <ComposerField
+          id="task-step"
+          label="First step"
+          icon={<CornerDownRight className="size-4 text-muted-foreground" />}
+          placeholder="The next thing you can do"
+          value={firstStep}
+          onChange={(event) => setFirstStep(event.target.value)}
+        />
+        <ComposerFooter>
+          <ComposerControls>
+            <AttachMenu editor={editor} disabled={create.isPending} />
+            <DateToken
+              label="Deadline"
+              value={deadline}
+              onChange={setDeadline}
+              today={today}
               disabled={create.isPending}
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
             />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="task-step" className="text-xs text-muted-foreground">
-              First step
+          </ComposerControls>
+          <div className="flex items-center gap-3">
+            <label
+              htmlFor="task-create-more"
+              className="flex items-center gap-2 text-xs text-muted-foreground"
+            >
+              <Switch
+                id="task-create-more"
+                checked={createMore}
+                onCheckedChange={setCreateMore}
+                disabled={create.isPending}
+              />
+              Create more
             </label>
-            <Input
-              id="task-step"
-              placeholder="The next thing you can do"
-              disabled={create.isPending}
-              value={firstStep}
-              onChange={(event) => setFirstStep(event.target.value)}
-            />
-          </div>
-          <div className="flex items-center justify-end gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
             <Button
               type="submit"
               size="sm"
@@ -133,8 +234,8 @@ export function TaskDialog({
               Create task
             </Button>
           </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+        </ComposerFooter>
+      </ComposerForm>
+    </Composer>
   );
 }

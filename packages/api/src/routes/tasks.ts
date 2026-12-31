@@ -5,6 +5,7 @@ import { problemResponse } from "@api/http/problem";
 import { FreeText, StepText, TaskJson, TaskText, toTask } from "@api/task-json";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
+  daysBetween,
   TASK_VIEWS,
   type Task,
   type TaskChanges,
@@ -77,6 +78,15 @@ const taskResponse = (description: string) => ({
   description,
   content: { "application/json": { schema: TaskJson } },
 });
+
+// A day that has already gone cannot be planned for: the work would be filed somewhere no
+// working view looks at and no close can reach. The state still arises from a day passing, which
+// is what the close is for, but it is never written on purpose.
+function refusePastDay(day: string | null | undefined, today: string): void {
+  if (day !== null && day !== undefined && day < today) {
+    throw new HTTPException(400, { message: "planned_for must not be a day that has passed" });
+  }
+}
 
 function toPosition(value: z.infer<typeof TaskPositionJson> | undefined): TaskPosition | undefined {
   if (value === undefined) {
@@ -156,6 +166,39 @@ const createTaskRoute = createRoute({
     429: problemResponse("Too many requests"),
     504: problemResponse("Request timed out"),
   },
+});
+
+const PlannedDaysQuery = z.object({
+  from: z.iso.date(),
+  to: z.iso.date(),
+});
+
+const PlannedDaysJson = z
+  .object({
+    days: z.array(z.object({ day: z.iso.date(), tasks: z.int() })),
+  })
+  .openapi("PlannedDays");
+
+// A calendar asks which days still hold work, which the listing cannot answer: it reads one day
+// at a time, and a month grid would be forty-two requests. It counts what the planned view would
+// show, so a marked day never opens empty. The range is capped so the answer stays bounded
+// whatever is asked for.
+const MAX_PLANNED_RANGE_DAYS = 366;
+
+const plannedDaysRoute = createRoute({
+  method: "get",
+  path: "/tasks/planned-days",
+  summary: "Count the open tasks planned for each day in a range",
+  request: { query: PlannedDaysQuery },
+  responses: {
+    200: {
+      description: "The days in the range that hold at least one open task, oldest first",
+      content: { "application/json": { schema: PlannedDaysJson } },
+    },
+    400: problemResponse("An invalid or too wide range"),
+    401: problemResponse("Missing or invalid token"),
+  },
+  tags: ["Tasks"],
 });
 
 const listTasksRoute = createRoute({
@@ -392,6 +435,7 @@ export function tasksRoutes() {
       }
       const { repo, clock, ids } = c.var.adapters;
       const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      refusePastDay(plannedFor, workspaceDay(clock.now(), workspace));
       const result = await repo.createTask(
         workspace,
         {
@@ -423,6 +467,21 @@ export function tasksRoutes() {
         throw new HTTPException(409, { message: "The task id was permanently deleted" });
       }
       return c.json(toTask(result.details), result.created ? 201 : 200);
+    })
+    .openapi(plannedDaysRoute, async (c) => {
+      const { from, to } = c.req.valid("query");
+      if (from > to) {
+        throw new HTTPException(400, { message: "from must not be after to" });
+      }
+      if (daysBetween(from, to) + 1 > MAX_PLANNED_RANGE_DAYS) {
+        throw new HTTPException(400, {
+          message: `The range must cover at most ${MAX_PLANNED_RANGE_DAYS} days`,
+        });
+      }
+      const { repo } = c.var.adapters;
+      const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      const days = await repo.plannedDays(workspace.id, from, to);
+      return c.json({ days }, 200);
     })
     .openapi(listTasksRoute, async (c) => {
       const query = c.req.valid("query");
@@ -472,6 +531,7 @@ export function tasksRoutes() {
       if (position !== undefined) changes.position = position;
       const { repo, clock } = c.var.adapters;
       const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));
+      refusePastDay(body.planned_for, workspaceDay(clock.now(), workspace));
       const result = await repo.updateTask(
         workspace,
         c.req.param("id").toLowerCase(),
