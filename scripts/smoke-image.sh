@@ -74,7 +74,7 @@ wait_until_up
 
 "$engine" stop "$name" >/dev/null
 "$engine" run --rm -i -v "$name:/data" "$image" sh -c \
-  'rm -f /data/*.db /data/*.db-* && cat > /data/oriel.db' <"$backup"
+  'cat > /data/restore.db && rm -f /data/oriel.db-* && mv /data/restore.db /data/oriel.db' <"$backup"
 "$engine" start "$name" >/dev/null
 wait_until_up
 [ "$(status "$base/v1/captures/$id" -H "Authorization: Bearer $token")" = 200 ] ||

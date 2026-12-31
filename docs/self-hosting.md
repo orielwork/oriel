@@ -22,11 +22,13 @@ You need Docker with the Compose plugin. The image runs on amd64 and arm64.
    docker compose up -d
    ```
 
-The image is published from the first release that includes it. Before then, or to run your own changes, build it from a clone of the repository, with `.env` made from `.env.example`:
+The image is published from the first release that includes it. Before then, or to run your own changes, build it from a clone of the repository. Make `.env` from `.env.example`, and add this line to it so that every command in this guide uses your build:
 
 ```sh
-docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+COMPOSE_FILE=docker-compose.yml:docker-compose.local.yml
 ```
+
+Then start it with `docker compose up -d --build`.
 
 ## Reach it from other devices
 
@@ -50,12 +52,15 @@ Every variable is in [`.env.example`](../.env.example), and section 8 of the [sp
 Oriel starts in UTC, and the time zone decides when your day turns over. The web client shows it but cannot change it yet, so set it once through the API:
 
 ```sh
+ORIEL_TOKEN=$(grep '^ORIEL_TOKEN=' .env | cut -d= -f2-)
 curl -X PATCH http://127.0.0.1:8787/v1/workspace \
   -H "Authorization: Bearer $ORIEL_TOKEN" -H "Content-Type: application/json" \
   -d '{"time_zone": "Europe/London"}'
 ```
 
 ## Back up
+
+These commands, and the ones for restoring, are for the default database file. If you set `ORIEL_DATABASE_URL` to another file, use its path in place of `/data/oriel.db`. If you set it to a hosted database, use the host's own backups.
 
 This takes a consistent copy while the server is running, then moves it out of the volume:
 
@@ -70,11 +75,11 @@ Keep the copy on another machine. It holds everything you have captured, unencry
 
 ## Restore
 
-This replaces the current database with the backup, so take a backup of the current one first if it might matter:
+This replaces the current database with the backup, so take a backup of the current one first if it might matter. Put the name of your backup file at the end of the second line:
 
 ```sh
 docker compose stop
-docker compose run --rm -T oriel sh -c 'rm -f /data/oriel.db-* && cat > /data/oriel.db' < oriel-backup.db
+docker compose run --rm -T oriel sh -c 'cat > /data/restore.db && rm -f /data/oriel.db-* && mv /data/restore.db /data/oriel.db' < oriel-2027-01-31-090000.db
 docker compose up -d
 ```
 
@@ -87,7 +92,7 @@ docker compose pull
 docker compose up -d
 ```
 
-To choose the version yourself instead of following `latest`, set `ORIEL_VERSION` in `.env`.
+If you build from source, run `git pull` and `docker compose up -d --build` instead. To choose the version yourself instead of following `latest`, set `ORIEL_VERSION` in `.env`.
 
 ## When something is wrong
 
