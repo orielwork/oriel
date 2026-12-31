@@ -106,6 +106,12 @@ const inRankOrder = (rows: StepRow[]): StepRow[] =>
     return left < right ? -1 : 1;
   });
 
+const sameReading = (stored: DailyStats | undefined, fresh: DailyStats): boolean =>
+  stored !== undefined &&
+  (Object.keys(fresh) as (keyof DailyStats)[]).every(
+    (key) => key === "computedAt" || stored[key] === fresh[key],
+  );
+
 // Read back by time, and by arrival where times are equal, as `sessionEventsFor` does.
 const withEvent = (events: SessionEventRow[], event: SessionEventRow): SessionEventRow[] =>
   [...events, event].sort((a, b) => a.at - b.at);
@@ -1688,7 +1694,22 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           }
         }
         const rows = [...byDay.values()];
+        const stored = await tx
+          .select()
+          .from(dailyStats)
+          .where(
+            and(
+              eq(dailyStats.workspaceId, workspaceId),
+              gte(dailyStats.day, from),
+              lte(dailyStats.day, to),
+            ),
+          );
+        const before = new Map(stored.map((row) => [row.day, row]));
         for (const row of rows) {
+          // D1 meters rows written, and a long range read again has almost nothing new in it.
+          if (sameReading(before.get(row.day), row)) {
+            continue;
+          }
           tx.write(
             db
               .insert(dailyStats)
