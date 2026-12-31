@@ -664,21 +664,15 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   lets arm64 build without emulation. **`ORIEL_LOG_FORMAT=pretty` crashes the bundled server**,
   since `pino-pretty` is a development dependency, so Compose pins `json`.
   `docs/self-hosting.md` is the guide.
-- **Open questions, each an issue on the board, none to be settled in code.** Which step changes
-  move a task's status (#98); whether a session records the step it opened on (#100), which is why
-  Focus records nothing of the kind. Smaller: the undo-to-delete tie (#68), pointers on superseded
-  decision rows (#24), the stale activity names waiting on it (#104), what a downgrade promises
-  (#105), the docs root (#7), where urgency comes from (#116), and ordering questions #44 to #46.
-  Raised with the row-level planning work: whether starting a session plans the task for that day
-  (#159) and whether a dropped task records when it was dropped (#160, which is why a dropped row
-  still shows a word where its neighbours show a time). **#161 is answered**: the planner is gone
-  and its three jobs are each where they belong. Raised with the close and deliberately not
-  settled in it: whether closing can be prompted and on what signal, what a second close on the
-  same day looks like, and whether the Planned view should say a passed day was never closed.
-  Known gaps with issues: held processing drafts are lost when processing fails (#113), a refused
-  save discards what was typed in the two parking paths and the panel's description (#164), no task
-  view returns every open task so the picker misses deferred ones (#114), and step reordering is
-  unbuilt.
+- **Decided and not built yet:** unticking a step on a finished task reopens it (#98), a server that
+  refuses a newer database (#105), a longest range for stats (#52), the `open` task view for the
+  picker (#114), and giving back what was typed when a save fails (#113, #164). The docs site goes in
+  `docs/site/` (#8).
+- **Open questions, each an issue on the board, none to be settled in code.** The undo-to-delete tie
+  (#68), where urgency comes from (#116), ordering (#44 to #46), whether starting a session plans the
+  task for that day (#159), and whether a dropped task records when (#160). Not settled by the close:
+  whether closing can be prompted, what a second close on one day looks like, and whether the Planned
+  view says that a passed day was never closed.
 - **Decided this cycle, and recorded in `docs/frontend-decisions.md` and `docs/spec/web.md`.**
   **Every question closes the way every other card closes**: no Cancel in the footer, a corner
   close, and an outside press that leaves. A Delete permanently question no longer names the
