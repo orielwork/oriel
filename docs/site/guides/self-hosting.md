@@ -1,4 +1,7 @@
-# Self-hosting Oriel
+---
+title: "Self-hosting"
+description: "Run Oriel from the container image, reach it over HTTPS, and keep it up to date."
+---
 
 Oriel is one container: the API and the web client on one port, with a SQLite file on a volume. It serves one person, who signs in with one token.
 
@@ -16,7 +19,7 @@ You need Docker with the Compose plugin. The image runs on amd64 and arm64.
 
 2. Generate a token with `openssl rand -hex 32` and set it as `ORIEL_TOKEN` in `.env`. Anyone who has it can read and change everything, so use a generated one.
 
-3. Start it, and open <http://127.0.0.1:8787>:
+3. Start it, and open `http://127.0.0.1:8787`:
 
    ```sh
    docker compose up -d
@@ -47,7 +50,7 @@ Either way, set `ORIEL_TRUSTED_PROXY_HOPS=1` in `.env` and run `docker compose u
 
 ## Settings
 
-Every variable is in [`.env.example`](../.env.example), and section 8 of the [spec](spec/v0.1.md) explains each one. Compose sets `ORIEL_HOST`, `ORIEL_PORT`, `ORIEL_DATA_DIR` and `ORIEL_LOG_FORMAT` itself, so those four have no effect in `.env`. To use a different port on the host, change the first `8787` under `ports` in `docker-compose.yml`.
+Every variable is in [`.env.example`](https://github.com/orielwork/oriel/blob/develop/.env.example), and section 8 of the [spec](https://github.com/orielwork/oriel/blob/develop/docs/spec/v0.1.md) explains each one. Compose sets `ORIEL_HOST`, `ORIEL_PORT`, `ORIEL_DATA_DIR` and `ORIEL_LOG_FORMAT` itself, so those four have no effect in `.env`. To use a different port on the host, change the first `8787` under `ports` in `docker-compose.yml`.
 
 Oriel starts in UTC, and the time zone decides when your day turns over. The web client shows it but cannot change it yet, so set it once through the API:
 
@@ -60,7 +63,7 @@ curl -X PATCH http://127.0.0.1:8787/v1/workspace \
 
 ## Back up and restore
 
-With the default database, everything is in the `data` volume, and nothing backs it up for you. [Backups](backups.md) has a script that makes an encrypted copy while Oriel runs, and the steps to schedule, check and restore it.
+With the default database, everything is in the `data` volume, and nothing backs it up for you. [Backups](/guides/backups) has a script that makes an encrypted copy while Oriel runs, and the steps to schedule, check and restore it.
 
 ## Upgrade
 

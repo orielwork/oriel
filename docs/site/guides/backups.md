@@ -1,6 +1,9 @@
-# Backups
+---
+title: "Backups"
+description: "Make encrypted backups, store them, check them and restore them."
+---
 
-How to back up Oriel, keep the copies safe, check them and restore them, for [the container](self-hosting.md) and for [Cloudflare](cloudflare.md). The steps are the same for both. Only making and restoring the copy differ.
+How to back up Oriel, keep the copies safe, check them and restore them, for [the container](/guides/self-hosting) and for [Cloudflare](/guides/cloudflare). The steps are the same for both. Only making and restoring the copy differ.
 
 A backup holds everything in Oriel: captures, tasks, steps, sessions and activity, including what is in the trash. It does not hold your token or your settings files.
 
@@ -48,7 +51,8 @@ cd ~/oriel
 out=~/oriel-backups
 version=$(docker inspect "$(docker compose ps -q oriel)" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')
 name=oriel-$(date +%F-%H%M%S)${version:+-v$version}.db
-trap 'rm -f "$out/partial"' EXIT
+work=$(mktemp -d "$out/run.XXXXXX")
+trap 'rm -rf "$work"' EXIT
 
 docker compose exec -T oriel bun -e '
   import { Database } from "bun:sqlite";
@@ -56,8 +60,8 @@ docker compose exec -T oriel bun -e '
   db.run("PRAGMA busy_timeout = 10000");
   db.query("SELECT id FROM workspaces").get();
   await Bun.write(Bun.stdout, db.serialize());
-' < /dev/null | gzip | age -R "$out/key.pub" -o "$out/partial"
-mv "$out/partial" "$out/$name.gz.age"
+' < /dev/null | gzip | age -R "$out/key.pub" -o "$work/partial"
+mv "$work/partial" "$out/$name.gz.age"
 
 find "$out" -name 'oriel-*.age' -mtime +30 -delete
 ```
@@ -79,12 +83,13 @@ cd ~/oriel
 out=~/oriel-backups
 if [ -f "$out/cloudflare.env" ]; then source "$out/cloudflare.env"; fi
 name=oriel-$(date +%F-%H%M%S)-$(git rev-parse --short HEAD).sql
-trap 'rm -f "$out/partial" "$out/$name"' EXIT
+work=$(mktemp -d "$out/run.XXXXXX")
+trap 'rm -rf "$work"' EXIT
 
-pnpm --filter @oriel/worker exec wrangler d1 export DB --remote --no-schema --output "$out/$name"
-grep -q '^INSERT INTO "workspaces"' "$out/$name" || { echo "The export is empty" >&2; exit 1; }
-gzip < "$out/$name" | age -R "$out/key.pub" -o "$out/partial"
-mv "$out/partial" "$out/$name.gz.age"
+pnpm --filter @oriel/worker exec wrangler d1 export DB --remote --no-schema --output "$work/$name"
+grep -q '^INSERT INTO "workspaces"' "$work/$name" || { echo "The export is empty" >&2; exit 1; }
+gzip < "$work/$name" | age -R "$out/key.pub" -o "$work/partial"
+mv "$work/partial" "$out/$name.gz.age"
 
 find "$out" -name 'oriel-*.age' -mtime +30 -delete
 ```
@@ -111,6 +116,14 @@ There is a new file ending in `.age`. Now [check it](#check-a-backup).
 
 Copy the `.age` files to another machine or a storage provider, for example with `rclone` or `scp`. For a Cloudflare instance, choose somewhere outside Cloudflare, so that losing the account does not lose both.
 
+Make it part of every backup by adding the copy to `backup.sh`, just above the `find` line, so that nothing is deleted here before it has been copied. With `rclone`, and a remote you have named `remote`:
+
+```sh
+rclone copy ~/oriel-backups remote:oriel-backups --include '*.age'
+```
+
+The script stops with an error if the copy fails.
+
 Something you delete in Oriel stays in every backup made before that, until the backup itself is deleted. The script only clears the folder on its own machine, so set a limit on the other copy too.
 
 ## Do it every day
@@ -129,10 +142,9 @@ Cron looks for programs in fewer places than your shell does. If the log says `c
 (umask 077 && echo 'export CLOUDFLARE_API_TOKEN=<token>' > ~/oriel-backups/cloudflare.env)
 ```
 
-**Find out when it stops.** A job that fails, or a machine that is off, says nothing. A service such as [Healthchecks](https://healthchecks.io), which you can also host yourself, warns you when a daily signal does not arrive. It gives you an address to call. Put that at the end of the script, after the line that copies the backups somewhere else:
+**Find out when it stops.** A job that fails, or a machine that is off, says nothing. A service such as [Healthchecks](https://healthchecks.io), which you can also host yourself, warns you when a daily signal does not arrive. It gives you an address to call. Put that at the very end of the script, after the copy, so that it is only called when both worked:
 
 ```sh
-rclone copy ~/oriel-backups remote:oriel-backups --include '*.age'
 curl -fsS https://hc-ping.com/<your-id>
 ```
 
@@ -189,7 +201,7 @@ pnpm --filter @oriel/worker exec wrangler d1 execute DB --local --persist-to ~/o
 pnpm --filter @oriel/worker exec wrangler dev --persist-to ~/oriel-backups/check --var ORIEL_TOKEN:check
 ```
 
-Open the address it prints and sign in with the token `check`. Stop it with Ctrl+C, then delete `~/oriel-backups/check` and run `git worktree remove ../oriel-check` from your clone. If the first line says the folder already exists, remove it that way and start again.
+Open the address it prints and sign in with the token `check`. Stop it with Ctrl+C, then delete `~/oriel-backups/check` and run `git worktree remove ../oriel-check` from your clone. If a command fails, or the first line says the folder already exists, delete both the same way and start again.
 
 ## Restore
 
@@ -198,10 +210,12 @@ Open the address it prints and sign in with the token `check`. Stop it with Ctrl
 This replaces the database in use, so back that one up first if it might matter:
 
 ```sh
-docker compose stop
-docker compose run --rm -T oriel sh -c 'cat > /data/restore.partial && test -s /data/restore.partial && rm -f /data/oriel.db-* && mv /data/restore.partial /data/oriel.db' < ~/oriel-backups/restore.db
+docker compose stop &&
+docker compose run --rm -T oriel sh -c 'cat > /data/restore.partial && test -s /data/restore.partial && rm -f /data/oriel.db-* && mv /data/restore.partial /data/oriel.db' < ~/oriel-backups/restore.db &&
 docker compose up -d
 ```
+
+Each command runs only if the one before it worked, so if the copy fails Oriel stays stopped. Fix the cause and run them again.
 
 Use the version of Oriel the backup came from, or a newer one, which updates the database when it starts. An older one cannot read it.
 
@@ -225,7 +239,7 @@ Each command runs only if the one before it worked. If one fails, do not deploy,
 
 The second command clears D1's list of applied migrations, because the backup brings its own.
 
-To go back to the version you had, run `git switch - && pnpm install && pnpm deploy:cloudflare`. If git refuses to switch because of `wrangler.jsonc`, run `git restore apps/worker/wrangler.jsonc`, switch, and change `database_name` again before you deploy. Until then, stay on the restored version, because each backup is named after the version your clone is on. Keep the changed `database_name`: every command here follows it. Once you are sure, delete the old database in the Cloudflare dashboard.
+To go back to the version you had, run `git switch - && pnpm install && pnpm deploy:cloudflare`. If git refuses to switch because of `wrangler.jsonc`, note your changes with `git diff apps/worker/wrangler.jsonc`, run `git restore apps/worker/wrangler.jsonc`, switch, and make them all again before you deploy. Until then, stay on the restored version, because each backup is named after the version your clone is on. Keep the changed `database_name`: every command here follows it. Once you are sure, delete the old database in the Cloudflare dashboard.
 
 ### Either way
 

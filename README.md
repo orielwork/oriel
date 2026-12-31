@@ -43,9 +43,9 @@ The web client runs on `http://127.0.0.1:5173`. The API runs on
 ## Self-hosting
 
 Oriel runs as one container that serves the API and the web client. The
-[self-hosting guide](docs/self-hosting.md) covers setup, HTTPS and
+[self-hosting guide](docs/site/guides/self-hosting.md) covers setup, HTTPS and
 upgrades. It also runs on Cloudflare's free plan: see
-[running Oriel on Cloudflare](docs/cloudflare.md). [Backups](docs/backups.md)
+[running Oriel on Cloudflare](docs/site/guides/cloudflare.md). [Backups](docs/site/guides/backups.md)
 covers both.
 
 ## Learn more

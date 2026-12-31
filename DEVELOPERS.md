@@ -162,6 +162,7 @@ oriel/
 ├── docs/
 │   ├── README.md       # docs index
 │   ├── faq.md          # common questions
+│   ├── site/           # the public docs site, guides included
 │   ├── spec/           # product and API specs
 │   ├── decisions.md    # backend and product decisions
 │   ├── frontend-decisions.md

@@ -6,11 +6,11 @@ Oriel is an open-source, self-hostable system for turning intentions into action
 
 ## Is it ready to use?
 
-Nearly. The v0.1 server and web client are built, and the first release is being prepared. You can already run it from source, or on [Cloudflare](cloudflare.md). The [project board](https://github.com/orgs/orielwork/projects/1) shows the current work.
+Nearly. The v0.1 server and web client are built, and the first release is being prepared. You can already run it from source, or on [Cloudflare](site/guides/cloudflare.md). The [project board](https://github.com/orgs/orielwork/projects/1) shows the current work.
 
 ## How do I run it locally?
 
-See [Quick start](../README.md#quick-start) in the README. To run it for yourself rather than work on it, see [self-hosting](self-hosting.md), and [backups](backups.md) once it holds anything you care about.
+See [Quick start](../README.md#quick-start) in the README. To run it for yourself rather than work on it, see [self-hosting](site/guides/self-hosting.md), and [backups](site/guides/backups.md) once it holds anything you care about.
 
 ## Where is the API documented?
 
