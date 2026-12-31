@@ -23,6 +23,14 @@ describe("taskTransition", () => {
     expect(taskTransition("done", "add_step", withStep)).toEqual({ allowed: true, state: "open" });
   });
 
+  it("reopens a done task when a step is unticked, and leaves a dropped one dropped", () => {
+    expect(taskTransition("done", "untick_step", withStep)).toEqual({
+      allowed: true,
+      state: "open",
+    });
+    expect(taskTransition("dropped", "untick_step", withStep)).toEqual({ allowed: false });
+  });
+
   it("has no add_step transition for any status but done", () => {
     expect(taskTransition("open", "add_step", withStep)).toEqual({ allowed: false });
     expect(taskTransition("draft", "add_step", withStep)).toEqual({ allowed: false });

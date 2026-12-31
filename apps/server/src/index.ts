@@ -7,7 +7,13 @@ import {
   uuidV7Ids,
 } from "@oriel/api";
 import { DEFAULT_WORKSPACE_NAME } from "@oriel/core";
-import { createDatabase, createRepository, ensureWorkspace, migrateDatabase } from "@oriel/db";
+import {
+  createDatabase,
+  createRepository,
+  ensureWorkspace,
+  migrateDatabase,
+  NewerDatabaseError,
+} from "@oriel/db";
 import { ConfigError, readConfig } from "@server/config";
 import { getConnInfo } from "@server/conninfo";
 import { createDatabaseClient, ensureDatabaseDirectory, migrationsFolder } from "@server/database";
@@ -94,6 +100,10 @@ try {
 } catch (error) {
   if (error instanceof ConfigError) {
     console.error(`configuration error: ${error.message}`);
+    process.exit(1);
+  }
+  if (error instanceof NewerDatabaseError) {
+    console.error(`cannot start: ${error.message}`);
     process.exit(1);
   }
   throw error;

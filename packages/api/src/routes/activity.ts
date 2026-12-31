@@ -44,6 +44,9 @@ const ClosePreviewJson = z
   })
   .openapi("ClosePreview");
 
+// Every day asked for is a row built in memory and written in one transaction.
+const MAX_STATS_RANGE_DAYS = 366;
+
 const StatsQuery = z.object({
   from: z.iso.date(),
   to: z.iso.date(),
@@ -148,14 +151,14 @@ const closePreviewRoute = createRoute({
 const statsRoute = createRoute({
   method: "get",
   path: "/stats",
-  summary: "Read daily stats for a date range",
+  summary: `Read daily stats for a date range of at most ${MAX_STATS_RANGE_DAYS} days`,
   request: { query: StatsQuery },
   responses: {
     200: {
       description: "The rebuilt daily stats, one row per day",
       content: { "application/json": { schema: StatsJson } },
     },
-    400: problemResponse("An invalid date range"),
+    400: problemResponse("An invalid or too wide date range"),
     401: problemResponse("Missing or invalid token"),
     403: problemResponse("Address not allowed"),
     404: problemResponse("The workspace no longer exists"),
@@ -255,6 +258,11 @@ export function activityRoutes() {
       const query = c.req.valid("query");
       if (daysBetween(query.from, query.to) < 0) {
         throw new HTTPException(400, { message: "from must not be after to" });
+      }
+      if (daysBetween(query.from, query.to) + 1 > MAX_STATS_RANGE_DAYS) {
+        throw new HTTPException(400, {
+          message: `The range must cover at most ${MAX_STATS_RANGE_DAYS} days`,
+        });
       }
       const { repo, clock } = c.var.adapters;
       const workspace = workspaceOrThrow(await repo.workspace(c.var.workspaceId));

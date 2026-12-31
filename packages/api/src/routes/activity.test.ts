@@ -299,6 +299,9 @@ describe("the activity endpoints", () => {
     const backwards = await stats(TOMORROW, TODAY);
     expect(backwards.status).toBe(400);
 
+    expect((await stats("2024-01-01", "2024-12-31")).status).toBe(200);
+    expect((await stats("2024-01-01", "2025-01-01")).status).toBe(400);
+
     const missing = await app.request("/v1/stats", authorized());
     expect(missing.status).toBe(400);
   });

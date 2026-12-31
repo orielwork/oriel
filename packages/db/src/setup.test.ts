@@ -4,9 +4,11 @@ import { join } from "node:path";
 import { createDatabase } from "@db/client";
 import type { Database } from "@db/database";
 import { workspaces } from "@db/schema";
-import { MIGRATIONS_FOLDER, migrateDatabase } from "@db/setup";
+import { MIGRATIONS_FOLDER, migrateDatabase, NewerDatabaseError } from "@db/setup";
 import { ensureWorkspace } from "@db/workspace";
 import { createClient } from "@libsql/client";
+import { sql } from "drizzle-orm";
+import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import { beforeEach, describe, expect, it } from "vitest";
 
 const NOW = Date.parse("2026-12-19T09:00:00Z");
@@ -37,6 +39,17 @@ describe("migrateDatabase", () => {
       ]),
     ).resolves.toBeDefined();
     await expect(first.select().from(workspaces)).resolves.toEqual([]);
+  });
+
+  it("refuses a database that a newer version has already migrated, and leaves it alone", async () => {
+    await migrateDatabase(db, MIGRATIONS_FOLDER);
+    const raw = db as unknown as LibSQLDatabase;
+    await raw.run(
+      sql`insert into __drizzle_migrations (hash, created_at) values ('later', ${NOW * 2})`,
+    );
+
+    await expect(migrateDatabase(db, MIGRATIONS_FOLDER)).rejects.toThrow(NewerDatabaseError);
+    await expect(db.select().from(workspaces)).resolves.toEqual([]);
   });
 
   it("refuses a folder without migrations", async () => {

@@ -344,7 +344,7 @@ describe("processing", () => {
     expect(bodies).toEqual([]);
   });
 
-  it("adds a capture to a task chosen from the picker, newest first and filterable", async () => {
+  it("adds a capture to a task chosen from the picker, which holds every page, newest first and filterable", async () => {
     matchViewport(true);
     const user = userEvent.setup();
     rememberToken("test-token");
@@ -352,11 +352,17 @@ describe("processing", () => {
     server.use(
       listOf([{ id: "a", text: "Also mention the broken tap" }]),
       http.get("*/v1/tasks", ({ request }) => {
-        const view = new URL(request.url).searchParams.get("view");
+        const query = new URL(request.url).searchParams;
+        if (query.get("view") !== "open") {
+          return HttpResponse.json(taskList([]));
+        }
         return HttpResponse.json(
-          view === "planned"
+          query.get("cursor") === "more"
             ? taskList([{ id: "t-old", title: "Reply to the landlord", created_at: 1 }])
-            : taskList([{ id: "t-new", title: "Book the dentist", created_at: 2 }]),
+            : {
+                ...taskList([{ id: "t-new", title: "Book the dentist", created_at: 2 }]),
+                next_cursor: "more",
+              },
         );
       }),
       http.post("*/v1/captures/:id/process", async ({ request, params }) => {
@@ -410,11 +416,17 @@ describe("processing", () => {
     server.use(
       listOf([{ id: "a", text: "Also mention the broken tap" }]),
       http.get("*/v1/tasks", ({ request }) => {
-        const view = new URL(request.url).searchParams.get("view");
+        const query = new URL(request.url).searchParams;
+        if (query.get("view") !== "open") {
+          return HttpResponse.json(taskList([]));
+        }
         return HttpResponse.json(
-          view === "planned"
+          query.get("cursor") === "more"
             ? taskList([{ id: "t-old", title: "Reply to the landlord", created_at: 1 }])
-            : taskList([{ id: "t-new", title: "Book the dentist", created_at: 2 }]),
+            : {
+                ...taskList([{ id: "t-new", title: "Book the dentist", created_at: 2 }]),
+                next_cursor: "more",
+              },
         );
       }),
       http.post("*/v1/captures/:id/process", async ({ request, params }) => {

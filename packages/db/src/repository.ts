@@ -387,6 +387,31 @@ function taskActivityType(action: TaskStatusAction) {
 }
 
 export function createRepository(db: Database, ids: IdGenerator): Repository {
+  // The transition table decides which statuses this revives: only a done task, because work left
+  // means it was not finished. The rest keep the status they had.
+  function reviveFor(
+    tx: Unit,
+    workspace: Workspace,
+    task: TaskRow,
+    action: "add_step" | "untick_step",
+    taskSteps: StepRow[],
+    at: number,
+  ): TaskRow {
+    const revived = taskTransition(task.status, action, hasOutstanding(taskSteps));
+    if (!revived.allowed) {
+      return task;
+    }
+    tx.insert(activityEvents, {
+      id: ids.next(),
+      workspaceId: workspace.id,
+      type: "task_reopened",
+      day: workspaceDay(at, workspace),
+      at,
+      taskId: task.id,
+    });
+    return tx.amend(tasks, task, { status: revived.state, completedAt: null, updatedAt: at });
+  }
+
   function endSession(
     tx: Unit,
     workspace: Workspace,
@@ -854,9 +879,11 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           .limit(query.limit);
         return taskDetailsForAll(db, workspaceId, rows);
       }
-      if (query.view === "backlog" || query.view === "drafts") {
+      if (query.view === "backlog" || query.view === "open" || query.view === "drafts") {
         if (query.view === "drafts") {
           conditions.push(eq(tasks.status, "draft"));
+        } else if (query.view === "open") {
+          conditions.push(eq(tasks.status, "open"));
         } else {
           conditions.push(eq(tasks.status, "open"));
           // A task planned for a later day has been deferred, not left unplanned, so the backlog
@@ -1064,28 +1091,12 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
         };
         tx.insert(steps, row);
         const taskSteps = inRankOrder([...(await stepsFor(tx, workspace.id, taskId)), row]);
-        // The transition table decides which statuses a new step revives: only a done task,
-        // because work left means it was not finished. The rest keep the status they had.
-        const revived = taskTransition(task.status, "add_step", hasOutstanding(taskSteps));
-        let owner = task;
-        if (revived.allowed) {
-          owner = tx.amend(tasks, task, {
-            status: revived.state,
-            completedAt: null,
-            updatedAt: at,
-          });
-          tx.insert(activityEvents, {
-            id: ids.next(),
-            workspaceId: workspace.id,
-            type: "task_reopened",
-            day: workspaceDay(at, workspace),
-            at,
-            taskId,
-          });
-        }
         return {
           kind: "ok",
-          details: { task: owner, steps: taskSteps },
+          details: {
+            task: reviveFor(tx, workspace, task, "add_step", taskSteps, at),
+            steps: taskSteps,
+          },
           step: row,
         };
       });
@@ -1183,15 +1194,16 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
             stepId: id,
           });
         }
+        const taskSteps = inRankOrder(
+          (await stepsFor(tx, workspace.id, taskId)).map((step) =>
+            step.id === id ? updated : step,
+          ),
+        );
         return {
           kind: "ok",
           details: {
-            task,
-            steps: inRankOrder(
-              (await stepsFor(tx, workspace.id, taskId)).map((step) =>
-                step.id === id ? updated : step,
-              ),
-            ),
+            task: complete ? task : reviveFor(tx, workspace, task, "untick_step", taskSteps, at),
+            steps: taskSteps,
           },
           step: updated,
         };

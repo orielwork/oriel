@@ -2685,6 +2685,7 @@
               "enum": [
                 "planned",
                 "backlog",
+                "open",
                 "done",
                 "drafts",
                 "deleted"
@@ -2699,10 +2700,10 @@
             "schema": {
               "type": "string",
               "format": "date",
-              "description": "The day to measure planned and backlog against, as a workspace calendar date. Defaults to the workspace's current_day; done, drafts and deleted ignore it"
+              "description": "The day to measure planned and backlog against, as a workspace calendar date. Defaults to the workspace's current_day; open, done, drafts and deleted ignore it"
             },
             "required": false,
-            "description": "The day to measure planned and backlog against, as a workspace calendar date. Defaults to the workspace's current_day; done, drafts and deleted ignore it",
+            "description": "The day to measure planned and backlog against, as a workspace calendar date. Defaults to the workspace's current_day; open, done, drafts and deleted ignore it",
             "name": "date",
             "in": "query"
           },
@@ -5304,7 +5305,7 @@
     },
     "/v1/stats": {
       "get": {
-        "summary": "Read daily stats for a date range",
+        "summary": "Read daily stats for a date range of at most 366 days",
         "parameters": [
           {
             "schema": {
@@ -5337,7 +5338,7 @@
             }
           },
           "400": {
-            "description": "An invalid date range",
+            "description": "An invalid or too wide date range",
             "content": {
               "application/problem+json": {
                 "schema": {

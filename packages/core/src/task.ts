@@ -6,11 +6,11 @@ export const TASK_STATUSES = ["draft", "open", "done", "dropped"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 export type TaskAction =
-  "promote" | "complete" | "drop" | "reopen" | "add_step" | "plan" | "unplan";
+  "promote" | "complete" | "drop" | "reopen" | "add_step" | "untick_step" | "plan" | "unplan";
 
 export type TaskStatusAction = "promote" | "complete" | "drop" | "reopen";
 
-export const TASK_VIEWS = ["planned", "backlog", "done", "drafts", "deleted"] as const;
+export const TASK_VIEWS = ["planned", "backlog", "open", "done", "drafts", "deleted"] as const;
 
 export type TaskView = (typeof TASK_VIEWS)[number];
 
@@ -40,7 +40,7 @@ const TASK_TRANSITIONS = {
     plan: "open",
     unplan: "open",
   },
-  done: { reopen: "open", add_step: "open" },
+  done: { reopen: "open", add_step: "open", untick_step: "open" },
   dropped: { reopen: "open" },
 } as const satisfies TransitionTable<TaskStatus, TaskAction>;
 
