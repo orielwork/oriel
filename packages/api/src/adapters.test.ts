@@ -31,11 +31,22 @@ describe("staticTokenAuthenticator", () => {
   });
 
   it("refuses everything when no token is configured", async () => {
-    for (const token of [undefined, ""]) {
+    for (const token of [() => undefined, ""]) {
       const open = staticTokenAuthenticator(token, "ws-1");
       await expect(open.workspaceFor("")).resolves.toBeNull();
       await expect(open.workspaceFor("undefined")).resolves.toBeNull();
     }
+  });
+
+  it("follows a token that changes while it runs", async () => {
+    let token = "old";
+    const rotated = staticTokenAuthenticator(() => token, "ws-1");
+    await expect(rotated.workspaceFor("old")).resolves.toBe("ws-1");
+
+    token = "new";
+
+    await expect(rotated.workspaceFor("old")).resolves.toBeNull();
+    await expect(rotated.workspaceFor("new")).resolves.toBe("ws-1");
   });
 
   it("asks for the workspace only once the token is right", async () => {

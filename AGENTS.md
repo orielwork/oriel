@@ -149,7 +149,7 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
 
 - **Built.** `packages/core` holds the ports, domain types, the capture, task and session state
   machines, steps, day and older-list logic, session timing, the client-time rule, rank
-  generation and activity types. `packages/db` has eight tables, nine migrations and the
+  generation and activity types. `packages/db` has nine tables, nine migrations and the
   repository. `packages/api` serves workspace, captures, tasks, steps, sessions, close and its
   preview, stats, activity erase, delete and restore, with bearer auth except health and OpenAPI.
   `apps/server` migrates, seeds `My Workspace`, cleans up, serves the web build at `/` with an SPA

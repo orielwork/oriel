@@ -134,8 +134,9 @@ describe("createApp", () => {
       { cleanUpOnRequest: false },
     );
 
-    await app.request("/v1/workspace", authorized());
+    const res = await app.request("/v1/workspace", authorized());
 
+    expect(res.status).toBe(200);
     expect(cleanup).not.toHaveBeenCalled();
   });
 

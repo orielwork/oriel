@@ -32,7 +32,7 @@ const app = createApp(
     ids: uuidV7Ids,
     logger,
     repo,
-    auth: staticTokenAuthenticator(env.ORIEL_TOKEN, workspaceId),
+    auth: staticTokenAuthenticator(() => env.ORIEL_TOKEN, workspaceId),
   },
   {
     // Cloudflare sets this itself and drops any the client sent.

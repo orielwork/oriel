@@ -11,12 +11,13 @@ export const uuidV7Ids: IdGenerator = {
 };
 
 export function staticTokenAuthenticator(
-  token: string | undefined,
+  token: string | (() => string | undefined),
   workspaceId: string | (() => Promise<string>),
 ): Authenticator {
   return {
     workspaceFor: async (candidate) => {
-      if (!token || !(await timingSafeEqual(token, candidate))) {
+      const expected = typeof token === "string" ? token : token();
+      if (!expected || !(await timingSafeEqual(expected, candidate))) {
         return null;
       }
       return typeof workspaceId === "string" ? workspaceId : workspaceId();
