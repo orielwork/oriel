@@ -201,10 +201,12 @@ Open the address it prints and sign in with the token `check`. Stop it with Ctrl
 This replaces the database in use, so back that one up first if it might matter:
 
 ```sh
-docker compose stop
-docker compose run --rm -T oriel sh -c 'cat > /data/restore.partial && test -s /data/restore.partial && rm -f /data/oriel.db-* && mv /data/restore.partial /data/oriel.db' < ~/oriel-backups/restore.db
+docker compose stop &&
+docker compose run --rm -T oriel sh -c 'cat > /data/restore.partial && test -s /data/restore.partial && rm -f /data/oriel.db-* && mv /data/restore.partial /data/oriel.db' < ~/oriel-backups/restore.db &&
 docker compose up -d
 ```
+
+Each command runs only if the one before it worked, so if the copy fails Oriel stays stopped. Fix the cause and run them again.
 
 Use the version of Oriel the backup came from, or a newer one, which updates the database when it starts. An older one cannot read it.
 
@@ -228,7 +230,7 @@ Each command runs only if the one before it worked. If one fails, do not deploy,
 
 The second command clears D1's list of applied migrations, because the backup brings its own.
 
-To go back to the version you had, run `git switch - && pnpm install && pnpm deploy:cloudflare`. If git refuses to switch because of `wrangler.jsonc`, run `git restore apps/worker/wrangler.jsonc`, switch, and change `database_name` again before you deploy. Until then, stay on the restored version, because each backup is named after the version your clone is on. Keep the changed `database_name`: every command here follows it. Once you are sure, delete the old database in the Cloudflare dashboard.
+To go back to the version you had, run `git switch - && pnpm install && pnpm deploy:cloudflare`. If git refuses to switch because of `wrangler.jsonc`, note your changes with `git diff apps/worker/wrangler.jsonc`, run `git restore apps/worker/wrangler.jsonc`, switch, and make them all again before you deploy. Until then, stay on the restored version, because each backup is named after the version your clone is on. Keep the changed `database_name`: every command here follows it. Once you are sure, delete the old database in the Cloudflare dashboard.
 
 ### Either way
 
