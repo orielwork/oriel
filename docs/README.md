@@ -5,5 +5,6 @@
 - [Decisions](decisions.md): backend and product decisions.
 - [Frontend decisions](frontend-decisions.md): frontend decisions.
 - [API contract](../packages/api/openapi.json): generated OpenAPI document.
+- [Self-hosting](self-hosting.md): running Oriel from the container image, with HTTPS, backups and upgrades.
 - [Research](research.md): evidence behind the product behaviour.
 - [Security](../SECURITY.md): how to report a vulnerability.

@@ -124,11 +124,14 @@ CI, in `.github/workflows`:
 - `check.yml` runs lint, typecheck and tests on every pull request into `main` or
   `develop` and on every push to either. A second job rejects any pull request into
   `main` that doesn't come from `develop`.
+- `docker-check.yml` builds the container image on amd64 and arm64 on every pull request into
+  either, and runs `scripts/smoke-image.sh` against it. It publishes nothing.
 - `release.yml` is run by hand from `develop` with a `patch`, `minor` or `major`
   bump. It re-runs the checks, sets that version in the root and all four package
   manifests, commits it to `develop`, then opens the `develop` → `main` pull request.
 - `tag.yml` watches `main`: once the release pull request lands it tags
-  `v<version>` and cuts a GitHub release with generated notes. It skips silently if
+  `v<version>` and cuts a GitHub release with generated notes, then publishes the image to
+  `ghcr.io/orielwork/oriel` as that version and `latest`. It skips silently if
   the tag already exists.
 
 Merge the release pull request with a **merge commit**, not a squash, so `develop`
@@ -637,6 +640,14 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   #64 bulk actions are deferred for v0.1; the feasible client slices shipped. **Issue bodies here
   go stale faster than the code**: #69 claimed to reverse a decision already reversed, #70 named a
   route that no longer exists. Read the source before the issue, every time.
+- **The container image is built and proven, and not published until a release.** One image holds
+  the server and the web client. `docker-check.yml` builds it on amd64 and arm64 and runs
+  `scripts/smoke-image.sh`, which covers the token, the web client, a clean stop, a restart, and a
+  backup restored. The publish is a job inside `tag.yml`, because a release made with the workflow
+  token starts no other workflow. The last stage of the `Dockerfile` has no `RUN`, which is what
+  lets arm64 build without emulation. **`ORIEL_LOG_FORMAT=pretty` crashes the bundled server**,
+  since `pino-pretty` is a development dependency, so Compose pins `json`.
+  `docs/self-hosting.md` is the guide.
 - **Open questions, each an issue on the board, none to be settled in code.** Which step changes
   move a task's status (#98); whether a session records the step it opened on (#100), which is why
   Focus records nothing of the kind. Smaller: the undo-to-delete tie (#68), pointers on superseded

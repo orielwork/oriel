@@ -1,0 +1,83 @@
+#!/bin/sh
+# Starts an image the way a self-hoster would and checks what they rely on.
+# Usage: scripts/smoke-image.sh <image>   (ENGINE=podman to use podman)
+set -eu
+
+image=$1
+engine=${ENGINE:-docker}
+port=${PORT:-18787}
+name=oriel-smoke-$$
+token=smoke-token
+backup=$(mktemp)
+base=http://127.0.0.1:$port
+
+finish() {
+  code=$?
+  [ "$code" -eq 0 ] || "$engine" logs "$name" 2>&1 | tail -40
+  "$engine" rm -f "$name" >/dev/null 2>&1 || true
+  "$engine" volume rm "$name" >/dev/null 2>&1 || true
+  rm -f "$backup"
+  exit "$code"
+}
+trap finish EXIT
+
+fail() {
+  echo "FAIL: $1" >&2
+  exit 1
+}
+
+wait_until_up() {
+  tries=0
+  until curl -fsS "$base/v1/health" >/dev/null 2>&1; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 60 ] || fail "the server did not answer"
+    sleep 0.5
+  done
+}
+
+status() {
+  curl -s -o /dev/null -w '%{http_code}' "$@"
+}
+
+if "$engine" run --rm "$image" >/dev/null 2>&1; then
+  fail "it started without a token"
+fi
+
+"$engine" run -d --name "$name" -e ORIEL_TOKEN="$token" -v "$name:/data" \
+  --cap-drop ALL --security-opt no-new-privileges -p "127.0.0.1:$port:8787" "$image" >/dev/null
+wait_until_up
+
+[ "$("$engine" exec "$name" id -u)" != 0 ] || fail "it runs as root"
+"$engine" exec "$name" bun -e \
+  'process.exit((await fetch("http://127.0.0.1:8787/v1/health")).ok ? 0 : 1)' || fail "health check"
+
+curl -fsS "$base/tasks" | grep -q '<div id="root"' || fail "the web client is not served"
+[ "$(status "$base/v1/workspace")" = 401 ] || fail "the API answered without a token"
+
+id=01900000-0000-7000-8000-000000000001
+[ "$(status -X POST "$base/v1/captures" -H "Authorization: Bearer $token" \
+  -H 'Content-Type: application/json' -d "{\"id\":\"$id\",\"text\":\"kept\"}")" = 201 ] ||
+  fail "could not create a capture"
+
+"$engine" exec "$name" bun -e \
+  'new (require("bun:sqlite").Database)("/data/oriel.db").run("VACUUM INTO \"/data/backup.db\"")' ||
+  fail "could not back up the database"
+"$engine" cp "$name:/data/backup.db" "$backup" >/dev/null
+
+"$engine" stop "$name" >/dev/null
+[ "$("$engine" inspect -f '{{.State.ExitCode}}' "$name")" = 0 ] || fail "it did not stop cleanly"
+
+"$engine" start "$name" >/dev/null
+wait_until_up
+[ "$(status "$base/v1/captures/$id" -H "Authorization: Bearer $token")" = 200 ] ||
+  fail "the capture did not survive a restart"
+
+"$engine" stop "$name" >/dev/null
+"$engine" run --rm -i -v "$name:/data" "$image" sh -c \
+  'rm -f /data/*.db /data/*.db-* && cat > /data/oriel.db' <"$backup"
+"$engine" start "$name" >/dev/null
+wait_until_up
+[ "$(status "$base/v1/captures/$id" -H "Authorization: Bearer $token")" = 200 ] ||
+  fail "the capture is not in the restored backup"
+
+echo "ok: $image"

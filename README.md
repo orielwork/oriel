@@ -42,6 +42,12 @@ pnpm dev
 The web client runs on `http://127.0.0.1:5173`. The API runs on
 `http://127.0.0.1:8787`, with `/v1/openapi.json` describing it.
 
+## Self-hosting
+
+Oriel runs as one container that serves the API and the web client. The
+[self-hosting guide](docs/self-hosting.md) covers setup, HTTPS, backups and
+upgrades.
+
 ## Learn more
 
 See the [docs](docs/README.md) for the specs, decisions, research, and
