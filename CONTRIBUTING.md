@@ -51,6 +51,8 @@ Before submitting your PR:
   individual commands are in [DEVELOPERS.md](./DEVELOPERS.md).
 
 Running these before you open the PR will reduce back and forth during review.
+A pull request into `develop` can merge once CI passes and every CodeRabbit
+review finding is fixed or filed as an issue.
 
 ## Contributors
 

@@ -1,5 +1,3 @@
-# Oriel
-
 <img src="assets/banner.png" alt="Oriel" style="width:100%; height:auto; display:block;">
 
 <div>
@@ -10,22 +8,28 @@
 
 <br/>
 
-Capture anything, turn it into a next step, and actually do it.
+**Turn intentions into action.**
 
-Oriel is an open-source, self-hostable server for getting things done. Capture
-without thinking, process in a batch, plan one day at a time, then work a
-session.
+Oriel is an open-source, self-hostable productivity system. Capture without
+interruption, process when you're ready, plan one day at a time, and work in
+focused sessions.
 
-[Spec](docs/spec/v0.1.md) · [Web spec](docs/spec/web.md) · [Decisions](docs/decisions.md) · [Frontend decisions](docs/frontend-decisions.md) · [API contract](packages/api/openapi.json) · [Research](docs/research.md) · [Security](SECURITY.md)
+[Quick start](#quick-start) · [Docs](docs/README.md) · [FAQ](docs/faq.md)
 
-> **Early.** The API serves the whole v0.1 contract, and the web client's shell and
-> inbox work. The capture-to-done flow has since been rebuilt in the spec, so the code
-> is being brought back in line with it. There is no release to run yet.
 
-## Getting started
+> **Early development**. Oriel is still taking shape. The API and initial web
+> client are in place, but the core capture-to-done workflow is being rebuilt
+> to match the latest specification.
 
-Needs [Bun](https://bun.sh), Node 24 and pnpm. With Nix, `direnv allow` gets you
-all three.
+## Quick start
+
+You need:
+
+- [Bun](https://bun.sh)
+- [Node.js 24](https://nodejs.org/)
+- [pnpm](https://pnpm.io/installation)
+
+With Nix, `direnv allow` gets you all of these.
 
 ```sh
 git clone https://github.com/orielwork/oriel.git
@@ -35,10 +39,13 @@ cp .env.example .env    # set ORIEL_TOKEN to a random secret
 pnpm dev
 ```
 
-The API is then on `http://127.0.0.1:8787`, with `/v1/openapi.json` describing
-it. The web client is part of v0.1, and mobile and shell clients follow. A
-container image and a hosted docs site also come
-[later](https://github.com/orgs/orielwork/projects/1).
+The web client runs on `http://127.0.0.1:5173`. The API runs on
+`http://127.0.0.1:8787`, with `/v1/openapi.json` describing it.
+
+## Learn more
+
+See the [docs](docs/README.md) for the specs, decisions, research, and
+information. The [FAQ](docs/faq.md) covers a few common questions.
 
 ## Contributing
 
@@ -51,7 +58,9 @@ Issues and pull requests are welcome:
 - Browse issues tagged [`good first issue`](https://github.com/orielwork/oriel/labels/good%20first%20issue)
   if you're looking for a place to start.
 
-Thank you to everyone who has contributed to Oriel. Every contribution moves
+## Contributors
+
+Thank you to everyone who has contributed to oriel. Every contribution moves
 the project forward and is genuinely appreciated.
 
 <a href="https://github.com/orielwork/oriel/graphs/contributors">
