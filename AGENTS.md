@@ -630,7 +630,8 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   timeout there means contention, so raise nothing further without reading the failure.
 - **Next, in Step order:** the release (#33), which #11 blocks. Nothing else in v0.1 is stepped.
   Deployment has two separate paths. **Self-hosters get a container image and a Compose file** in
-  v0.1 (#9). **The author's instance goes on Cloudflare Workers and D1** after that, in this order:
+  v0.1 (#9). **The author's instance goes on Cloudflare Workers and D1**; it needs nothing from the
+  container and does not hold up the release. Its own order is
   the repository on D1 (#168), the Worker entry (#169), backups outside Cloudflare (#170). The
   first is the hard one, because D1 has no interactive transactions and nearly every write in
   `packages/db` uses one.
