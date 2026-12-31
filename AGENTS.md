@@ -629,6 +629,11 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   `packages/db` set their own 15s test timeout** and `apps/web` caps its worker pool at four; a
   timeout there means contention, so raise nothing further without reading the failure.
 - **Next, in Step order:** the release (#33), which #11 blocks. Nothing else in v0.1 is stepped.
+  Deployment has two separate paths. **Self-hosters get a container image and a Compose file** in
+  v0.1 (#9). **The author's instance goes on Cloudflare Workers and D1** after that, in this order:
+  the repository on D1 (#168), the Worker entry (#169), backups outside Cloudflare (#170). The
+  first is the hard one, because D1 has no interactive transactions and nearly every write in
+  `packages/db` uses one.
   #64 bulk actions are deferred for v0.1; the feasible client slices shipped. **Issue bodies here
   go stale faster than the code**: #69 claimed to reverse a decision already reversed, #70 named a
   route that no longer exists. Read the source before the issue, every time.
