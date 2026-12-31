@@ -25,6 +25,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - run: scripts/smoke-worker.sh
 
       - name: OpenAPI document matches the routes
         run: |

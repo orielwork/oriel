@@ -10,7 +10,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 RUN pnpm fetch
 
 COPY . .
-RUN pnpm install --frozen-lockfile --offline && pnpm build
+RUN pnpm install --frozen-lockfile --offline && pnpm turbo run build --filter=@oriel/server
 
 # libSQL loads a native binary, so its package has to match the machine the image runs on and
 # not the one building it. Choosing it here keeps the last stage free of RUN, which is what lets

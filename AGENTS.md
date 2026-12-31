@@ -26,7 +26,7 @@ v0.1 is a single-user HTTP API plus a responsive web client. Native mobile and s
 4. **Coding agents implement, decision agents decide.** If the spec is ambiguous or contradicts itself, flag it in the PR description and ask; never resolve it silently.
 5. **Respect the non-goals.** Don't add anything listed under "Non-goals" in the spec, however small.
 6. **Core stays pure.** `packages/core` has no I/O, no framework imports and no runtime-specific APIs. Cloudflare-only or Bun-only code lives behind adapter interfaces.
-7. **Imports.** Inside `packages/core`, `packages/db`, `packages/api` and `apps/server` use that package's own alias (`@core/*`, `@db/*`, `@api/*`, `@server/*`), mapped in `tsconfig.base.json` only; `apps/web` uses `@/*` for its own `src`, mapped in its own `tsconfig.json` and `vite.config.ts`. Across packages use the `@oriel/*` name.
+7. **Imports.** Inside `packages/core`, `packages/db`, `packages/api`, `apps/server` and `apps/worker` use that package's own alias (`@core/*`, `@db/*`, `@api/*`, `@server/*`, `@worker/*`), mapped in `tsconfig.base.json` only; `apps/web` uses `@/*` for its own `src`, mapped in its own `tsconfig.json` and `vite.config.ts`. Across packages use the `@oriel/*` name.
 8. **Routes define the contract.** After changing any route, run `pnpm openapi` and `pnpm --filter @oriel/web api:types`, and commit `packages/api/openapi.json` and `apps/web/src/api/schema.d.ts` in the same change; CI fails when either is stale.
 9. **Comments explain why, or they do not exist.** The default is no comment. Write one only when a careful reader would otherwise get it wrong: a constraint from outside the code, a trade-off, or why the obvious alternative was rejected. Never describe what the code does or how it does it; names, types and tests carry that, and anything longer belongs in `docs/`. If a branch needs a comment to make sense, try reshaping the code first. These all get deleted on sight:
    - restating a type or format: `/** A date in the workspace's day, YYYY-MM-DD. */`
@@ -52,6 +52,7 @@ packages/db       Drizzle schema, migrations, SQLite repository
 packages/api      Hono routes, Zod schemas, OpenAPI, createApp(adapters)
 apps/web          React web client: screens, forms, generated API types
 apps/server       Bun entry: config, logging, libSQL client, migrations on start
+apps/worker       Cloudflare entry: Workers bindings, D1, rate limiting, scheduled clean-up
 docs/             specs, decision logs, research
 assets/           images the README and the docs site point at
 ```
@@ -74,7 +75,8 @@ pnpm test:watch   # vitest watch across all packages at once
 pnpm typecheck    # tsc --noEmit in every package
 pnpm lint         # biome check
 pnpm lint:fix     # biome check --write
-pnpm build        # bundle apps/server into apps/server/dist
+pnpm build        # bundle apps/server and apps/worker, each into its own dist
+pnpm deploy:cloudflare   # migrate and deploy the instance on Cloudflare
 pnpm db:generate  # drizzle-kit: SQL migrations from the schema
 pnpm openapi      # regenerate packages/api/openapi.json from the routes
 pnpm --filter @oriel/web api:types   # regenerate the web client's types from that document
@@ -132,8 +134,8 @@ CI, in `.github/workflows`:
 - `docker-check.yml` builds the container image on amd64 and arm64 on every pull request into
   either, and runs `scripts/smoke-image.sh` against it. It publishes nothing.
 - `release.yml` is run by hand from `develop` with a `patch`, `minor` or `major`
-  bump. It re-runs the checks, sets that version in the root and all four package
-  manifests, commits it to `develop`, then opens the `develop` → `main` pull request.
+  bump. It re-runs the checks, sets that version in the root and every package
+  manifest, commits it to `develop`, then opens the `develop` → `main` pull request.
 - `tag.yml` watches `main`: once the release pull request lands it tags
   `v<version>` and cuts a GitHub release with generated notes, then publishes the image to
   `ghcr.io/orielwork/oriel` as that version and `latest`. It skips silently if
@@ -640,7 +642,10 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   Deployment has two separate paths. **Self-hosters get a container image and a Compose file** in
   v0.1 (#9). **The author's instance goes on Cloudflare Workers and D1**; it needs nothing from the
   container and does not hold up the release. Its own order is
-  the repository on D1 (done), the Worker entry (#169), backups outside Cloudflare (#170).
+  the repository on D1 (done), the Worker entry (built, `docs/cloudflare.md`),
+  backups outside Cloudflare (#170). **The app is built while the Worker starts, not in a
+  request**, because the free plan allows a request 10 ms of CPU; that still has to be measured on
+  a deployed instance for long stats ranges.
   **There are no interactive transactions in `packages/db`, and none may be added**: D1 has none.
   A write goes through `atomically`, which queues writes behind the reads and commits them as one
   batch, guarded by `workspaces.revision` and run again if it moved. So **a unit never reads its

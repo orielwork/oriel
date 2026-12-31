@@ -29,6 +29,9 @@ export interface HttpOptions {
   requestTimeoutMs?: number;
   bodyLimitBytes?: number;
   rateLimit?: { requests: number; windowSeconds: number };
+  allowRequest?: (address: string) => Promise<boolean>;
+  // Off where something else runs the clean-up on a schedule.
+  cleanUpOnRequest?: boolean;
   allowedIps?: string[];
   deniedIps?: string[];
   serveStatic?: (request: Request) => Promise<Response | null>;
@@ -76,6 +79,17 @@ export function createApp(adapters: Adapters, options: HttpOptions = {}) {
     app.use("*", rateLimit({ ...options.rateLimit, clientIp }));
   }
 
+  if (options.allowRequest) {
+    const { allowRequest } = options;
+    app.use("*", async (c, next) => {
+      if (!(await allowRequest(clientIp(c) || "unknown"))) {
+        c.header("Retry-After", "60");
+        return problem(c, { title: titleFor(429), status: 429, detail: "Try again in a minute." });
+      }
+      await next();
+    });
+  }
+
   if (options.serveStatic) {
     const { serveStatic } = options;
     app.use("*", async (c, next) => {
@@ -100,12 +114,13 @@ export function createApp(adapters: Adapters, options: HttpOptions = {}) {
     );
   }
 
+  const cleanUpOnRequest = options.cleanUpOnRequest ?? true;
   let lastCleanupAt = 0;
   app.use("*", async (c, next) => {
     // Reading the day answers for what a close would record and writes nothing, so it must not be
     // the request that happens to carry an hour's retention work.
     const readsTheDay = c.req.method === "GET" && c.req.path === "/v1/close";
-    if (!PUBLIC_PATHS.has(c.req.path) && !readsTheDay) {
+    if (cleanUpOnRequest && !PUBLIC_PATHS.has(c.req.path) && !readsTheDay) {
       const now = adapters.clock.now();
       if (now - lastCleanupAt >= 3_600_000) {
         lastCleanupAt = now;
