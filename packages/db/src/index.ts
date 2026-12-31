@@ -1,9 +1,6 @@
-export { createDatabase, type Database } from "@db/client";
+export { createDatabase } from "@db/client";
+export type { Database } from "@db/database";
 export { createRepository } from "@db/repository";
 export * as schema from "@db/schema";
-export {
-  ensureWorkspace,
-  MIGRATIONS_FOLDER,
-  migrateDatabase,
-  type NewWorkspace,
-} from "@db/setup";
+export { MIGRATIONS_FOLDER, migrateDatabase } from "@db/setup";
+export { ensureWorkspace, type NewWorkspace } from "@db/workspace";

@@ -1,4 +1,4 @@
-import { createDatabase, type Database } from "@db/client";
+import type { Database } from "@db/database";
 import { createRepository } from "@db/repository";
 import {
   activityEvents,
@@ -9,8 +9,8 @@ import {
   tasks,
   workspaces,
 } from "@db/schema";
-import { ensureWorkspace, MIGRATIONS_FOLDER, migrateDatabase } from "@db/setup";
-import { createClient } from "@libsql/client";
+import { emptyDatabase } from "@db/testing";
+import { ensureWorkspace } from "@db/workspace";
 import {
   type CaptureProcessing,
   DAY_MS,
@@ -33,8 +33,7 @@ let db: Database;
 let repo: Repository;
 
 beforeEach(async () => {
-  db = await createDatabase(createClient({ url: ":memory:" }));
-  await migrateDatabase(db, MIGRATIONS_FOLDER);
+  db = await emptyDatabase();
   await ensureWorkspace(db, { id: "ws-1", name: "My Workspace", now: NOW });
   let nextId = 1;
   const ids: IdGenerator = { next: () => `repo-${nextId++}` };

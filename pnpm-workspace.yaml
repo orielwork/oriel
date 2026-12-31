@@ -13,6 +13,7 @@ allowBuilds:
   turbo: true
   esbuild: true
   "@biomejs/biome": true
+  workerd: false
 
 minimumReleaseAgeExclude:
   - '@typescript/typescript-aix-ppc64@7.1.2'

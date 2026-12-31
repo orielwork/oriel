@@ -9,6 +9,7 @@
   },
   "scripts": {
     "test": "vitest run --passWithNoTests",
+    "test:d1": "TMPDIR=$([ -d /dev/shm ] && echo /dev/shm || echo /tmp) ORIEL_TEST_DRIVER=d1 vitest run",
     "typecheck": "tsc --noEmit",
     "openapi": "bun scripts/openapi.ts"
   },
