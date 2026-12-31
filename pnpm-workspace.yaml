@@ -3,6 +3,8 @@ packages:
   - packages/*
 
 overrides:
+  # miniflare pins a ws with two known holes. Drop this once it asks for 8.23.4 or later.
+  'ws@>=8.0.0 <8.23.4': 8.23.4
   # drizzle-kit still reaches esbuild through the deprecated @esbuild-kit/esm-loader,
   # which pins an esbuild whose dev server answers any website. Nothing here runs that
   # server, but the advisory follows the version, so pin it to the one drizzle-kit

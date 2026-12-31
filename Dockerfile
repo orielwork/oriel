@@ -1,9 +1,10 @@
 FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-slim AS bun
 
-FROM --platform=$BUILDPLATFORM node:24.24-slim AS build
+FROM --platform=$BUILDPLATFORM node:26.15-slim AS build
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 TURBO_TELEMETRY_DISABLED=1
-RUN corepack enable
+# Node no longer ships corepack, which reads the pnpm version from package.json.
+RUN npm install --global corepack@0.37.0 && corepack enable
 WORKDIR /repo
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
