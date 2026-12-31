@@ -665,8 +665,10 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   lets arm64 build without emulation. **`ORIEL_LOG_FORMAT=pretty` crashes the bundled server**,
   since `pino-pretty` is a development dependency, so Compose pins `json`.
   `docs/self-hosting.md` is the guide.
-- **Decided and not built yet:** giving back what was typed when a save fails (#113, #164), and the
-  docs site, which goes in `docs/site/` (#8).
+- **A refused save gives back what was typed.** `features/recovery` holds it: the toast keeps the work
+  and never times out, and `RefusedWorkHost` in the shell reopens the form from any screen. The task
+  panel retries from its toast instead, and shows a refused description when the task is reopened.
+- **Decided and not built yet:** the docs site, which goes in `docs/site/` (#8).
 - **Open questions, each an issue on the board, none to be settled in code.** The undo-to-delete tie
   (#68), where urgency comes from (#116), ordering (#44 to #46), whether starting a session plans the
   task for that day (#159), and whether a dropped task records when (#160). Not settled by the close:
