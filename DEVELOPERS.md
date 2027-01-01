@@ -154,6 +154,7 @@ This builds the web client and the server bundle. The server bundle is
 oriel/
 ├── apps/
 │   ├── server/         # @oriel/server: Bun entry point, config, wiring
+│   ├── worker/         # @oriel/worker: Cloudflare entry point, D1, scheduled clean-up
 │   └── web/            # @oriel/web: React web client (Vite, Tailwind, TanStack Query)
 ├── packages/
 │   ├── core/           # @oriel/core: domain types, state machines, day/duration logic (pure, no I/O)
@@ -161,8 +162,7 @@ oriel/
 │   └── api/            # @oriel/api: Hono routes, Zod schemas, OpenAPI, createApp(adapters)
 ├── docs/
 │   ├── README.md       # docs index
-│   ├── faq.md          # common questions
-│   ├── site/           # the public docs site, guides included
+│   ├── site/           # the public docs site, with the guides and the FAQ
 │   ├── spec/           # product and API specs
 │   ├── decisions.md    # backend and product decisions
 │   ├── frontend-decisions.md
