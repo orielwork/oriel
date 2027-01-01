@@ -15,7 +15,7 @@
         "groups": [
           {
             "group": "Start here",
-            "pages": ["index", "daily-loop"]
+            "pages": ["index", "daily-loop", "faq"]
           },
           {
             "group": "Run it",
