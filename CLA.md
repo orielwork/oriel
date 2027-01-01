@@ -4,7 +4,7 @@ Version 1
 
 This agreement covers anything you contribute to Oriel: code, documentation, designs or anything else you submit to be included in the project. You accept it by ticking its box in your pull request.
 
-"The project owner" means whoever owns the [`orielwork`](https://github.com/orielwork) organisation on GitHub, and anyone they pass the project on to. "You" means the person contributing, and also your employer or client if you contribute on their behalf.
+"The project owner" means orielworks, the owner of the [`orielwork`](https://github.com/orielwork) organisation on GitHub, and anyone the project is passed on to. "You" means the person contributing, and also your employer or client if you contribute on their behalf.
 
 ## What you keep
 
