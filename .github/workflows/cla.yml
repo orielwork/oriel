@@ -17,9 +17,11 @@ jobs:
       - name: The pull request accepts the agreement
         env:
           BODY: ${{ github.event.pull_request.body }}
+          GH_TOKEN: ${{ github.token }}
+        # GitHub renders the description, so a box inside a comment or a code block does not count.
         run: |
-          visible=$(printf '%s\n' "$BODY" | perl -0777 -pe 's/<!--.*?(?:-->|\z)//gs; s/^[ \t]*(```|~~~).*?(?:^[ \t]*\1|\z)//gms')
-          if ! printf '%s\n' "$visible" | grep -qiE '^[[:space:]]*- \[x\] I have read and accept version 1 of the \[contributor agreement\]'; then
+          html=$(gh api markdown -f mode=gfm -f text="$BODY")
+          if ! printf '%s' "$html" | tr '\n' ' ' | grep -qE '<input type="checkbox"[^>]* checked[^>]*> *I have read and accept version 1 of the <a [^>]*>contributor agreement</a>'; then
             echo "::error::Read CLA.md, then tick the contributor agreement box in the pull request's description. If the box is missing, copy it from .github/pull_request_template.md."
             exit 1
           fi
