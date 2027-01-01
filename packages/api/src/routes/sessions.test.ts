@@ -100,6 +100,7 @@ describe("POST /v1/sessions", () => {
         interruptions: 0,
       },
       focus_since: TEST_NOW,
+      focus_carried_ms: 0,
       check_in_due_at: TEST_NOW + 60 * MINUTE,
       break_due_at: null,
       abandoned_at: null,
@@ -476,6 +477,7 @@ describe("the focus check-in", () => {
     await expect(res.json()).resolves.toMatchObject({
       durations: { focus_ms: 60 * MINUTE },
       focus_since: TEST_NOW,
+      focus_carried_ms: 0,
       check_in_due_at: TEST_NOW + 60 * MINUTE,
       abandoned_at: null,
     });
