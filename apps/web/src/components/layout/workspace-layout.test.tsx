@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -146,6 +146,59 @@ describe("workspace layout", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(menu).toHaveFocus();
+  });
+
+  it("hands focus to the sidebar's toggle when the sidebar is collapsed", async () => {
+    widenViewport();
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    renderApp(["/inbox"]);
+    await user.click(await screen.findByRole("button", { name: "Close sidebar" }));
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+
+    await user.keyboard("gs");
+    await screen.findByRole("dialog", { name: "Settings" });
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Open sidebar" })).toHaveFocus();
+  });
+
+  it("keeps settings open when the record behind it turns out to be gone", async () => {
+    widenViewport();
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    let answer = () => {};
+    const asked = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    let answered = 0;
+    server.use(
+      http.get("*/v1/captures/:id", async () => {
+        await asked;
+        answered += 1;
+        return HttpResponse.json(
+          { title: "Not found", status: 404, detail: "Capture not found" },
+          { status: 404 },
+        );
+      }),
+    );
+    const { router } = renderApp(["/inbox?capture=gone"]);
+    await screen.findByRole("navigation", { name: "Screens" });
+    await user.keyboard("gs");
+    await screen.findByRole("dialog", { name: "Settings" });
+
+    answer();
+    // The client asks once more before it believes the record is gone.
+    await waitFor(() => expect(answered).toBe(2), { timeout: 5000 });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(router.state.location.pathname).toBe("/settings");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(router.state.location.search).toBe(""));
+    expect(router.state.location.pathname).toBe("/inbox");
   });
 
   it("floats settings for every address the router takes as its own, and no other", async () => {

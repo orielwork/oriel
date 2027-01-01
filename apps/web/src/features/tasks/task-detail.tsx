@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { useScreenIsCurrent } from "@/components/layout/screen-location";
 import { ViewTransition } from "@/components/layout/view-transition";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -442,11 +443,12 @@ export function TaskBody({
   const [planning, setPlanning] = useState(false);
 
   const gone = query.isError && missing(query.error);
+  const current = useScreenIsCurrent();
   useEffect(() => {
-    if (gone) {
+    if (gone && current) {
       onGone?.();
     }
-  }, [gone, onGone]);
+  }, [gone, onGone, current]);
 
   // The record and what the pane currently is are one identity, so opening another task and
   // resolving from the skeleton are the same movement in the same pane.
