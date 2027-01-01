@@ -49,6 +49,10 @@ Before submitting your PR:
   rejects anything else aimed at it.
 - Run `pnpm check`, the same lint, typecheck and test gate CI runs. The
   individual commands are in [DEVELOPERS.md](./DEVELOPERS.md).
+- Read the [contributor agreement](./CLA.md) and tick its box in the PR. You keep
+  your copyright, and you allow your contribution to be used under other
+  licences too, including in a hosted edition of Oriel. CI checks the box on
+  pull requests from forks.
 
 Running these before you open the PR will reduce back and forth during review.
 A pull request into `develop` can merge once CI passes and every CodeRabbit
