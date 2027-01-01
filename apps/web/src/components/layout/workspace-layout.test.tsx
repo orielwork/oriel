@@ -201,6 +201,42 @@ describe("workspace layout", () => {
     expect(router.state.location.pathname).toBe("/inbox");
   });
 
+  it("keeps settings open when a session started behind it gets its answer", async () => {
+    widenViewport();
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    let answer = () => {};
+    const asked = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    let refreshed = 0;
+    server.use(
+      http.get("*/v1/tasks/:id", ({ params }) =>
+        HttpResponse.json(taskFixture({ id: String(params.id) })),
+      ),
+      http.get("*/v1/sessions/active", () => {
+        refreshed += 1;
+        return HttpResponse.json({ title: "Not found", status: 404 }, { status: 404 });
+      }),
+      http.post("*/v1/sessions", async () => {
+        await asked;
+        return HttpResponse.json(sessionFixture(), { status: 201 });
+      }),
+    );
+    const { router } = renderApp(["/tasks?view=backlog&task=task-1"]);
+    await user.click(await screen.findByRole("button", { name: "Start a session" }));
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    await user.keyboard("gs");
+    await screen.findByRole("dialog", { name: "Settings" });
+
+    const before = refreshed;
+    answer();
+    await waitFor(() => expect(refreshed).toBeGreaterThan(before));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(router.state.location.pathname).toBe("/settings");
+  });
+
   it("floats settings for every address the router takes as its own, and no other", async () => {
     matchViewport(true);
     rememberToken("test-token");

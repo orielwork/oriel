@@ -1,8 +1,9 @@
 import { CircleSlash, Trash2, Undo2 } from "lucide-react";
 import { useEffect } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { DetailPage, DetailPane, DetailPanePlaceholder } from "@/components/layout/detail-pane";
 import { ScreenHeader } from "@/components/layout/screen-header";
+import { useScreenNavigate } from "@/components/layout/screen-location";
 import { PANE, SplitHandle, useSplitPane } from "@/components/layout/split-view";
 import { useWorkspaceChrome } from "@/components/layout/workspace-layout";
 import { CaptureBody, CaptureDetailActions } from "@/features/captures/capture-detail";
@@ -43,7 +44,7 @@ const viewLabels: Record<CaptureView, string> = {
 export function InboxRoute() {
   const chrome = useWorkspaceChrome();
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
+  const navigate = useScreenNavigate();
   const split = useSplitPane();
   const view = toView(searchParams.get("view"));
   const selected = searchParams.get("capture");

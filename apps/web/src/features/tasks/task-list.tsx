@@ -1,6 +1,6 @@
 import { CircleCheck, ListChecks, ListTodo, PenLine, TriangleAlert } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { useNavigate } from "react-router";
+import { useScreenNavigate } from "@/components/layout/screen-location";
 import { ViewTransition } from "@/components/layout/view-transition";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -122,7 +122,7 @@ export function TaskList({
   const cue = useSetCue();
   const start = useStartSession();
   const session = useActiveSession();
-  const navigate = useNavigate();
+  const navigate = useScreenNavigate();
   const remove = useDeleteTask(view);
   const restore = useRestoreTask(view);
   const removeForever = useDeleteTaskPermanently(view);
@@ -225,7 +225,7 @@ export function TaskList({
               // session is the screen: staying on the list would leave the work out of sight.
               onStart={(subject) =>
                 start.mutate(subject.id, {
-                  onSuccess: () => void navigate(focusHref(view)),
+                  onSuccess: () => navigate(focusHref(view)),
                 })
               }
               onComplete={(subject) => status.mutate({ id: subject.id, action: "complete" })}
