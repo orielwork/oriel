@@ -14,7 +14,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useScreenIsCurrent, useScreenNavigate } from "@/components/layout/screen-location";
 import { ViewTransition } from "@/components/layout/view-transition";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -84,7 +84,7 @@ export function TaskDetailActions({
   const remove = useDeleteTask(view);
   const restore = useRestoreTask(view);
   const removeForever = useDeleteTaskPermanently(view);
-  const navigate = useNavigate();
+  const navigate = useScreenNavigate();
   const today = useWorkspace().data?.current_day;
   const [confirming, setConfirming] = useState(false);
   const [planning, setPlanning] = useState(false);
@@ -109,7 +109,7 @@ export function TaskDetailActions({
                 aria-label="Start a session"
                 disabled={!canStart}
                 onClick={() =>
-                  start.mutate(task.id, { onSuccess: () => void navigate(focusHref(view)) })
+                  start.mutate(task.id, { onSuccess: () => navigate(focusHref(view)) })
                 }
               >
                 <Play className="text-muted-foreground" />
@@ -442,11 +442,12 @@ export function TaskBody({
   const [planning, setPlanning] = useState(false);
 
   const gone = query.isError && missing(query.error);
+  const current = useScreenIsCurrent();
   useEffect(() => {
-    if (gone) {
+    if (gone && current) {
       onGone?.();
     }
-  }, [gone, onGone]);
+  }, [gone, onGone, current]);
 
   // The record and what the pane currently is are one identity, so opening another task and
   // resolving from the skeleton are the same movement in the same pane.

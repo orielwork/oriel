@@ -9,9 +9,10 @@ import {
   Undo2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { DetailPage, DetailPane, DetailPanePlaceholder } from "@/components/layout/detail-pane";
 import { ScreenHeader } from "@/components/layout/screen-header";
+import { useScreenNavigate } from "@/components/layout/screen-location";
 import { PANE, SplitHandle, useSplitPane } from "@/components/layout/split-view";
 import { useWorkspaceChrome } from "@/components/layout/workspace-layout";
 import { CloseMenu } from "@/features/close/close-menu";
@@ -69,7 +70,7 @@ function inAField(target: EventTarget | null): boolean {
 export function TasksRoute() {
   const chrome = useWorkspaceChrome();
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
+  const navigate = useScreenNavigate();
   const split = useSplitPane();
   const view = toView(searchParams.get("view"));
   const selected = searchParams.get("task");

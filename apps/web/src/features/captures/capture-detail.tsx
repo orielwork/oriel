@@ -1,5 +1,6 @@
 import { CircleSlash, Ellipsis, Flame, ListPlus, Trash2, Undo2, WandSparkles } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useScreenIsCurrent } from "@/components/layout/screen-location";
 import { ViewTransition } from "@/components/layout/view-transition";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -233,14 +234,15 @@ export function CaptureBody({
 }) {
   const inTrash = view === "deleted";
   const query = useCapture(id, inTrash);
+  const current = useScreenIsCurrent();
 
   useEffect(() => {
-    if (!query.isError) return;
+    if (!query.isError || !current) return;
     const message = query.error.message.toLowerCase();
     if (message.includes("does not exist") || message.includes("not found")) {
       onGone?.();
     }
-  }, [query.isError, query.error, onGone]);
+  }, [query.isError, query.error, onGone, current]);
 
   // The record and what the pane currently is are one identity, so opening another capture and
   // resolving from the skeleton are the same movement in the same pane.

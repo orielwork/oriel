@@ -1,11 +1,11 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readSidebarPreference, SIDEBAR_STORAGE_KEY } from "@/lib/sidebar-preference";
 import { rememberToken } from "@/lib/token";
 import { duplicateSequenceKeys } from "@/routes/screens";
-import { matchViewport, renderApp } from "@/test/render";
+import { matchViewport, renderApp, widenViewport } from "@/test/render";
 import { server, sessionFixture, taskFixture } from "@/test/server";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -82,12 +82,14 @@ describe("workspace layout", () => {
     await waitFor(() => expect(readSidebarPreference().viewsOpen).toBe(false));
   });
 
-  it("lists the settings sections in the sidebar", async () => {
-    matchViewport(true);
+  it("lists the settings sections in the drawer on a phone", async () => {
+    matchViewport(false);
     const user = userEvent.setup();
     rememberToken("test-token");
     const { router } = renderApp(["/settings"]);
 
+    await user.click(await screen.findByRole("button", { name: "Open sidebar" }));
+    expect(screen.queryByRole("dialog", { name: "Settings" })).not.toBeInTheDocument();
     const nav = await screen.findByRole("navigation", { name: "Screens" });
     expect(within(nav).queryByRole("link", { name: "Inbox" })).not.toBeInTheDocument();
 
@@ -97,7 +99,166 @@ describe("workspace layout", () => {
       await screen.findByRole("heading", { name: "Appearance", level: 2 }),
     ).toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: "Open sidebar" }));
     await user.click(within(nav).getByRole("link", { name: "Back to Oriel" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/tasks"));
+  });
+
+  it("floats settings over the screen it was opened from, and goes back to it", async () => {
+    widenViewport();
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const { router } = renderApp(["/inbox?view=older&capture=missing"]);
+    await screen.findByRole("navigation", { name: "Screens" });
+
+    await user.keyboard("gs");
+    const settings = await screen.findByRole("dialog", { name: "Settings" });
+    expect(router.state.location.pathname).toBe("/settings");
+    expect(
+      screen.getAllByRole("link", { name: /^Older/, current: "page", hidden: true }),
+    ).not.toHaveLength(0);
+
+    await user.click(within(settings).getByRole("link", { name: "Appearance" }));
+    expect(
+      await within(settings).findByRole("heading", { name: "Appearance", level: 2 }),
+    ).toBeInTheDocument();
+    expect(router.state.location.search).toBe("?view=appearance");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/inbox"));
+    expect(router.state.location.search).toBe("?view=older&capture=missing");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("hands focus back to the workspace menu when settings was opened from it", async () => {
+    widenViewport();
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    renderApp(["/inbox"]);
+    const menu = await screen.findByRole("button", { name: /My Workspace/ });
+
+    await user.click(menu);
+    await user.click(await screen.findByRole("menuitem", { name: /Settings/ }));
+    await screen.findByRole("dialog", { name: "Settings" });
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(menu).toHaveFocus();
+  });
+
+  it("hands focus to the sidebar's toggle when the sidebar is collapsed", async () => {
+    widenViewport();
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    renderApp(["/inbox"]);
+    await user.click(await screen.findByRole("button", { name: "Close sidebar" }));
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+
+    await user.keyboard("gs");
+    await screen.findByRole("dialog", { name: "Settings" });
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Open sidebar" })).toHaveFocus();
+  });
+
+  it("keeps settings open when the record behind it turns out to be gone", async () => {
+    widenViewport();
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    let answer = () => {};
+    const asked = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    let answered = 0;
+    server.use(
+      http.get("*/v1/captures/:id", async () => {
+        await asked;
+        answered += 1;
+        return HttpResponse.json(
+          { title: "Not found", status: 404, detail: "Capture not found" },
+          { status: 404 },
+        );
+      }),
+    );
+    const { router } = renderApp(["/inbox?capture=gone"]);
+    await screen.findByRole("navigation", { name: "Screens" });
+    await user.keyboard("gs");
+    await screen.findByRole("dialog", { name: "Settings" });
+
+    answer();
+    // The client asks once more before it believes the record is gone.
+    await waitFor(() => expect(answered).toBe(2), { timeout: 5000 });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(router.state.location.pathname).toBe("/settings");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(router.state.location.search).toBe(""));
+    expect(router.state.location.pathname).toBe("/inbox");
+  });
+
+  it("keeps settings open when a session started behind it gets its answer", async () => {
+    widenViewport();
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    let answer = () => {};
+    const asked = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    let refreshed = 0;
+    server.use(
+      http.get("*/v1/tasks/:id", ({ params }) =>
+        HttpResponse.json(taskFixture({ id: String(params.id) })),
+      ),
+      http.get("*/v1/sessions/active", () => {
+        refreshed += 1;
+        return HttpResponse.json({ title: "Not found", status: 404 }, { status: 404 });
+      }),
+      http.post("*/v1/sessions", async () => {
+        await asked;
+        return HttpResponse.json(sessionFixture(), { status: 201 });
+      }),
+    );
+    const { router } = renderApp(["/tasks?view=backlog&task=task-1"]);
+    await user.click(await screen.findByRole("button", { name: "Start a session" }));
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    await user.keyboard("gs");
+    await screen.findByRole("dialog", { name: "Settings" });
+
+    const before = refreshed;
+    answer();
+    await waitFor(() => expect(refreshed).toBeGreaterThan(before));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(router.state.location.pathname).toBe("/settings");
+  });
+
+  it("floats settings for every address the router takes as its own, and no other", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const { unmount } = renderApp(["/SETTINGS"]);
+    expect(await screen.findByRole("dialog", { name: "Settings" })).toBeInTheDocument();
+    unmount();
+
+    renderApp(["/settings/missing"]);
+    await screen.findByRole("navigation", { name: "Screens" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("opens settings from its own address over Tasks", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const { router } = renderApp(["/settings?view=workspace"]);
+
+    const settings = await screen.findByRole("dialog", { name: "Settings" });
+    expect(within(settings).getByRole("link", { name: "Workspace" })).toHaveFocus();
+
+    await user.click(within(settings).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/tasks"));
   });
 
