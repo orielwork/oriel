@@ -415,6 +415,7 @@ export function WorkspaceLayout({
             <Button
               variant="ghost"
               size="icon-sm"
+              data-open-sidebar
               aria-label="Open sidebar"
               onClick={openSidebar}
               onPointerEnter={isDesktop ? openReveal : undefined}

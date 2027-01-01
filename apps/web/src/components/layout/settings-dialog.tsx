@@ -49,10 +49,14 @@ export function SettingsDialog({
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          const origin = openedFrom.current?.isConnected
-            ? openedFrom.current
-            : document.querySelector<HTMLElement>("[data-workspace-menu]");
-          origin?.focus();
+          // A collapsed sidebar is inert, and nothing inside it can take focus.
+          [
+            openedFrom.current,
+            document.querySelector<HTMLElement>("[data-workspace-menu]"),
+            document.querySelector<HTMLElement>("[data-open-sidebar]"),
+          ]
+            .find((origin) => origin?.isConnected && origin.closest("[inert]") === null)
+            ?.focus();
         }}
         // The screen behind listens for Escape on the window, to close the record it has open.
         onEscapeKeyDown={(event) => event.stopPropagation()}
