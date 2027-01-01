@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   type Location,
   UNSAFE_LocationContext as LocationContext,
@@ -19,9 +19,9 @@ export function AtLocation({ location, children }: { location: Location; childre
   return <LocationContext.Provider value={value}>{children}</LocationContext.Provider>;
 }
 
-/** The location the work area draws, which trails `target` for as long as a screen takes to leave. */
 export function useShownLocation(target: Location): { shown: Location; leaving: boolean } {
   const [held, setHeld] = useState(target);
+  const latest = useRef(target);
   const leaving =
     held.pathname !== target.pathname &&
     activeScreen(held.pathname) !== undefined &&
@@ -32,12 +32,33 @@ export function useShownLocation(target: Location): { shown: Location; leaving: 
   }
 
   useEffect(() => {
+    latest.current = target;
+  }, [target]);
+
+  // Timed from the first move away. A second one changes where the screen is going and not when it
+  // is gone, and starting again would leave the area blank for the difference.
+  useEffect(() => {
     if (!leaving) {
       return;
     }
-    const timer = setTimeout(() => setHeld(target), LEAVE_MS);
+    const timer = setTimeout(() => setHeld(latest.current), LEAVE_MS);
     return () => clearTimeout(timer);
-  }, [leaving, target]);
+  }, [leaving]);
+
+  // The screens listen for Escape on the window to close their open record, which is a navigation:
+  // one that is leaving would take the reader back to itself.
+  useEffect(() => {
+    if (!leaving) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
+  }, [leaving]);
 
   return { shown: leaving ? held : target, leaving };
 }

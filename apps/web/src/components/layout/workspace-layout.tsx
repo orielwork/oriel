@@ -401,7 +401,7 @@ export function WorkspaceLayout({
             <ErrorBoundary variant="workspace">
               <WorkspaceChromeContext value={chrome}>
                 <AtLocation location={shown}>
-                  {children ?? screens[shown.pathname] ?? <Outlet />}
+                  {children ?? screens[shown.pathname.replace(/\/+$/, "")] ?? <Outlet />}
                 </AtLocation>
               </WorkspaceChromeContext>
             </ErrorBoundary>
