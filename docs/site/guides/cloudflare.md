@@ -53,7 +53,7 @@ D1 keeps a history of its own, inside Cloudflare: 7 days on the free plan, 30 on
 
 ## Limits
 
-One person's use fits comfortably on any plan. The free plan has two limits worth knowing: the Worker gets 10 ms of processor time for each request, and D1 allows 100,000 rows written a day. Paid plans allow more of both. If something fails only on long date ranges or a very large trash, the first is the likely cause. `pnpm --filter @oriel/worker exec wrangler tail` shows the errors as they happen.
+One person's use fits comfortably on any plan. The free plan has two limits worth knowing: the Worker gets 10 ms of processor time for each request, and D1 allows 100,000 rows written a day. Paid plans allow more of both; after upgrading, run `pnpm deploy:cloudflare` again, because a deployed Worker keeps the limit it was deployed with. If something fails only on long date ranges or a very large trash, the first is the likely cause. `pnpm --filter @oriel/worker exec wrangler tail` shows the errors as they happen.
 
 ## Try it locally
 
