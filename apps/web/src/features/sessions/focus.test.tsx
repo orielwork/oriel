@@ -307,7 +307,14 @@ describe("the focus screen", () => {
     await user.click(dialog.getByRole("button", { name: "Create capture" }));
 
     await waitFor(() =>
-      expect(captures).toEqual([{ title: "The landlord", text: written, source: "interruption" }]),
+      expect(captures).toEqual([
+        {
+          id: expect.any(String),
+          title: "The landlord",
+          text: written,
+          source: "interruption",
+        },
+      ]),
     );
     // Writing it down is not coming back: the session waits for Resume.
     expect(events).toEqual([]);
@@ -344,6 +351,42 @@ describe("the focus screen", () => {
     expect(await screen.findByText("The capture did not save.")).toBeInTheDocument();
     expect(screen.getByLabelText("What is on your mind?")).toHaveTextContent(written);
     await waitFor(() => expect(reads).toBeGreaterThan(before));
+  });
+
+  it("sends the same words again under the same id, and edited words under a new one", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const ids: string[] = [];
+    server.use(
+      http.get("*/v1/sessions/active", () =>
+        HttpResponse.json(sessionFixture({ state: "interrupted", focus_since: null })),
+      ),
+      http.post("*/v1/captures", async ({ request }) => {
+        ids.push(((await request.json()) as { id: string }).id);
+        return HttpResponse.error();
+      }),
+      ...running([stepFixture({ id: "s2", content: "Draft it" })]),
+    );
+    const user = userEvent.setup();
+    renderApp(["/focus"]);
+
+    await user.click(await screen.findByRole("button", { name: "Write it down" }));
+    await user.type(await screen.findByLabelText("What is on your mind?"), "The phone rang");
+    const dialog = within(screen.getByRole("dialog"));
+    const save = dialog.getByRole("button", { name: "Create capture" });
+
+    await user.click(save);
+    await waitFor(() => expect(ids).toHaveLength(1));
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+    await waitFor(() => expect(ids).toHaveLength(2));
+    expect(ids[1]).toBe(ids[0]);
+
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.type(dialog.getByLabelText("Title"), "Call back");
+    await user.click(save);
+    await waitFor(() => expect(ids).toHaveLength(3));
+    expect(ids[2]).not.toBe(ids[0]);
   });
 
   it("keeps showing interrupted time on the ring once focus is back", async () => {

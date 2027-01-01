@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { toast } from "sonner";
+import { v7 as uuidv7 } from "uuid";
 import { api } from "@/api/client";
 import { send } from "@/api/send";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,10 @@ export function CaptureDialog({
 }) {
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
+  // The server answers a repeated id with the capture it already has, so sending the same words
+  // again after a lost reply cannot save them twice. Edited words need an id of their own, or the
+  // server would keep the first version and drop the edit.
+  const attempt = useRef({ id: "", words: "" });
   const queryClient = useQueryClient();
   const editor = useMarkdownEditor({
     label: "What is on your mind?",
@@ -35,13 +40,14 @@ export function CaptureDialog({
   });
 
   const capture = useMutation({
-    mutationFn: (value: { title?: string; text: string }) =>
+    mutationFn: (value: { id: string; title?: string; text: string }) =>
       send(
         api.POST("/v1/captures", { body: source === undefined ? value : { ...value, source } }),
         "The capture did not save.",
         "Could not reach the server. What you wrote is still here.",
       ),
     onSuccess: () => {
+      attempt.current = { id: "", words: "" };
       setTitle("");
       setText("");
       editor.replaceBlocks(editor.document, [{ type: "paragraph" }]);
@@ -57,7 +63,12 @@ export function CaptureDialog({
     const nextTitle = title.trim();
     const value = text.trim();
     if (value !== "" && !capture.isPending) {
-      capture.mutate(nextTitle ? { title: nextTitle, text: value } : { text: value });
+      const words = JSON.stringify([nextTitle, value]);
+      if (attempt.current.words !== words) {
+        attempt.current = { id: uuidv7(), words };
+      }
+      const { id } = attempt.current;
+      capture.mutate(nextTitle ? { id, title: nextTitle, text: value } : { id, text: value });
     }
   }
 
