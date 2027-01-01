@@ -442,7 +442,11 @@ export function ActivityPage() {
 
   if (workspace.data === undefined) {
     return (
-      <ViewTransition id="workspace" state="error" className="mx-auto w-full max-w-6xl p-4 sm:p-6">
+      <ViewTransition
+        id="workspace"
+        state="error"
+        className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6"
+      >
         <ErrorState
           title="Could not load the workspace"
           description={workspace.error?.message ?? "The workspace did not answer."}
@@ -493,7 +497,7 @@ export function ActivityPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 sm:p-6">
+    <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 p-4 sm:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="flex min-w-0 flex-wrap items-center gap-2 font-heading text-lg font-medium tracking-tight">
           <CalendarRange className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -504,7 +508,7 @@ export function ActivityPage() {
 
       {/* The range and what the body currently is are one identity, so switching range and
           resolving from the shimmer are the same movement. */}
-      <ViewTransition id={range} state={bodyPhase}>
+      <ViewTransition id={range} state={bodyPhase} className="flex-1">
         {query.isPending ? (
           <ActivityBodySkeleton />
         ) : query.isError ? (

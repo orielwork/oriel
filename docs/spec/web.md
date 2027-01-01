@@ -248,9 +248,10 @@ the list you actually came from rather than whichever view a bare `/tasks` opens
 - **A question closes the way every other card closes** [F63]. There is no Cancel button in a
   confirmation: leaving is the corner close control, and pressing outside the card leaves too, so
   the only button in the footer is the act being asked about.
-- **One arrival, everywhere** [F64]. Anything coming onto a screen rises a short distance while
-  fading in; anything a change of view replaces fades out first. One definition serves every
-  screen, every view inside one, both halves of a split, and every state a pane can be in, the
+- **One arrival, everywhere** [F64, F72]. Anything coming onto a screen rises a short distance
+  while fading in; anything a change of screen or view replaces goes back down while fading out
+  first. Between screens the panels only fade, and the content inside them is what moves. One
+  definition serves every screen, every view inside one, both halves of a split, and every state a pane can be in, the
   skeleton and the error view included. A change of state within one view skips the leaving half,
   so content is never held back behind a fade. On Activity each reading draws itself the first
   time its card is scrolled to.

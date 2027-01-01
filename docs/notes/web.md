@@ -118,10 +118,10 @@ in the [frontend decisions](../frontend-decisions.md).
   Breadcrumb, which is what tells it apart from the sidebar row it usually duplicates, in a
   screen reader and in a test.
 - **One arrival, everywhere, and one place that says what it is.** `index.css` holds the keyframes
-  (`view-enter`, a 200ms rise and fade; `view-leave`, a 140ms fade) and
-  `components/layout/view-transition.tsx` holds the two ways of reaching them: `VIEW_ENTER` for a
-  wrapper that is already keyed, which is the route's own in `workspace-layout.tsx`, and
-  `ViewTransition` for everything that changes inside a screen. **It takes `id` and `state`, and
+  (`view-enter`, a 200ms rise and fade; `view-leave`, the same back down in 140ms) and
+  `components/layout/view-transition.tsx` holds the two ways of reaching them: `VIEW_ENTER` for
+  what is mounted once and never swapped, and `ViewTransition` for everything that changes inside
+  a screen. **It takes `id` and `state`, and
   the split is the whole point**: `id` is the view, and changing it plays the leaving half; `state`
   is what that view currently is, loading, error, empty or ready, and changing it rises in with
   nothing to wait for. One id for both would have put 140ms between the data arriving and the rows
@@ -130,6 +130,14 @@ in the [frontend decisions](../frontend-decisions.md).
   the same key, so a list fading out is the list that was there and not a second copy of it
   mounting and refetching. Two tests now await the view they switch to rather than reading it off
   the same tick as the url, which is the leaving half being real.
+- **A screen on its way out is still at its own address.** `useShownLocation` in
+  `components/layout/screen-location.tsx` trails the router by the length of the exit, and the
+  layout draws everything in the work area from it: the screen, its header and its card. The
+  screen is rendered inside `AtLocation`, because it reads its view and its selection from the
+  URL, and without that an Inbox on its way out would read the next screen's `?view=`. That is
+  also why the layout is given the screens by path and does not use the outlet, which only knows
+  the current one. The wrapper fades (`screen-enter`, `screen-leave`), and content that should
+  move has to carry `view-enter` itself: **a pane whose content does not will only fade.**
 - **A screen header always ends in a rule.** With view tabs that rule is the tab row's own top
   border; the screens with a one-row header (Activity, Focus, Close, Settings) draw it
   themselves, or the content starts with nothing between it and the chrome.
