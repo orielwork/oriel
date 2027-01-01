@@ -5,7 +5,6 @@ import { cn } from "@/lib/utils";
 // as one movement rather than overlapping.
 export const LEAVE_MS = 140;
 
-/** Whether the stylesheet has flattened every animation, which leaves nothing to wait out. */
 export function motionIsReduced(): boolean {
   const chosen = document.documentElement.dataset.motion;
   return (

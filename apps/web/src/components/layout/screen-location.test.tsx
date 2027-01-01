@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { LEAVE_MS } from "@/components/layout/view-transition";
 import { rememberToken } from "@/lib/token";
 import { matchViewport, renderApp, widenViewport } from "@/test/render";
 
@@ -49,6 +50,38 @@ describe("moving between screens", () => {
     observer.disconnect();
     expect(left?.text).toContain("Select a task to see its details.");
     expect(left?.marked).toBe("page");
+  });
+
+  it("times the exit from the first move, and ignores Escape meant for the screen it left", async () => {
+    wideWithMotion();
+    rememberToken("test-token");
+    const { router, container } = renderApp(["/tasks?view=backlog&task=task-1"]);
+    await screen.findByRole("navigation", { name: "Screens" });
+
+    vi.useFakeTimers();
+    try {
+      await act(() => router.navigate("/inbox"));
+      expect(container.querySelector(".screen-leave")).not.toBeNull();
+      act(() => vi.advanceTimersByTime(LEAVE_MS - 40));
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(router.state.location.pathname).toBe("/inbox");
+
+      await act(() => router.navigate("/activity"));
+      act(() => vi.advanceTimersByTime(40));
+      expect(container.querySelector(".screen-leave")).toBeNull();
+      expect(router.state.location.pathname).toBe("/activity");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("draws the screen when its address ends in a slash", async () => {
+    widenViewport();
+    matchViewport(true);
+    rememberToken("test-token");
+    renderApp(["/inbox/"]);
+
+    expect(await screen.findByText("Select a capture to see its details.")).toBeInTheDocument();
   });
 
   it("does not wait for an animation that reduced motion has turned off", async () => {
