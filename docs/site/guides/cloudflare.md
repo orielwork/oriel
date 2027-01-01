@@ -1,6 +1,8 @@
 ---
 title: "Cloudflare"
-description: "Run your own Oriel on Cloudflare, with Workers and D1."
+description: "Deploy your own Oriel to Cloudflare Workers with a D1 database, set your token and time zone, and keep it up to date."
+"og:title": "Deploy Oriel to Cloudflare Workers and D1 | Oriel"
+keywords: ["Cloudflare Workers", "Cloudflare D1", "deploy to Cloudflare", "serverless task manager", "wrangler"]
 ---
 
 This puts your own Oriel on Cloudflare, on any Workers plan: a Worker for the API, the web client beside it, and a D1 database. To run it on your own machine instead, see [self-hosting](/guides/self-hosting).

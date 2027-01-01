@@ -1,12 +1,58 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
+  "theme": "almond",
   "name": "Oriel",
-  "description": "Turn intentions into action.",
+  "description": "Oriel is an open-source, self-hosted personal task management app that helps you turn intentions into action. Capture thoughts instantly, turn them into clear tasks, plan one realistic day at a time, and follow through with focused work sessions. Built for ADHD brains and anyone who struggles to start, Oriel is a private productivity system you run yourself on your own server or Cloudflare account.",
   "colors": {
     "primary": "#18181b",
-    "light": "#e4e4e7",
-    "dark": "#18181b"
+    "light": "#f5f5f5",
+    "dark": "#0a0a0a"
+  },
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
+  "favicon": "/favicon.png",
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/orielwork/oriel"
+    }
+  },
+  "version": 1,
+  "icons": {
+    "library": "lucide"
+  },
+  "contextual": {
+    "options": ["copy", "assistant", "download-pdf", "chatgpt", "claude", "grok", "mcp"]
+  },
+  "seo": {
+    "metatags": {
+      "canonical": "https://orielwork.mintlify.site",
+      "robots": "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
+      "author": "Orielworks",
+      "category": "Productivity",
+      "format-detection": "telephone=no",
+      "og:locale": "en_GB",
+      "og:image:alt": "Oriel, an open-source, self-hosted task manager",
+      "twitter:image:alt": "Oriel, an open-source, self-hosted task manager"
+    },
+    "organization": {
+      "name": "Orielworks",
+      "legalName": "Orielworks",
+      "url": "https://orielwork.mintlify.site",
+      "sameAs": ["https://github.com/orielwork"]
+    },
+    "indexing": "all"
+  },
+  "fonts": {
+    "family": "Inter"
+  },
+  "background": {
+    "color": {
+      "light": "#ffffff",
+      "dark": "#171717"
+    }
   },
   "navigation": {
     "tabs": [
@@ -46,18 +92,5 @@
         ]
       }
     ]
-  },
-  "navbar": {
-    "links": [
-      {
-        "label": "GitHub",
-        "href": "https://github.com/orielwork/oriel"
-      }
-    ]
-  },
-  "footer": {
-    "socials": {
-      "github": "https://github.com/orielwork/oriel"
-    }
   }
 }

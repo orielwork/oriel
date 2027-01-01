@@ -1,6 +1,22 @@
 ---
 title: "What Oriel is"
-description: "An open-source system for turning intentions into action, that you host yourself."
+description: "An open-source, self-hosted task manager that helps you turn intentions into action. Capture thoughts, plan one day at a time and work in focused sessions."
+"og:title": "Oriel: open-source, self-hosted task manager for ADHD and focus"
+keywords: ["self-hosted task manager", "open-source task manager", "ADHD task manager", "ADHD planner", "self-hosted productivity app", "daily planner", "personal task management"]
+structuredData:
+  "@type": SoftwareApplication
+  name: "Oriel"
+  description: "An open-source, self-hosted task manager for capturing, planning and doing one day's work at a time."
+  applicationCategory: "ProductivityApplication"
+  operatingSystem: "Linux, Docker, Cloudflare Workers"
+  url: "https://orielwork.mintlify.site"
+  sameAs: "https://github.com/orielwork/oriel"
+  license: "https://www.gnu.org/licenses/agpl-3.0.html"
+  isAccessibleForFree: true
+  offers:
+    "@type": Offer
+    price: "0"
+    priceCurrency: "USD"
 ---
 
 Oriel helps you get from "I should do that" to doing it. You capture thoughts the moment you have them, decide later what they mean, plan one day at a time, and work in focused sessions.

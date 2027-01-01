@@ -1,6 +1,8 @@
 ---
 title: "The daily loop"
-description: "Capture, process, plan, focus and close."
+description: "How to use Oriel each day: capture thoughts, process your inbox, plan today, focus with a timer, and close the day without guilt."
+"og:title": "The daily loop: capture, process, plan, focus, close | Oriel"
+keywords: ["daily planning", "inbox processing", "focus timer", "focus sessions", "ADHD daily routine", "interruption tracking"]
 ---
 
 ## Capture

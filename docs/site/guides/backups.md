@@ -1,6 +1,8 @@
 ---
 title: "Backups"
-description: "Make encrypted backups, store them, check them and restore them."
+description: "Make encrypted backups of Oriel with age, store them off the server, check that they work, and restore them, for Docker and Cloudflare D1."
+"og:title": "Back up and restore Oriel: SQLite and Cloudflare D1 | Oriel"
+keywords: ["encrypted backups", "age encryption", "SQLite backup", "Cloudflare D1 backup", "restore a backup", "rclone"]
 ---
 
 How to back up Oriel, keep the copies safe, check them and restore them, for [the container](/guides/self-hosting) and for [Cloudflare](/guides/cloudflare). The steps are the same for both. Only making and restoring the copy differ.
