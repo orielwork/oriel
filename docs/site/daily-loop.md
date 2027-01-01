@@ -23,7 +23,7 @@ Put tasks on a day and in an order. You can also give a task a cue, such as "Sta
 
 ## Focus
 
-Start a session on a task. A ring counts down the length you chose and then keeps counting, because it suggests and never stops you. You can take a break, or note an interruption, which goes to your inbox so you can carry on.
+Start a session on a task. A ring counts down the length you chose and then keeps counting, because it suggests and never stops you. You can take a break. If something pulls you away, press **Interrupt**: that time is counted on its own, not as focus, until you press **Resume**. If it's something to deal with later, **Write it down** sends it to your inbox.
 
 If you go quiet, Oriel asks whether you are still focusing. Time nobody confirms is not counted forever.
 

@@ -251,127 +251,167 @@ describe("the focus screen", () => {
     await waitFor(() => expect(sent).toEqual(["resume"]));
   });
 
-  it("writes an interruption in the composer every capture is written in", async () => {
+  it("interrupts at once, and offers a note without asking for one", async () => {
     matchViewport(true);
     rememberToken("test-token");
-    const sent: { type: string; note?: string }[] = [];
+    const sent: unknown[] = [];
+    let state: "focus" | "interrupted" = "focus";
     server.use(
-      ...running([stepFixture({ id: "s2", content: "Draft it" })]),
+      http.get("*/v1/sessions/active", () => HttpResponse.json(sessionFixture({ state }))),
       http.post("*/v1/sessions/:id/events", async ({ request }) => {
-        sent.push((await request.json()) as { type: string; note?: string });
-        return HttpResponse.json(sessionFixture({ state: "interrupted" }));
+        sent.push(await request.json());
+        state = "interrupted";
+        return HttpResponse.json(sessionFixture({ state }));
       }),
+      ...running([stepFixture({ id: "s2", content: "Draft it" })]),
     );
     const user = userEvent.setup();
     renderApp(["/focus"]);
 
     await user.click(await screen.findByRole("button", { name: "Interrupt" }));
-    const note = await screen.findByLabelText("What interrupted you?");
-    await user.type(note, "The phone rang");
-    // jsdom and the editor between them lose the odd keystroke, so what is asserted is the wiring:
-    // whatever the editor is holding is what the interruption carries.
-    const written = note.textContent ?? "";
-    expect(written).toContain("The phone ra");
-    const dialog = screen.getByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: "Interrupt" }));
 
-    await waitFor(() => expect(sent).toEqual([{ type: "interrupt", note: written }]));
+    expect(await screen.findByRole("button", { name: "Write it down" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(sent).toEqual([{ type: "interrupt" }]);
   });
 
-  it("carries the interruption's title through to the capture it becomes", async () => {
+  it("writes an interruption down as a capture that says where it came from", async () => {
     matchViewport(true);
     rememberToken("test-token");
-    const sent: Record<string, unknown>[] = [];
+    const events: unknown[] = [];
+    const captures: Record<string, unknown>[] = [];
     server.use(
-      ...running([stepFixture({ id: "s2", content: "Draft it" })]),
+      http.get("*/v1/sessions/active", () =>
+        HttpResponse.json(sessionFixture({ state: "interrupted", focus_since: null })),
+      ),
       http.post("*/v1/sessions/:id/events", async ({ request }) => {
-        sent.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json(sessionFixture({ state: "interrupted" }));
+        events.push(await request.json());
+        return HttpResponse.json(sessionFixture());
       }),
+      http.post("*/v1/captures", async ({ request }) => {
+        captures.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json({}, { status: 201 });
+      }),
+      ...running([stepFixture({ id: "s2", content: "Draft it" })]),
     );
     const user = userEvent.setup();
     renderApp(["/focus"]);
 
-    await user.click(await screen.findByRole("button", { name: "Interrupt" }));
-    const dialog = screen.getByRole("dialog");
-    await user.type(within(dialog).getByPlaceholderText("Title"), "The landlord");
-    const note = await screen.findByLabelText("What interrupted you?");
+    await user.click(await screen.findByRole("button", { name: "Write it down" }));
+    const dialog = within(screen.getByRole("dialog"));
+    await user.type(dialog.getByLabelText("Title"), "The landlord");
+    const note = await screen.findByLabelText("What is on your mind?");
     await user.type(note, "He wants the form");
     const written = note.textContent ?? "";
-    await user.click(within(dialog).getByRole("button", { name: "Interrupt" }));
+    await user.click(dialog.getByRole("button", { name: "Create capture" }));
 
     await waitFor(() =>
-      expect(sent).toEqual([{ type: "interrupt", note: written, note_title: "The landlord" }]),
+      expect(captures).toEqual([
+        {
+          id: expect.any(String),
+          title: "The landlord",
+          text: written,
+          source: "interruption",
+        },
+      ]),
     );
+    // Writing it down is not coming back: the session waits for Resume.
+    expect(events).toEqual([]);
   });
 
-  it("will not send a title with no note for it to belong to", async () => {
-    matchViewport(true);
-    rememberToken("test-token");
-    server.use(...running([stepFixture({ id: "s2", content: "Draft it" })]));
-    const user = userEvent.setup();
-    renderApp(["/focus"]);
-
-    await user.click(await screen.findByRole("button", { name: "Interrupt" }));
-    const dialog = screen.getByRole("dialog");
-    await user.type(within(dialog).getByPlaceholderText("Title"), "The landlord");
-
-    // The title belongs to the capture the note writes, so there is nowhere to put it on its own.
-    expect(within(dialog).getByRole("button", { name: "Interrupt" })).toBeDisabled();
-  });
-
-  it("keeps the note when the interruption is refused, so it can be sent again", async () => {
-    matchViewport(true);
-    rememberToken("test-token");
-    server.use(
-      ...running([stepFixture({ id: "s2", content: "Draft it" })]),
-      http.post("*/v1/sessions/:id/events", () =>
-        HttpResponse.json(
-          { title: "Server error", status: 500, detail: "The database is busy." },
-          { status: 500 },
-        ),
-      ),
-    );
-    const user = userEvent.setup();
-    renderApp(["/focus"]);
-
-    await user.click(await screen.findByRole("button", { name: "Interrupt" }));
-    const note = await screen.findByLabelText("What interrupted you?");
-    await user.type(note, "The phone rang");
-    const written = note.textContent ?? "";
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Interrupt" }));
-
-    // What was typed is the whole point of the form, so a refusal leaves it on screen.
-    expect(await screen.findByText("The database is busy.")).toBeInTheDocument();
-    expect(screen.getByLabelText("What interrupted you?")).toHaveTextContent(written);
-  });
-
-  it("refreshes the captures when a note becomes one", async () => {
+  it("keeps what was written and refreshes the inbox when the server fails without a word", async () => {
     matchViewport(true);
     rememberToken("test-token");
     let reads = 0;
     server.use(
-      ...running([stepFixture({ id: "s2", content: "Draft it" })]),
+      http.get("*/v1/sessions/active", () =>
+        HttpResponse.json(sessionFixture({ state: "interrupted", focus_since: null })),
+      ),
       http.get("*/v1/captures", () => {
         reads += 1;
         return HttpResponse.json({ captures: [], next_cursor: null });
       }),
-      http.post("*/v1/sessions/:id/events", () =>
-        HttpResponse.json(sessionFixture({ state: "interrupted" })),
-      ),
+      http.post("*/v1/captures", () => new HttpResponse(null, { status: 500 })),
+      ...running([stepFixture({ id: "s2", content: "Draft it" })]),
     );
     const user = userEvent.setup();
     renderApp(["/focus"]);
 
+    await user.click(await screen.findByRole("button", { name: "Write it down" }));
+    const note = await screen.findByLabelText("What is on your mind?");
+    await user.type(note, "The phone rang");
+    const written = note.textContent ?? "";
     await waitFor(() => expect(reads).toBeGreaterThan(0));
     const before = reads;
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Create capture" }),
+    );
 
-    await user.click(await screen.findByRole("button", { name: "Interrupt" }));
-    await user.type(await screen.findByLabelText("What interrupted you?"), "The phone rang");
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Interrupt" }));
-
-    // The note is written as a capture, so the inbox and its count are affected by this write.
+    expect(await screen.findByText("The capture did not save.")).toBeInTheDocument();
+    expect(screen.getByLabelText("What is on your mind?")).toHaveTextContent(written);
     await waitFor(() => expect(reads).toBeGreaterThan(before));
+  });
+
+  it("sends the same words again under the same id, and edited words under a new one", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const ids: string[] = [];
+    server.use(
+      http.get("*/v1/sessions/active", () =>
+        HttpResponse.json(sessionFixture({ state: "interrupted", focus_since: null })),
+      ),
+      http.post("*/v1/captures", async ({ request }) => {
+        ids.push(((await request.json()) as { id: string }).id);
+        return HttpResponse.error();
+      }),
+      ...running([stepFixture({ id: "s2", content: "Draft it" })]),
+    );
+    const user = userEvent.setup();
+    renderApp(["/focus"]);
+
+    await user.click(await screen.findByRole("button", { name: "Write it down" }));
+    await user.type(await screen.findByLabelText("What is on your mind?"), "The phone rang");
+    const dialog = within(screen.getByRole("dialog"));
+    const save = dialog.getByRole("button", { name: "Create capture" });
+
+    await user.click(save);
+    await waitFor(() => expect(ids).toHaveLength(1));
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+    await waitFor(() => expect(ids).toHaveLength(2));
+    expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ids[1]).toBe(ids[0]);
+
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.type(dialog.getByLabelText("Title"), "Call back");
+    await user.click(save);
+    await waitFor(() => expect(ids).toHaveLength(3));
+    expect(ids[2]).not.toBe(ids[0]);
+  });
+
+  it("keeps showing interrupted time on the ring once focus is back", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    server.use(
+      http.get("*/v1/sessions/active", () =>
+        HttpResponse.json(
+          sessionFixture({
+            durations: {
+              focus_ms: 600_000,
+              interrupted_ms: 252_000,
+              break_ms: 0,
+              interruptions: 2,
+            },
+          }),
+        ),
+      ),
+      ...running([stepFixture({ id: "s2", content: "Draft it" })]),
+    );
+    const { container } = renderApp(["/focus"]);
+
+    expect(await screen.findByText("4:12 interrupted")).toBeInTheDocument();
+    expect(container.querySelector("[data-slot=interrupted-arc]")).not.toBeNull();
   });
 
   it("asks whether the task is done once, when the session ends", async () => {

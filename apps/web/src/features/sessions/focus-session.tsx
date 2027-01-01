@@ -1,16 +1,16 @@
-import { CirclePause, CirclePlay, Square, TriangleAlert } from "lucide-react";
+import { CirclePause, CirclePlay, PenLine, Square, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ViewTransition } from "@/components/layout/view-transition";
 import { Button } from "@/components/ui/button";
+import { CaptureDialog } from "@/features/captures/capture-dialog";
 import { useTask } from "@/features/tasks/use-task";
 import { useWorkspace } from "@/features/workspace/use-workspace";
 import { chime } from "@/lib/chime";
 import { CheckInActions, CheckInPrompt, checkInNote } from "./check-in-panel";
-import { duration, type Phase, phases, ringReading, sessionPhase } from "./display";
+import { duration, type Phase, phases, plannedMs, ringReading, sessionPhase } from "./display";
 import { EndDialog } from "./end-dialog";
 import { FocusRing } from "./focus-ring";
 import { CurrentStep, StepsLink } from "./focus-steps";
-import { InterruptComposer } from "./interrupt-composer";
 import type { Session } from "./use-active-session";
 import { useSessionEvent } from "./use-session-actions";
 
@@ -83,7 +83,7 @@ export function FocusSession({
   session: Session;
   stepsHref: string | null;
 }) {
-  const [interrupting, setInterrupting] = useState(false);
+  const [noting, setNoting] = useState(false);
   const [ending, setEnding] = useState(false);
   const workspace = useWorkspace();
   const event = useSessionEvent(session.id, session.task_id);
@@ -92,6 +92,8 @@ export function FocusSession({
   const look = phases[phase];
   const ring = ringReading(session, phase, now);
   const paused = session.state === "break" || session.state === "interrupted";
+  // While one is running the ring is already counting it.
+  const interruptions = phase === "interrupted" ? 0 : session.durations.interrupted_ms;
 
   useChimeOnChange(phase);
 
@@ -107,7 +109,11 @@ export function FocusSession({
     // `m-auto` rather than `justify-center`, so the session sits in the middle of the pane it has
     // and still scrolls from the top when it outgrows it.
     <div className="m-auto flex w-full max-w-md flex-col items-center gap-5 px-4 py-8">
-      <FocusRing fraction={ring.fraction} tone={look.tone}>
+      <FocusRing
+        fraction={ring.fraction}
+        tone={look.tone}
+        interrupted={interruptions / plannedMs(session)}
+      >
         {/* The question takes the middle the time was being counted in, and the two cross-fade:
             the ring itself stays, because the phase's colour and its full stand are the other
             half of what the question is saying. */}
@@ -126,6 +132,11 @@ export function FocusSession({
                 {duration(ring.ms)}
               </p>
               <p className="text-[13px]">{ring.caption}</p>
+              {interruptions === 0 ? null : (
+                <p className="text-xs text-status-interrupted tabular-nums">
+                  {duration(interruptions)} interrupted
+                </p>
+              )}
             </>
           ) : (
             <CheckInPrompt session={session} now={now} />
@@ -166,15 +177,23 @@ export function FocusSession({
               }
             />
           ) : paused ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => event.mutate({ type: "resume" })}
-              disabled={event.isPending}
-            >
-              <CirclePlay />
-              Resume
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => event.mutate({ type: "resume" })}
+                disabled={event.isPending}
+              >
+                <CirclePlay />
+                Resume
+              </Button>
+              {phase === "interrupted" ? (
+                <Button variant="outline" size="sm" onClick={() => setNoting(true)}>
+                  <PenLine />
+                  Write it down
+                </Button>
+              ) : null}
+            </>
           ) : (
             <>
               <Button
@@ -189,7 +208,7 @@ export function FocusSession({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setInterrupting(true)}
+                onClick={() => event.mutate({ type: "interrupt" })}
                 disabled={event.isPending}
               >
                 <TriangleAlert />
@@ -209,19 +228,11 @@ export function FocusSession({
         </Button>
       </div>
 
-      <InterruptComposer
-        open={interrupting}
-        pending={event.isPending}
-        onOpenChange={setInterrupting}
-        onInterrupt={(note, title) =>
-          event.mutateAsync(
-            note === ""
-              ? { type: "interrupt" }
-              : title === ""
-                ? { type: "interrupt", note }
-                : { type: "interrupt", note, note_title: title },
-          )
-        }
+      <CaptureDialog
+        open={noting}
+        onOpenChange={setNoting}
+        source="interruption"
+        hint="It goes to the inbox, to deal with later. The session waits until you resume it."
       />
       <EndDialog
         open={ending}
