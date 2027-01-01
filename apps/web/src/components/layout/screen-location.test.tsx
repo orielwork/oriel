@@ -75,14 +75,17 @@ describe("moving between screens", () => {
     }
   });
 
-  it("draws the screen when its address ends in a slash", async () => {
-    widenViewport();
-    matchViewport(true);
-    rememberToken("test-token");
-    renderApp(["/inbox/"]);
+  it.each(["/inbox/", "/Inbox", "/%69nbox"])(
+    "draws the screen for every address the router takes as its own: %s",
+    async (address) => {
+      widenViewport();
+      matchViewport(true);
+      rememberToken("test-token");
+      renderApp([address]);
 
-    expect(await screen.findByText("Select a capture to see its details.")).toBeInTheDocument();
-  });
+      expect(await screen.findByText("Select a capture to see its details.")).toBeInTheDocument();
+    },
+  );
 
   it("does not wait for an animation that reduced motion has turned off", async () => {
     widenViewport();
