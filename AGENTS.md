@@ -17,7 +17,7 @@ v0.1 is a single-user HTTP API plus a responsive web client. Native mobile and s
 3. `docs/decisions.md`: every backend and product decision, with its `D##` ID, plus any later changes. For frontend work, `docs/frontend-decisions.md` holds the `F##` decisions. Read only the rows your task touches.
 4. `docs/notes/`: why things are built the way they are, and the traps already paid for. Read `invariants.md` before changing behaviour, and the section of `web.md` or `server.md` your task touches.
 5. `docs/research.md`: only when a task touches product behaviour (what users see, defaults, wording).
-6. The [Oriel project board](https://github.com/orgs/orielwork/projects/1) and the pinned [v0.1 roadmap](https://github.com/orielwork/oriel/issues/37): every piece of remaining work, one issue each. Check them (`gh project item-list 1 --owner orielwork`) before proposing anything the repo looks like it is missing, and pick work up in **Step** order. New work goes there as an issue, never into a file in the repo, with a milestone (`v0.1`, `v0.1 review` or `Later`) and a **Track** (`Core`, `Decision`, `Side`, `Review` or `Later`); a core item also gets a **Step**, and a sub-issue link from the roadmap when it's in `v0.1`. Nothing from `Later` starts until `v0.1 review` is closed.
+6. The [Oriel project board](https://github.com/orgs/orielwork/projects/1) and the pinned [v0.1 roadmap](https://github.com/orielwork/oriel/issues/37): every piece of remaining work, one issue each. Check them (`gh project item-list 1 --owner orielwork`) before proposing anything the repo looks like it is missing, and pick work up in **Step** order. New work goes there as an issue, never into a file in the repo, with a milestone (`v0.1`, `v0.1 review` or `Later`) and a **Track** (`Core`, `Decision`, `Side`, `Review` or `Later`); a core item also gets a **Step**, and a sub-issue link from the roadmap when it's in `v0.1`. Nothing from `Later` starts until `v0.1 review` is closed. **The `v0.1` milestone is closed to new work**: until the release, an issue joins it only if it loses data, breaks the loop or is a security hole. Everything else goes to `v0.1 review` or `Later`.
 
 ## Rules
 
@@ -144,6 +144,11 @@ CI, in `.github/workflows`:
   `v<version>` and cuts a GitHub release with generated notes, then publishes the image to
   `ghcr.io/orielwork/oriel` as that version and `latest`. It skips silently if
   the tag already exists.
+
+**Every action is pinned to a full commit SHA, with its version in a comment**, and GitHub refuses a
+workflow that uses one any other way. Only GitHub's own actions and the ones already in use may run,
+so a new one also has to be allowed in the repository's Actions settings. Dependabot moves the pins.
+The Bun version in `.github/actions/setup` is the one in the `Dockerfile`; change them together.
 
 Merge the release pull request with a **merge commit**, not a squash, so `develop`
 and `main` stay in step. Shared toolchain setup lives in `.github/actions/setup`.
