@@ -160,8 +160,8 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   was built, and can stay.
 - **Docs site:** https://orielwork.mintlify.site, built by Mintlify from `docs/site/` on every push to
   `develop`. The three guides live there and nowhere else.
-- **Backups:** the Cloudflare restore was run for real on 2027-01-01, into a new D1 database, and every
-  row matched. The container steps and the scheduling in that guide still need a real run (#189).
+- **Backups:** the guide was run for real on 2027-01-01, on Cloudflare and in a container, through to a
+  restored instance whose data matched.
 - **Open questions, each an issue, none to be settled in code:** the undo-to-delete tie (#68), where
   urgency comes from (#116), ordering (#44 to #46), whether starting a session plans the task (#159),
   whether a dropped task records when (#160), and whether closing the day can be prompted.
