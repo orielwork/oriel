@@ -380,6 +380,7 @@ describe("the focus screen", () => {
     await waitFor(() => expect(save).toBeEnabled());
     await user.click(save);
     await waitFor(() => expect(ids).toHaveLength(2));
+    expect(ids[0]).toEqual(expect.any(String));
     expect(ids[1]).toBe(ids[0]);
 
     await waitFor(() => expect(save).toBeEnabled());
