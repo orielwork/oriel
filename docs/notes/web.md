@@ -513,7 +513,9 @@ in the [frontend decisions](../frontend-decisions.md).
   that wasn't Settings and hands it to the sidebar and the screen through `AtLocation`, so both carry
   on as if nobody had navigated, while the dialog reads the real one. Anything under the layout that
   asks the router where it is gets the address of the screen it is drawn in. **Escape is stopped at the
-  dialog**, because the screens behind listen for it on the window to close their open record.
+  dialog**, because the screens behind listen for it on the window to close their open record. **A screen navigates
+  with `useScreenNavigate`**, never `useNavigate`: a request it made can be answered after Settings
+  has opened over it, and would take the reader away from where they are.
 - **Settings reads from the left, and a limit is a stepper.** `components/ui/number-field.tsx` is
   the control: a minus and a plus either side of the number with the unit inside the group, the
   native spinner turned off, and `type="number"` kept for the keyboard it brings up and the role it

@@ -1,8 +1,21 @@
-import { createContext, type ReactNode, use, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   type Location,
   UNSAFE_LocationContext as LocationContext,
+  type NavigateOptions,
+  type To,
   useLocation,
+  useNavigate,
   useNavigationType,
 } from "react-router";
 import { activeScreen } from "@/routes/screens";
@@ -16,6 +29,27 @@ const ScreenIsCurrent = createContext(true);
  */
 export function useScreenIsCurrent(): boolean {
   return use(ScreenIsCurrent);
+}
+
+/** `useNavigate` for a screen: an answer that arrives after the reader has moved on goes nowhere. */
+export function useScreenNavigate(): (to: To, options?: NavigateOptions) => void {
+  const navigate = useNavigate();
+  const isCurrent = useScreenIsCurrent();
+  const current = useRef(isCurrent);
+
+  // Before any plain effect: a pane under this one may navigate from its own as the screen returns.
+  useLayoutEffect(() => {
+    current.current = isCurrent;
+  }, [isCurrent]);
+
+  return useCallback(
+    (to, options) => {
+      if (current.current) {
+        void navigate(to, options);
+      }
+    },
+    [navigate],
+  );
 }
 
 /**

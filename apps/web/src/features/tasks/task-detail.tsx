@@ -14,8 +14,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
-import { useScreenIsCurrent } from "@/components/layout/screen-location";
+import { useScreenIsCurrent, useScreenNavigate } from "@/components/layout/screen-location";
 import { ViewTransition } from "@/components/layout/view-transition";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -85,7 +84,7 @@ export function TaskDetailActions({
   const remove = useDeleteTask(view);
   const restore = useRestoreTask(view);
   const removeForever = useDeleteTaskPermanently(view);
-  const navigate = useNavigate();
+  const navigate = useScreenNavigate();
   const today = useWorkspace().data?.current_day;
   const [confirming, setConfirming] = useState(false);
   const [planning, setPlanning] = useState(false);
@@ -110,7 +109,7 @@ export function TaskDetailActions({
                 aria-label="Start a session"
                 disabled={!canStart}
                 onClick={() =>
-                  start.mutate(task.id, { onSuccess: () => void navigate(focusHref(view)) })
+                  start.mutate(task.id, { onSuccess: () => navigate(focusHref(view)) })
                 }
               >
                 <Play className="text-muted-foreground" />
