@@ -96,7 +96,7 @@ find "$out" -name 'oriel-*.age' -mtime +30 -delete
 
 Oriel does not answer while the export runs, which should be brief for one person's data. The end of the name is the version of Oriel to restore with. Keep `--no-schema`, because D1 cannot load a full export back.
 
-D1 can also go back to any minute in the last seven days on the free plan. That is for undoing a mistake. It lives inside D1, so it is not a backup:
+D1 can also go back to any minute in the last 7 days on the free plan, or 30 on a paid one. That is for undoing a mistake. It lives inside D1, so it is not a backup:
 
 ```sh
 pnpm --filter @oriel/worker exec wrangler d1 time-travel restore DB --timestamp=<time>

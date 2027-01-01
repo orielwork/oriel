@@ -27,10 +27,9 @@ Oriel serves one person, and you host it yourself:
 
 - **[On your own machine or server](https://orielwork.mintlify.site/guides/self-hosting)**, as
   one container with Docker.
-- **[On Cloudflare](https://orielwork.mintlify.site/guides/cloudflare)**, on its free plan.
+- **[On Cloudflare](https://orielwork.mintlify.site/guides/cloudflare)**, in your own account.
 
-Then learn [the daily loop](https://orielwork.mintlify.site/daily-loop), and set up
-[backups](https://orielwork.mintlify.site/guides/backups) once it holds anything you
+Set up [backups](https://orielwork.mintlify.site/guides/backups) once it holds anything you
 care about.
 
 ### Develop Oriel
@@ -48,6 +47,11 @@ pnpm dev
 
 [DEVELOPERS.md](DEVELOPERS.md) has the rest: the Nix shell, the project layout,
 testing and pull requests.
+
+## Usage
+
+New to Oriel? [The daily loop](https://orielwork.mintlify.site/daily-loop) shows you how to use
+it, from capturing a thought to closing the day.
 
 ## Learn more
 
