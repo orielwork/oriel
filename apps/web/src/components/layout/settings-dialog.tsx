@@ -65,7 +65,7 @@ export function SettingsDialog({
           <nav
             ref={nav}
             aria-label="Settings"
-            className="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r bg-sidebar p-2"
+            className="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r p-2"
           >
             <DialogTitle className="px-2 pt-1.5 pb-3 text-[13px]">
               {settingsScreen.label}
