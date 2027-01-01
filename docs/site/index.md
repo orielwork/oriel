@@ -11,7 +11,7 @@ You run it yourself, for one person. There is no Oriel account, and your data st
 
 ## Get started
 
-1. **Run it.** Use the [container](/guides/self-hosting) on your own machine, or [Cloudflare's free plan](/guides/cloudflare).
+1. **Run it.** Use the [container](/guides/self-hosting) on your own machine, or [Cloudflare](/guides/cloudflare) in your own account.
 2. **Learn the loop.** [The daily loop](/daily-loop) explains the five stages in a few minutes.
 3. **Set up backups.** Nothing backs Oriel up for you, so do [this](/guides/backups) once it holds anything you care about.
 
