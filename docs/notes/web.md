@@ -404,7 +404,9 @@ in the [frontend decisions](../frontend-decisions.md).
   both directions.
 - **The client does no session arithmetic.** `apps/web` does not depend on `packages/core`, so
   every instant the ring, the check-in and the break are read from arrives over the wire:
-  `focus_since`, `check_in_due_at`, `break_due_at` and `abandoned_at` on the session itself. The
+  `focus_since`, `focus_carried_ms`, `check_in_due_at`, `break_due_at` and `abandoned_at` on the
+  session itself. The ring drains from `focus_since` less `focus_carried_ms`; the check-in reads
+  `focus_since` alone, because its answer corrects the current stretch and not the ones before. The
   rule lives once, in `sessionTiming`, which is also what the stored `session_ended` activity row
   is computed with, so a read and the stats cannot drift.
 - **The check-in is the ring, not a card under it.** `CheckInPrompt` is what the ring's middle

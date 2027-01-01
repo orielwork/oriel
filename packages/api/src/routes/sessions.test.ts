@@ -81,6 +81,7 @@ describe("POST /v1/sessions", () => {
       events: [startEvent],
       durations: { focus_ms: 0, interrupted_ms: 0, break_ms: 0, interruptions: 0 },
       focus_since: TEST_NOW,
+      focus_carried_ms: 0,
       check_in_due_at: TEST_NOW + 60 * MINUTE,
       break_due_at: null,
       abandoned_at: null,
@@ -266,7 +267,11 @@ describe("POST /v1/sessions/{id}/events", () => {
     });
 
     now = TEST_NOW + 12 * MINUTE;
-    await sendEvent(session.id, { type: "resume" });
+    const resumed = await sendEvent(session.id, { type: "resume" });
+    await expect(resumed.json()).resolves.toMatchObject({
+      focus_since: TEST_NOW + 12 * MINUTE,
+      focus_carried_ms: 10 * MINUTE,
+    });
     now = TEST_NOW + 30 * MINUTE;
     await sendEvent(session.id, { type: "break" });
     now = TEST_NOW + 35 * MINUTE;

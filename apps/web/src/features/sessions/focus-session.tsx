@@ -133,7 +133,8 @@ export function FocusSession({
               </p>
               <p className="text-[13px]">{ring.caption}</p>
               {interruptions === 0 ? null : (
-                <p className="text-xs text-status-interrupted tabular-nums">
+                <p className="flex items-center gap-1.5 text-xs text-status-interrupted tabular-nums">
+                  <span aria-hidden className="size-1.5 rounded-full bg-status-interrupted" />
                   {duration(interruptions)} interrupted
                 </p>
               )}
