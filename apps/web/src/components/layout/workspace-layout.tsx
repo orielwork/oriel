@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { type Location, Outlet, useLocation, useNavigate } from "react-router";
+import { type Location, matchRoutes, Outlet, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { VIEW_ENTER } from "@/components/layout/view-transition";
@@ -139,6 +139,11 @@ export function WorkspaceLayout({
   const place = settingsFloat ? behind : routed;
   const { shown, leaving } = useShownLocation(place);
   const current = activeScreen(shown.pathname);
+  // The router's own matching, so every address it accepts for a screen draws that screen.
+  const drawn = matchRoutes(
+    Object.keys(screens).map((path) => ({ path })),
+    shown,
+  )?.[0]?.route.path;
   const parent = parentScreen(current);
   const activeView = current
     ? screenView(current, new URLSearchParams(shown.search).get("view"))
@@ -434,7 +439,7 @@ export function WorkspaceLayout({
             <ErrorBoundary variant="workspace">
               <WorkspaceChromeContext value={chrome}>
                 <AtLocation location={shown}>
-                  {children ?? screens[shown.pathname.replace(/\/+$/, "")] ?? <Outlet />}
+                  {children ?? screens[drawn ?? ""] ?? <Outlet />}
                 </AtLocation>
               </WorkspaceChromeContext>
             </ErrorBoundary>
