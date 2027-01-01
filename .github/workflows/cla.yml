@@ -2,7 +2,7 @@ name: Contributor agreement
 
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, main]
     types: [opened, edited, synchronize, reopened]
 
 permissions: {}
