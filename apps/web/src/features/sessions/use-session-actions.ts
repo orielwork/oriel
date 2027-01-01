@@ -18,13 +18,6 @@ const refusals: Record<SessionEventInput["type"], string> = {
   end: "The session was not ended.",
 };
 
-// An interruption carrying a note writes a capture, so the inbox and its count are affected by
-// the write as much as the session is. Settled rather than successful, because a request that
-// answered nothing may still have been the one that created it.
-function wrote(body: SessionEventInput): boolean {
-  return body.type === "interrupt" && body.note !== undefined;
-}
-
 export function useSessionEvent(sessionId: string, taskId: string) {
   const client = useQueryClient();
 
@@ -39,11 +32,10 @@ export function useSessionEvent(sessionId: string, taskId: string) {
         UNREACHABLE,
       ),
     onError: (reason: Error) => toast.error(reason.message),
-    onSettled: async (_data, _error, body) => {
+    onSettled: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: ACTIVE_SESSION_KEY }),
         invalidateTasks(client, taskId),
-        ...(wrote(body) ? [client.invalidateQueries({ queryKey: ["captures"] })] : []),
       ]);
     },
   });

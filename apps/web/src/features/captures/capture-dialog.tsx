@@ -17,9 +17,13 @@ import { AttachMenu, useMarkdownEditor } from "@/components/ui/markdown-editor";
 export function CaptureDialog({
   open,
   onOpenChange,
+  source,
+  hint = "Write it down now. Deciding what it means happens later, in the inbox.",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  source?: "interruption";
+  hint?: string;
 }) {
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
@@ -31,7 +35,9 @@ export function CaptureDialog({
 
   const capture = useMutation({
     mutationFn: async (value: { title?: string; text: string }) => {
-      const { data, error } = await api.POST("/v1/captures", { body: value });
+      const { data, error } = await api.POST("/v1/captures", {
+        body: source === undefined ? value : { ...value, source },
+      });
       if (error) {
         throw new Error(error.detail ?? "The capture did not save.");
       }
@@ -61,7 +67,7 @@ export function CaptureDialog({
       open={open}
       onOpenChange={onOpenChange}
       label="Capture"
-      hint="Write it down now. Deciding what it means happens later, in the inbox."
+      hint={hint}
       busy={capture.isPending}
     >
       <ComposerForm onSubmit={handleSubmit}>

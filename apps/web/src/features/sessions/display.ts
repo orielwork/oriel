@@ -41,7 +41,7 @@ export const phases: Record<Phase, PhaseLook> = {
   break: { note: "Longer work earns a longer break.", tone: "text-status-break" },
   rested: { note: "The session waits here until you resume it.", tone: "text-status-break" },
   interrupted: {
-    note: "The note went to the inbox, to deal with later.",
+    note: "Focus has stopped counting. Resume when you are back.",
     tone: "text-status-interrupted",
   },
   ended: { note: "", tone: "text-status-ended" },

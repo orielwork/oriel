@@ -5,6 +5,9 @@ const SIZE = 208;
 const STROKE = 8;
 const RADIUS = (SIZE - STROKE) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+const INNER_STROKE = 3;
+const INNER_RADIUS = RADIUS - STROKE - 2;
+const INNER_CIRCUMFERENCE = 2 * Math.PI * INNER_RADIUS;
 
 /**
  * The ring is the session's one piece of feedback during the work, so it is a suggestion and
@@ -13,10 +16,13 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 export function FocusRing({
   fraction,
   tone,
+  interrupted = 0,
   children,
 }: {
   fraction: number;
   tone: string;
+  /** Interrupted time as a share of the planned length, so both arcs are read on one scale. */
+  interrupted?: number;
   children: ReactNode;
 }) {
   return (
@@ -47,6 +53,21 @@ export function FocusRing({
             strokeDashoffset={CIRCUMFERENCE * (1 - fraction)}
             className="transition-[stroke-dashoffset] duration-1000 ease-linear"
           />
+          {interrupted > 0 ? (
+            <circle
+              data-slot="interrupted-arc"
+              cx={SIZE / 2}
+              cy={SIZE / 2}
+              r={INNER_RADIUS}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={INNER_STROKE}
+              strokeLinecap="round"
+              strokeDasharray={INNER_CIRCUMFERENCE}
+              strokeDashoffset={INNER_CIRCUMFERENCE * (1 - Math.min(1, interrupted))}
+              className="text-status-interrupted"
+            />
+          ) : null}
         </g>
       </svg>
       <div className="relative flex flex-col items-center gap-0.5">{children}</div>

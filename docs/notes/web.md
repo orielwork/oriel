@@ -390,7 +390,11 @@ in the [frontend decisions](../frontend-decisions.md).
   break time in `SessionDurations`, in `activity_events`, in `daily_stats` and on the ring. It is
   the one pause with no suggested length, so its ring stands full and counts up rather than
   draining: an interruption is open-ended, and a countdown towards the abandonment limit would be
-  the pressure the screen exists not to apply.
+  the pressure the screen exists not to apply. **Interrupt sends the event with no form first**,
+  because time at a form was being counted as focus. The note is an ordinary `POST /v1/captures`
+  with `source: "interruption"`, so the `interrupt` event of a session run from this client has no
+  `capture_id`. After Resume the total stays on the ring as an inner arc, read from
+  `durations.interrupted_ms`.
 - **One reading drives the ring, the number and the caption.** `ringReading` returns the fraction,
   the time, whether it is counting up and what it is counting, all from the same branch, so the
   ring cannot drain while the words say something else. Every phase whose anchoring instant is
@@ -430,9 +434,7 @@ in the [frontend decisions](../frontend-decisions.md).
   disclosure. **Then they moved again, into the second pane of an ordinary split screen**, which
   supersedes the column and the drawer both: the pane is the task's own `StepList`, so the
   session inherits every step control the task has instead of carrying a second list of its own.
-  The interruption form became the capture composer, since an interruption is a capture, and **it
-  keeps its title line**, which the capture now carries (`note_title`): the row that dropped it
-  was reasoning from the fact that nothing passed one. The two end buttons became one End that
+  The two end buttons became one End that
   asks **Task done?** afterwards, which is when the question can be answered, and cancelling is
   the corner control rather than a third button beside the two answers. **The timer sheds what is
   said elsewhere**: the state's label and the session's running length both live in the sidebar's
