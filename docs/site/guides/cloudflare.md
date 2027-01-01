@@ -1,11 +1,11 @@
 ---
 title: "Cloudflare"
-description: "Run your own Oriel on Cloudflare's free plan, with Workers and D1."
+description: "Run your own Oriel on Cloudflare, with Workers and D1."
 ---
 
-This puts your own Oriel on Cloudflare's free plan: a Worker for the API, the web client beside it, and a D1 database. To run it on your own machine instead, see [self-hosting](/guides/self-hosting).
+This puts your own Oriel on Cloudflare, on any Workers plan: a Worker for the API, the web client beside it, and a D1 database. To run it on your own machine instead, see [self-hosting](/guides/self-hosting).
 
-You need a Cloudflare account, and a clone of this repository with the tools from the [quick start](https://github.com/orielwork/oriel#quick-start).
+You need a Cloudflare account, and a clone of this repository with the [tools for developing it](https://github.com/orielwork/oriel/blob/develop/DEVELOPERS.md#prerequisites).
 
 ## Set it up
 
@@ -21,7 +21,7 @@ pnpm --filter @oriel/worker exec wrangler secret put ORIEL_TOKEN
 
 - If `d1 create` offers to add the database to the configuration, say no. It is found by its name, `oriel`.
 - `pnpm deploy:cloudflare` builds the web client, applies the database migrations and deploys. It prints the address, which looks like `https://oriel.<your-subdomain>.workers.dev`.
-- `secret put` asks for the token. Generate one with the command below and keep it somewhere safe, because Cloudflare will not show it again. **The address is public, so the token is all that protects it.** Until it is set, the API refuses everyone.
+- `secret put` asks for the token. Generate one with the command below and keep it somewhere safe, because Cloudflare will not show it again. **The address is public, so the token is all that protects it.** Until it is set, the API refuses everyone. A new token can take a minute or so to start working.
 
 ```sh
 node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))'
@@ -49,11 +49,11 @@ pnpm deploy:cloudflare
 
 ## Back up and restore
 
-D1 keeps seven days of history on the free plan, inside Cloudflare. For copies of your own, [Backups](/guides/backups) has a script that makes an encrypted one, and the steps to schedule, check and restore it.
+D1 keeps a history of its own, inside Cloudflare: 7 days on the free plan, 30 on a paid one. For copies of your own, [Backups](/guides/backups) has a script that makes an encrypted one, and the steps to schedule, check and restore it.
 
-## Limits of the free plan
+## Limits
 
-One person's use fits comfortably, with two numbers worth knowing. The Worker gets 10 ms of processor time for each request, and D1 allows 100,000 rows written a day. If something fails only on long date ranges or a very large trash, the first is the likely cause. `pnpm --filter @oriel/worker exec wrangler tail` shows the errors as they happen.
+One person's use fits comfortably on any plan. The free plan has two limits worth knowing: the Worker gets 10 ms of processor time for each request, and D1 allows 100,000 rows written a day. Paid plans allow more of both; after upgrading, run `pnpm deploy:cloudflare` again, because a deployed Worker keeps the limit it was deployed with. If something fails only on long date ranges or a very large trash, the first is the likely cause. `pnpm --filter @oriel/worker exec wrangler tail` shows the errors as they happen.
 
 ## Try it locally
 

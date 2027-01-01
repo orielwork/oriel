@@ -14,20 +14,28 @@ Oriel is an open-source, self-hostable productivity system. Capture without
 interruption, process when you're ready, plan one day at a time, and work in
 focused sessions.
 
-[Quick start](#quick-start) · [Docs](https://orielwork.mintlify.site) · [FAQ](docs/faq.md)
+[Quick start](https://orielwork.mintlify.site/#get-started) · [Docs](https://orielwork.mintlify.site) · [FAQ](https://orielwork.mintlify.site/faq)
 
 > **Early development**. The first version is built, and its release is being
 > prepared. Until then, expect changes.
 
-## Quick start
+## Getting started
 
-You need:
+### Use Oriel
 
-- [Bun](https://bun.sh)
-- [Node.js](https://nodejs.org/) 24 or newer
-- [pnpm](https://pnpm.io/installation)
+Oriel serves one person, and you host it yourself:
 
-With Nix, `direnv allow` gets you all of these.
+- **[On your own machine or server](https://orielwork.mintlify.site/guides/self-hosting)**, as
+  one container with Docker.
+- **[On Cloudflare](https://orielwork.mintlify.site/guides/cloudflare)**, in your own account.
+
+Set up [backups](https://orielwork.mintlify.site/guides/backups) once it holds anything you
+care about.
+
+### Develop Oriel
+
+With [Bun](https://bun.sh), [Node.js](https://nodejs.org/) 24 or newer and
+[pnpm](https://pnpm.io/installation):
 
 ```sh
 git clone https://github.com/orielwork/oriel.git
@@ -37,22 +45,19 @@ cp .env.example .env    # set ORIEL_TOKEN to a random secret
 pnpm dev
 ```
 
-The web client runs on `http://127.0.0.1:5173`. The API runs on
-`http://127.0.0.1:8787`, with `/v1/openapi.json` describing it.
+[DEVELOPERS.md](DEVELOPERS.md) has the rest: the Nix shell, the project layout,
+testing and pull requests.
 
-## Self-hosting
+## Usage
 
-Oriel runs as one container that serves the API and the web client. The
-[self-hosting guide](https://orielwork.mintlify.site/guides/self-hosting) covers
-setup, HTTPS and upgrades. It also runs on Cloudflare's free plan: see
-[running Oriel on Cloudflare](https://orielwork.mintlify.site/guides/cloudflare).
-[Backups](https://orielwork.mintlify.site/guides/backups) covers both.
+New to Oriel? [The daily loop](https://orielwork.mintlify.site/daily-loop) shows you how to use
+it, from capturing a thought to closing the day.
 
 ## Learn more
 
 The [docs site](https://orielwork.mintlify.site) explains the daily loop, running Oriel and using
 its API. The [docs folder](docs/README.md) has the specs, decisions and research.
-The [FAQ](docs/faq.md) covers a few common questions.
+The [FAQ](https://orielwork.mintlify.site/faq) covers a few common questions.
 
 ## Contributing
 
