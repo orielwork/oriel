@@ -350,6 +350,7 @@ export function SidebarContent({
         <DropdownMenu onOpenChange={onMenuOpenChange}>
           <DropdownMenuTrigger asChild>
             <Button
+              data-workspace-menu
               variant="ghost"
               className={cn(
                 row,

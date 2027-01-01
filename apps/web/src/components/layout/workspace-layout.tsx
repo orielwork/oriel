@@ -126,7 +126,7 @@ export function WorkspaceLayout({
     !!activeSession || (dayProgress !== undefined && dayProgress.tasks_planned > 0);
   const workspaceName = workspace.data?.name ?? "Workspace";
   const routed = useLocation();
-  const onSettings = activeScreen(routed.pathname) === settingsScreen;
+  const onSettings = matchRoutes([{ path: settingsScreen.path }], routed) !== null;
   const settingsFloat = isDesktop && onSettings;
   const [behind, setBehind] = useState(onSettings ? HOME : routed);
   const [settingsAt, setSettingsAt] = useState(routed);
