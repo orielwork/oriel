@@ -51,8 +51,9 @@ Before submitting your PR:
   individual commands are in [DEVELOPERS.md](./DEVELOPERS.md).
 - Read the [contributor agreement](./CLA.md) and tick its box in the PR. You keep
   your copyright, and you allow your contribution to be used under other
-  licences too, including in a hosted edition of Oriel. CI checks the box on
-  pull requests from forks.
+  licences too. In return, everything outside `ee/` stays open source, and
+  open-source features are not made proprietary. CI checks the box on pull
+  requests from forks.
 
 Running these before you open the PR will reduce back and forth during review.
 A pull request into `develop` can merge once CI passes and every CodeRabbit

@@ -12,9 +12,18 @@ You still own your contribution. You can use it anywhere else, in any way you li
 
 ## What you allow
 
-**Copyright.** You give the project owner a permanent, worldwide, non-exclusive, free and irrevocable licence to use, copy, change, publish, sublicense and distribute your contribution, and to license it under any terms. That includes the licence Oriel uses now (AGPL-3.0), other open-source licences, and commercial or closed-source licences, for example in a hosted edition of Oriel.
+**Copyright.** You give the project owner a permanent, worldwide, non-exclusive, free and irrevocable licence to use, copy, change, publish, sublicense and distribute your contribution, and to license it under any terms, as long as the promises below are kept. That includes the licence Oriel uses now (AGPL-3.0), other open-source licences, and commercial or closed-source licences, for example to offer Oriel together with closed-source features.
 
 **Patents.** You give the project owner, and everyone who receives Oriel from them, a permanent, worldwide, non-exclusive, free and irrevocable licence to make, use, sell, offer for sale, import and otherwise pass on your contribution. It covers only patents you can license that your contribution would infringe, by itself or combined with the version of Oriel you submitted it to.
+
+## What the project owner promises
+
+Oriel may come with closed-source additions. They live in a folder named `ee/` or in a separate repository, and are marked with their own licence. In return for your contribution, the project owner promises you that:
+
+- **Everything else stays open source.** Oriel outside those additions, your contribution included, stays available under a licence approved by the [Open Source Initiative](https://opensource.org/licenses).
+- **Open-source features are not made proprietary.** A feature released as part of open-source Oriel is not moved into the closed-source additions, or removed so that it can be offered only there. The additions can build on it, and a feature can still be changed or retired for everyone.
+
+Anyone the project is passed on to has to keep these promises too.
 
 ## What you confirm
 
