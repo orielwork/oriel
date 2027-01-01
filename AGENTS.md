@@ -133,6 +133,8 @@ CI, in `.github/workflows`:
 - `check.yml` runs lint, typecheck and tests on every pull request into `main` or
   `develop` and on every push to either. A second job rejects any pull request into
   `main` that doesn't come from `develop`.
+- `cla.yml` fails a pull request from a fork until its description accepts `CLA.md`. A change to the
+  agreement's text needs a new version number there, in the template and in the check.
 - `docker-check.yml` builds the container image on amd64 and arm64 on every pull request into
   either, and runs `scripts/smoke-image.sh` against it. It publishes nothing.
 - `release.yml` is run by hand from `develop` with a `patch`, `minor` or `major`
@@ -158,9 +160,8 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   was built, and can stay.
 - **Docs site:** https://orielwork.mintlify.site, built by Mintlify from `docs/site/` on every push to
   `develop`. The three guides live there and nowhere else.
-- **Backups:** the Cloudflare restore was run for real on 2027-01-01, into a new D1 database, and every
-  row matched. The container steps and the scheduling in that guide still need a real run (#189).
-- **Needed before the first outside pull request is merged:** the contributor agreement (#4).
+- **Backups:** the guide was run for real on 2027-01-01, on Cloudflare and in a container, through to a
+  restored instance whose data matched.
 - **Open questions, each an issue, none to be settled in code:** the undo-to-delete tie (#68), where
   urgency comes from (#116), ordering (#44 to #46), whether starting a session plans the task (#159),
   whether a dropped task records when (#160), and whether closing the day can be prompted.

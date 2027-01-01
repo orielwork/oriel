@@ -70,6 +70,15 @@ Issues and pull requests are welcome:
 - Browse issues tagged [`good first issue`](https://github.com/orielwork/oriel/labels/good%20first%20issue)
   if you're looking for a place to start.
 
+## License
+
+Oriel is open source under the [AGPL-3.0](LICENSE). Closed-source additions may
+come later, in an `ee/` folder or a separate repository, under their own licence.
+There are none today. Two things will not change:
+
+- Everything outside those additions stays open source.
+- A feature that is open source is not made proprietary later.
+
 ## Contributors
 
 Thank you to everyone who has contributed to oriel. Every contribution moves

@@ -1,0 +1,30 @@
+name: Contributor agreement
+
+on:
+  pull_request:
+    branches: [develop, main]
+    types: [opened, edited, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  accepted:
+    name: Contributor agreement
+    # Only people with write access can open a pull request from a branch in this repository.
+    if: github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: The pull request accepts the agreement
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          GH_TOKEN: ${{ github.token }}
+        # GitHub renders the description, so a box inside a comment or a code block does not count.
+        # Quotes are removed, because a quoted box is somebody else's.
+        shell: bash
+        run: |
+          html=$(gh api markdown -f mode=gfm -f text="$BODY" |
+            perl -0777 -pe '1 while s{<blockquote[^>]*>(?:(?!<blockquote).)*?</blockquote>}{}gs')
+          if ! printf '%s' "$html" | tr '\n' ' ' | grep -qE '<input type="checkbox"[^>]* checked[^>]*> *I have read and accept version 1 of the <a [^>]*>contributor agreement</a>'; then
+            echo "::error::Read CLA.md, then tick the contributor agreement box in the pull request's description. If the box is missing, copy it from .github/pull_request_template.md."
+            exit 1
+          fi
