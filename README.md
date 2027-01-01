@@ -14,7 +14,7 @@ Oriel is an open-source, self-hostable productivity system. Capture without
 interruption, process when you're ready, plan one day at a time, and work in
 focused sessions.
 
-[Quick start](#quick-start) · [Docs](docs/README.md) · [FAQ](docs/faq.md)
+[Quick start](#quick-start) · [Docs](https://orielwork.mintlify.site) · [FAQ](docs/faq.md)
 
 > **Early development**. The first version is built, and its release is being
 > prepared. Until then, expect changes.
@@ -43,15 +43,16 @@ The web client runs on `http://127.0.0.1:5173`. The API runs on
 ## Self-hosting
 
 Oriel runs as one container that serves the API and the web client. The
-[self-hosting guide](docs/site/guides/self-hosting.md) covers setup, HTTPS and
-upgrades. It also runs on Cloudflare's free plan: see
-[running Oriel on Cloudflare](docs/site/guides/cloudflare.md). [Backups](docs/site/guides/backups.md)
-covers both.
+[self-hosting guide](https://orielwork.mintlify.site/guides/self-hosting) covers
+setup, HTTPS and upgrades. It also runs on Cloudflare's free plan: see
+[running Oriel on Cloudflare](https://orielwork.mintlify.site/guides/cloudflare).
+[Backups](https://orielwork.mintlify.site/guides/backups) covers both.
 
 ## Learn more
 
-See the [docs](docs/README.md) for the specs, decisions, research, and
-information. The [FAQ](docs/faq.md) covers a few common questions.
+The [docs site](https://orielwork.mintlify.site) explains the daily loop, running Oriel and using
+its API. The [docs folder](docs/README.md) has the specs, decisions and research.
+The [FAQ](docs/faq.md) covers a few common questions.
 
 ## Contributing
 

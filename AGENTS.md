@@ -156,11 +156,8 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
 - **Next:** the first real release (#33). It is `v0.1.1`: the manifests already say 0.1.0, and
   `release.yml` always raises the version. The `v0.1.0` tag and release are from before the product
   was built, and can stay.
-- **Blocked:** the organisation forces a read-only `GITHUB_TOKEN`, so `release.yml` cannot push or
-  open its pull request (#11). An organisation owner has to change that, or the release is cut by hand.
-- **Written and not published:** the docs site in `docs/site/`. It needs the repository connected in
-  Mintlify with that folder, and then its address in the README (#8). The three guides live there and
-  nowhere else.
+- **Docs site:** https://orielwork.mintlify.site, built by Mintlify from `docs/site/` on every push to
+  `develop`. The three guides live there and nowhere else.
 - **Not tested yet:** restoring a backup into a new D1 database on Cloudflare itself (#189).
 - **Needed before the first outside pull request is merged:** the contributor agreement (#4).
 - **Open questions, each an issue, none to be settled in code:** the undo-to-delete tie (#68), where
