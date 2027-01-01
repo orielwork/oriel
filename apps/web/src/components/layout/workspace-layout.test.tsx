@@ -131,6 +131,35 @@ describe("workspace layout", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("hands focus back to the workspace menu when settings was opened from it", async () => {
+    widenViewport();
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    renderApp(["/inbox"]);
+    const menu = await screen.findByRole("button", { name: /My Workspace/ });
+
+    await user.click(menu);
+    await user.click(await screen.findByRole("menuitem", { name: /Settings/ }));
+    await screen.findByRole("dialog", { name: "Settings" });
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(menu).toHaveFocus();
+  });
+
+  it("floats settings for every address the router takes as its own, and no other", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const { unmount } = renderApp(["/SETTINGS"]);
+    expect(await screen.findByRole("dialog", { name: "Settings" })).toBeInTheDocument();
+    unmount();
+
+    renderApp(["/settings/missing"]);
+    await screen.findByRole("navigation", { name: "Screens" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("opens settings from its own address over Tasks", async () => {
     matchViewport(true);
     const user = userEvent.setup();

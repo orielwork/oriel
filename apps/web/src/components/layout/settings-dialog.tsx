@@ -7,6 +7,17 @@ import { screenView, settingsScreen, viewPath } from "@/routes/screens";
 import { SettingsRoute } from "@/routes/settings";
 import { AtLocation } from "./screen-location";
 
+// The workspace menu takes its own items and their focus away as it closes, and an address opened
+// directly had no focus to begin with. Either way the way back is the button Settings is under.
+function focusOrigin(): HTMLElement | null {
+  const focused = document.activeElement;
+  return focused instanceof HTMLElement &&
+    focused !== document.body &&
+    focused.closest("[role=menu]") === null
+    ? focused
+    : null;
+}
+
 /** Settings over the screen it was opened from, where the window is wide enough to show both. */
 export function SettingsDialog({
   open,
@@ -19,6 +30,12 @@ export function SettingsDialog({
   onClose: () => void;
 }) {
   const nav = useRef<HTMLElement>(null);
+  const openedFrom = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
+  if (open && !wasOpen.current) {
+    openedFrom.current = focusOrigin();
+  }
+  wasOpen.current = open;
   const active = screenView(settingsScreen, new URLSearchParams(location.search).get("view"));
 
   return (
@@ -29,6 +46,13 @@ export function SettingsDialog({
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           nav.current?.querySelector<HTMLElement>("[aria-current]")?.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          const origin = openedFrom.current?.isConnected
+            ? openedFrom.current
+            : document.querySelector<HTMLElement>("[data-workspace-menu]");
+          origin?.focus();
         }}
         // The screen behind listens for Escape on the window, to close the record it has open.
         onEscapeKeyDown={(event) => event.stopPropagation()}
