@@ -1,13 +1,15 @@
 import { PanelLeft } from "lucide-react";
 import {
+  createContext,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
 } from "react";
-import { Outlet, useLocation, useNavigate, useOutletContext, useSearchParams } from "react-router";
+import { matchRoutes, Outlet, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { VIEW_ENTER } from "@/components/layout/view-transition";
@@ -45,6 +47,7 @@ import {
   sequenceTargets,
 } from "@/routes/screens";
 import { ScreenHeader } from "./screen-header";
+import { AtLocation, useShownLocation } from "./screen-location";
 
 export type WorkspaceChrome = {
   screen: ReturnType<typeof activeScreen>;
@@ -59,8 +62,14 @@ export type WorkspaceChrome = {
   sidebarWidth: number;
 };
 
-export function useWorkspaceChrome() {
-  return useOutletContext<WorkspaceChrome>();
+const WorkspaceChromeContext = createContext<WorkspaceChrome | null>(null);
+
+export function useWorkspaceChrome(): WorkspaceChrome {
+  const chrome = useContext(WorkspaceChromeContext);
+  if (chrome === null) {
+    throw new Error("useWorkspaceChrome must be used inside WorkspaceLayout");
+  }
+  return chrome;
 }
 
 const COLLAPSE_DRAG_SLACK = 32;
@@ -74,7 +83,14 @@ interface ResizeState {
   startWidth: number;
 }
 
-export function WorkspaceLayout({ children }: { children?: ReactNode }) {
+export function WorkspaceLayout({
+  screens = {},
+  children,
+}: {
+  /** What each path draws. Given here and not by the outlet, which only knows the current one. */
+  screens?: Record<string, ReactNode>;
+  children?: ReactNode;
+}) {
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const [preference, setPreference] = useState<SidebarPreference>(readSidebarPreference);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -97,11 +113,17 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
   const showStatus =
     !!activeSession || (dayProgress !== undefined && dayProgress.tasks_planned > 0);
   const workspaceName = workspace.data?.name ?? "Workspace";
-  const location = useLocation();
-  const current = activeScreen(location.pathname);
+  const { shown, leaving } = useShownLocation(useLocation());
+  const current = activeScreen(shown.pathname);
+  // The router's own matching, so every address it accepts for a screen draws that screen.
+  const drawn = matchRoutes(
+    Object.keys(screens).map((path) => ({ path })),
+    shown,
+  )?.[0]?.route.path;
   const parent = parentScreen(current);
-  const [searchParams] = useSearchParams();
-  const activeView = current ? screenView(current, searchParams.get("view")) : undefined;
+  const activeView = current
+    ? screenView(current, new URLSearchParams(shown.search).get("view"))
+    : undefined;
   const section = current?.viewsInSidebar === true ? activeView : undefined;
   const crumb = parent ?? (section ? current : undefined);
 
@@ -382,41 +404,30 @@ export function WorkspaceLayout({ children }: { children?: ReactNode }) {
           };
           const content = (
             <ErrorBoundary variant="workspace">
-              {children ?? <Outlet context={chrome} />}
+              <WorkspaceChromeContext value={chrome}>
+                <AtLocation location={shown}>
+                  {children ?? screens[drawn ?? ""] ?? <Outlet />}
+                </AtLocation>
+              </WorkspaceChromeContext>
             </ErrorBoundary>
           );
-          if (current?.frameless) {
-            return (
-              <div className="flex min-h-0 flex-1 flex-col">
-                <div
-                  key={location.pathname}
-                  className={cn("flex min-h-0 flex-1 flex-col", VIEW_ENTER)}
-                >
-                  {content}
-                </div>
-              </div>
-            );
-          }
-          return (
+          const framed = (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background sm:rounded-xl sm:border md:shadow-sm dark:bg-card">
-              <ScreenHeader
-                screen={current}
-                crumb={crumb}
-                title={section?.label ?? current?.headerTitle ?? current?.label}
-                view={activeView}
-                onAction={onInbox ? capture : newTask}
-                onCapture={!isDesktop ? capture : undefined}
-                onNewTask={!isDesktop ? newTask : undefined}
-                toggle={toggle}
-              />
+              <ScreenHeader {...chrome} />
               <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-                <div
-                  key={location.pathname}
-                  className={cn("flex min-h-0 flex-1 flex-col", VIEW_ENTER)}
-                >
-                  {content}
-                </div>
+                <div className={cn("flex min-h-0 flex-1 flex-col", VIEW_ENTER)}>{content}</div>
               </main>
+            </div>
+          );
+          return (
+            <div
+              key={shown.pathname}
+              className={cn(
+                "flex min-h-0 flex-1 flex-col",
+                leaving ? "screen-leave" : "screen-enter",
+              )}
+            >
+              {current?.frameless ? content : framed}
             </div>
           );
         })()}

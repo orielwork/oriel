@@ -2,7 +2,7 @@ import { Link, useSearchParams } from "react-router";
 import { type Crumb, DetailPage, DetailPane } from "@/components/layout/detail-pane";
 import { ScreenHeader } from "@/components/layout/screen-header";
 import { PANE, SplitHandle, useSplitPane } from "@/components/layout/split-view";
-import { ViewTransition } from "@/components/layout/view-transition";
+import { VIEW_ENTER, ViewTransition } from "@/components/layout/view-transition";
 import { useWorkspaceChrome } from "@/components/layout/workspace-layout";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,7 +24,7 @@ import { focusScreen, screenView, tasksScreen, viewPath } from "./screens";
 
 function Steps({ taskId }: { taskId: string }) {
   return (
-    <div className="p-4">
+    <div className={cn("p-4", VIEW_ENTER)}>
       {/* The same list the task's own panel is written in, so a step is ticked, renamed,
           reordered and deleted the same way wherever it is met. Polled, because this screen
           stays open on one task while the work happens. */}

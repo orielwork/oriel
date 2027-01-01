@@ -1,14 +1,21 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
-// How long `.view-leave` runs for. A swap between views waits it out, so the two halves read as
-// one movement rather than overlapping.
-const LEAVE_MS = 140;
+// How long `.view-leave` and `.screen-leave` run for. A swap waits it out, so the two halves read
+// as one movement rather than overlapping.
+export const LEAVE_MS = 140;
+
+export function motionIsReduced(): boolean {
+  const chosen = document.documentElement.dataset.motion;
+  return (
+    chosen === "reduced" ||
+    (chosen !== "full" && window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+  );
+}
 
 /**
- * The one way anything arrives on screen. A route's own wrapper keys off the path and uses this
- * directly, since a change of route remounts it anyway; everything that changes inside a screen
- * goes through `ViewTransition`.
+ * The one way content arrives on screen. What is mounted once and never swapped uses this
+ * directly; everything that changes inside a screen goes through `ViewTransition`.
  */
 export const VIEW_ENTER = "view-enter";
 

@@ -31,7 +31,7 @@ import { TrashRoute } from "./routes/trash";
 
 const LOADER_DELAY_MS = 150;
 
-const screenElements: Record<string, ReactNode> = {
+const builtScreens: Record<string, ReactNode> = {
   [inboxScreen.path]: <InboxRoute />,
   [tasksScreen.path]: <TasksRoute />,
   [trashScreen.path]: <TrashRoute />,
@@ -39,6 +39,13 @@ const screenElements: Record<string, ReactNode> = {
   [statsScreen.path]: <ActivityRoute />,
   [settingsScreen.path]: <SettingsRoute />,
 };
+
+const screenElements: Record<string, ReactNode> = Object.fromEntries(
+  screens.map((screen) => [
+    screen.path,
+    builtScreens[screen.path] ?? <PlaceholderRoute screen={screen} />,
+  ]),
+);
 
 function RootLayout() {
   const navigation = useNavigation();
@@ -58,7 +65,7 @@ function ProtectedLayout() {
   if (!token) {
     return <Navigate to="/login" replace />;
   }
-  return <WorkspaceLayout />;
+  return <WorkspaceLayout screens={screenElements} />;
 }
 
 function NotFoundGate() {
@@ -92,7 +99,6 @@ export const routes: RouteObject[] = [
           { path: "today", element: <Navigate to={tasksScreen.path} replace /> },
           ...screens.map((screen) => ({
             path: screen.path.slice(1),
-            element: screenElements[screen.path] ?? <PlaceholderRoute screen={screen} />,
           })),
         ],
       },
