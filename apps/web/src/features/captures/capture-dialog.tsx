@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
+import { send } from "@/api/send";
 import { Button } from "@/components/ui/button";
 import {
   Composer,
@@ -34,23 +35,21 @@ export function CaptureDialog({
   });
 
   const capture = useMutation({
-    mutationFn: async (value: { title?: string; text: string }) => {
-      const { data, error } = await api.POST("/v1/captures", {
-        body: source === undefined ? value : { ...value, source },
-      });
-      if (error) {
-        throw new Error(error.detail ?? "The capture did not save.");
-      }
-      return data;
-    },
+    mutationFn: (value: { title?: string; text: string }) =>
+      send(
+        api.POST("/v1/captures", { body: source === undefined ? value : { ...value, source } }),
+        "The capture did not save.",
+        "Could not reach the server. What you wrote is still here.",
+      ),
     onSuccess: () => {
       setTitle("");
       setText("");
       editor.replaceBlocks(editor.document, [{ type: "paragraph" }]);
       onOpenChange(false);
-      void queryClient.invalidateQueries({ queryKey: ["captures"] });
     },
     onError: (reason: Error) => toast.error(reason.message),
+    // A request that got no answer may still have been saved.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["captures"] }),
   });
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {

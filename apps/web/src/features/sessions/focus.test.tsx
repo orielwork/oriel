@@ -313,6 +313,39 @@ describe("the focus screen", () => {
     expect(events).toEqual([]);
   });
 
+  it("keeps what was written and refreshes the inbox when the server fails without a word", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    let reads = 0;
+    server.use(
+      http.get("*/v1/sessions/active", () =>
+        HttpResponse.json(sessionFixture({ state: "interrupted", focus_since: null })),
+      ),
+      http.get("*/v1/captures", () => {
+        reads += 1;
+        return HttpResponse.json({ captures: [], next_cursor: null });
+      }),
+      http.post("*/v1/captures", () => new HttpResponse(null, { status: 500 })),
+      ...running([stepFixture({ id: "s2", content: "Draft it" })]),
+    );
+    const user = userEvent.setup();
+    renderApp(["/focus"]);
+
+    await user.click(await screen.findByRole("button", { name: "Write it down" }));
+    const note = await screen.findByLabelText("What is on your mind?");
+    await user.type(note, "The phone rang");
+    const written = note.textContent ?? "";
+    await waitFor(() => expect(reads).toBeGreaterThan(0));
+    const before = reads;
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Create capture" }),
+    );
+
+    expect(await screen.findByText("The capture did not save.")).toBeInTheDocument();
+    expect(screen.getByLabelText("What is on your mind?")).toHaveTextContent(written);
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+  });
+
   it("keeps showing interrupted time on the ring once focus is back", async () => {
     matchViewport(true);
     rememberToken("test-token");
