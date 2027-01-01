@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router";
+import { type Location, Outlet, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { VIEW_ENTER } from "@/components/layout/view-transition";
@@ -45,9 +45,12 @@ import {
   parentScreen,
   screenView,
   sequenceTargets,
+  settingsScreen,
+  tasksScreen,
 } from "@/routes/screens";
 import { ScreenHeader } from "./screen-header";
 import { AtLocation, useShownLocation } from "./screen-location";
+import { SettingsDialog } from "./settings-dialog";
 
 export type WorkspaceChrome = {
   screen: ReturnType<typeof activeScreen>;
@@ -71,6 +74,15 @@ export function useWorkspaceChrome(): WorkspaceChrome {
   }
   return chrome;
 }
+
+// What stands behind Settings when its address is the first one opened.
+const HOME: Location = {
+  pathname: tasksScreen.path,
+  search: "",
+  hash: "",
+  state: null,
+  key: "default",
+};
 
 const COLLAPSE_DRAG_SLACK = 32;
 const REVEAL_CLOSE_MS = 120;
@@ -113,7 +125,19 @@ export function WorkspaceLayout({
   const showStatus =
     !!activeSession || (dayProgress !== undefined && dayProgress.tasks_planned > 0);
   const workspaceName = workspace.data?.name ?? "Workspace";
-  const { shown, leaving } = useShownLocation(useLocation());
+  const routed = useLocation();
+  const onSettings = activeScreen(routed.pathname) === settingsScreen;
+  const settingsFloat = isDesktop && onSettings;
+  const [behind, setBehind] = useState(onSettings ? HOME : routed);
+  const [settingsAt, setSettingsAt] = useState(routed);
+  if (!onSettings && behind !== routed) {
+    setBehind(routed);
+  }
+  if (onSettings && settingsAt !== routed) {
+    setSettingsAt(routed);
+  }
+  const place = settingsFloat ? behind : routed;
+  const { shown, leaving } = useShownLocation(place);
   const current = activeScreen(shown.pathname);
   const parent = parentScreen(current);
   const activeView = current
@@ -302,23 +326,25 @@ export function WorkspaceLayout({
         onPointerEnter={floating ? openReveal : undefined}
         onPointerLeave={floating ? closeRevealSoon : undefined}
       >
-        <SidebarContent
-          workspaceName={workspaceName}
-          pending={workspace.isPending}
-          onToggle={docked || !isDesktop ? closeSidebar : openSidebar}
-          toggleLabel={docked || !isDesktop ? "Close sidebar" : "Open sidebar"}
-          viewsOpen={viewsOpen}
-          onViewsOpenChange={(open) => update({ viewsOpen: open })}
-          onCapture={capture}
-          onNewTask={newTask}
-          onNavigate={isDesktop ? closeReveal : closeSidebar}
-          onMenuOpenChange={(open) => {
-            revealHeld.current = open;
-            if (!open) {
-              closeRevealSoon();
-            }
-          }}
-        />
+        <AtLocation location={place}>
+          <SidebarContent
+            workspaceName={workspaceName}
+            pending={workspace.isPending}
+            onToggle={docked || !isDesktop ? closeSidebar : openSidebar}
+            toggleLabel={docked || !isDesktop ? "Close sidebar" : "Open sidebar"}
+            viewsOpen={viewsOpen}
+            onViewsOpenChange={(open) => update({ viewsOpen: open })}
+            onCapture={capture}
+            onNewTask={newTask}
+            onNavigate={isDesktop ? closeReveal : closeSidebar}
+            onMenuOpenChange={(open) => {
+              revealHeld.current = open;
+              if (!open) {
+                closeRevealSoon();
+              }
+            }}
+          />
+        </AtLocation>
       </aside>
 
       {isDesktop && collapsed ? (
@@ -364,6 +390,13 @@ export function WorkspaceLayout({
       <CaptureDialog open={capturing} onOpenChange={closeCapture} />
       <TaskDialog open={composingTask} onOpenChange={closeTask} />
       <RefusedWorkHost />
+      <SettingsDialog
+        open={settingsFloat}
+        location={settingsAt}
+        onClose={() =>
+          navigate({ pathname: behind.pathname, search: behind.search }, { replace: true })
+        }
+      />
 
       <div
         style={{ marginLeft: docked ? width : 0 }}

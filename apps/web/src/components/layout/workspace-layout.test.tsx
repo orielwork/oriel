@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readSidebarPreference, SIDEBAR_STORAGE_KEY } from "@/lib/sidebar-preference";
 import { rememberToken } from "@/lib/token";
 import { duplicateSequenceKeys } from "@/routes/screens";
-import { matchViewport, renderApp } from "@/test/render";
+import { matchViewport, renderApp, widenViewport } from "@/test/render";
 import { server, sessionFixture, taskFixture } from "@/test/server";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -82,12 +82,14 @@ describe("workspace layout", () => {
     await waitFor(() => expect(readSidebarPreference().viewsOpen).toBe(false));
   });
 
-  it("lists the settings sections in the sidebar", async () => {
-    matchViewport(true);
+  it("lists the settings sections in the drawer on a phone", async () => {
+    matchViewport(false);
     const user = userEvent.setup();
     rememberToken("test-token");
     const { router } = renderApp(["/settings"]);
 
+    await user.click(await screen.findByRole("button", { name: "Open sidebar" }));
+    expect(screen.queryByRole("dialog", { name: "Settings" })).not.toBeInTheDocument();
     const nav = await screen.findByRole("navigation", { name: "Screens" });
     expect(within(nav).queryByRole("link", { name: "Inbox" })).not.toBeInTheDocument();
 
@@ -97,7 +99,48 @@ describe("workspace layout", () => {
       await screen.findByRole("heading", { name: "Appearance", level: 2 }),
     ).toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: "Open sidebar" }));
     await user.click(within(nav).getByRole("link", { name: "Back to Oriel" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/tasks"));
+  });
+
+  it("floats settings over the screen it was opened from, and goes back to it", async () => {
+    widenViewport();
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const { router } = renderApp(["/inbox?view=older&capture=missing"]);
+    await screen.findByRole("navigation", { name: "Screens" });
+
+    await user.keyboard("gs");
+    const settings = await screen.findByRole("dialog", { name: "Settings" });
+    expect(router.state.location.pathname).toBe("/settings");
+    expect(
+      screen.getAllByRole("link", { name: /^Older/, current: "page", hidden: true }),
+    ).not.toHaveLength(0);
+
+    await user.click(within(settings).getByRole("link", { name: "Appearance" }));
+    expect(
+      await within(settings).findByRole("heading", { name: "Appearance", level: 2 }),
+    ).toBeInTheDocument();
+    expect(router.state.location.search).toBe("?view=appearance");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/inbox"));
+    expect(router.state.location.search).toBe("?view=older&capture=missing");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("opens settings from its own address over Tasks", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const { router } = renderApp(["/settings?view=workspace"]);
+
+    const settings = await screen.findByRole("dialog", { name: "Settings" });
+    expect(within(settings).getByRole("link", { name: "Workspace" })).toHaveFocus();
+
+    await user.click(within(settings).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/tasks"));
   });
 

@@ -85,9 +85,9 @@ Settings `G then S` [F08, F13]. The close has no sequence, being an action rathe
 No two rows share a letter, and a test fails on any repeat rather than leaving a row with a dead
 shortcut.
 
-Settings replaces the sidebar's rows with its own sections while it is open, with a way
-back to the app above them. Switching between the app's rows and the settings sections
-animates.
+From 768px wide, Settings floats over the screen it was opened from, with its sections in a
+column of its own, and closing it returns to that screen and view. On a narrow screen it is a
+page, and its sections replace the rows in the drawer, with a way back to the app above them [F73].
 
 The sidebar's header carries the collapse toggle and the capture action, which is available
 from every screen. **There is no search**: the palette that sat behind it listed screens and

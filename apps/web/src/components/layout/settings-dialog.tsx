@@ -1,0 +1,70 @@
+import { useRef } from "react";
+import type { Location } from "react-router";
+import { ErrorBoundary } from "@/components/error-boundary";
+import { NavRow } from "@/components/sidebar";
+import { Dialog, DialogCloseButton, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { screenView, settingsScreen, viewPath } from "@/routes/screens";
+import { SettingsRoute } from "@/routes/settings";
+import { AtLocation } from "./screen-location";
+
+/** Settings over the screen it was opened from, where the window is wide enough to show both. */
+export function SettingsDialog({
+  open,
+  location,
+  onClose,
+}: {
+  open: boolean;
+  /** The last settings address, so the section on show stays put while the card closes. */
+  location: Location;
+  onClose: () => void;
+}) {
+  const nav = useRef<HTMLElement>(null);
+  const active = screenView(settingsScreen, new URLSearchParams(location.search).get("view"));
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
+      <DialogContent
+        aria-describedby={undefined}
+        className="h-[min(40rem,calc(100dvh-4rem))] max-w-4xl flex-row gap-0 overflow-hidden p-0"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          nav.current?.querySelector<HTMLElement>("[aria-current]")?.focus();
+        }}
+        // The screen behind listens for Escape on the window, to close the record it has open.
+        onEscapeKeyDown={(event) => event.stopPropagation()}
+      >
+        <AtLocation location={location}>
+          <nav
+            ref={nav}
+            aria-label="Settings"
+            className="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r bg-sidebar p-2"
+          >
+            <DialogTitle className="px-2 pt-1.5 pb-3 text-[13px]">
+              {settingsScreen.label}
+            </DialogTitle>
+            {(settingsScreen.views ?? []).map((view) => (
+              <NavRow
+                key={view.value}
+                to={viewPath(settingsScreen, view)}
+                label={view.label}
+                icon={view.icon ?? settingsScreen.icon}
+                active={view.value === active?.value}
+                replace
+              />
+            ))}
+          </nav>
+          <div className="relative flex min-w-0 flex-1 flex-col">
+            <div className="absolute top-3 right-3 z-10">
+              <DialogCloseButton />
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+              <ErrorBoundary variant="workspace">
+                <SettingsRoute />
+              </ErrorBoundary>
+            </div>
+          </div>
+        </AtLocation>
+      </DialogContent>
+    </Dialog>
+  );
+}

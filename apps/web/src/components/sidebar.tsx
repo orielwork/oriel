@@ -103,7 +103,7 @@ function IconAction({
   );
 }
 
-function NavRow({
+export function NavRow({
   to,
   label,
   icon: Icon,
@@ -111,6 +111,7 @@ function NavRow({
   current = false,
   count,
   shortcut,
+  replace = false,
   onNavigate,
 }: {
   to: string;
@@ -120,11 +121,13 @@ function NavRow({
   current?: boolean | undefined;
   count?: string | undefined;
   shortcut?: string | undefined;
+  replace?: boolean;
   onNavigate?: (() => void) | undefined;
 }) {
   const link = (
     <Link
       to={to}
+      replace={replace}
       onClick={onNavigate}
       aria-current={active || current ? "page" : undefined}
       aria-label={count ? `${label}, ${count} unprocessed` : undefined}
