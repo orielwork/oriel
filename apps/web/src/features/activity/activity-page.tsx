@@ -201,7 +201,7 @@ function DeltaChip({ value, period }: { value: ActivityDelta; period: string }) 
   const change = `${value.percent > 0 ? "+" : ""}${value.percent}%`;
 
   return (
-    <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+    <span className="flex items-center gap-1 text-[0.6875rem] text-muted-foreground">
       <Icon className="size-3 shrink-0" aria-hidden />
       <span className="tabular-nums">{change}</span>
       <span className="truncate">{`vs previous ${period}`}</span>
@@ -330,13 +330,13 @@ function DailyTable({
       aria-labelledby={headingId}
       className="rounded-xl border bg-card/40 p-4 shadow-xs sm:p-5"
     >
-      <h2 id={headingId} className="text-[13px] font-medium">
+      <h2 id={headingId} className="text-[0.8125rem] font-medium">
         Every active day
       </h2>
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[720px] text-[13px]">
+        <table className="w-full min-w-[720px] text-[0.8125rem]">
           <thead>
-            <tr className="text-[11px] text-muted-foreground">
+            <tr className="text-[0.6875rem] text-muted-foreground">
               <th scope="col" className="py-2 pr-3 text-left font-medium">
                 Day
               </th>

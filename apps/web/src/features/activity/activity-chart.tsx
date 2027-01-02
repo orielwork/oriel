@@ -162,14 +162,14 @@ function Legend({ config }: { config: MetricConfig }) {
       {config.stack.map((series) => (
         <li
           key={series.key}
-          className="flex items-center gap-1.5 text-[11px] text-muted-foreground"
+          className="flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground"
         >
           <span aria-hidden className={cn("size-2 rounded-[2px]", series.barClass)} />
           {series.label}
         </li>
       ))}
       {config.overlay ? (
-        <li className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <li className="flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground">
           <span aria-hidden className="h-0.5 w-3 rounded-full bg-muted-foreground" />
           {config.overlay.label}
         </li>
@@ -252,13 +252,13 @@ function ChartTooltip({
       className="pointer-events-none absolute top-1 z-10 w-max max-w-48 -translate-x-1/2 rounded-lg bg-primary px-2 py-1.5 text-primary-foreground shadow-md"
       style={{ left: `clamp(3.5rem, ${left}%, calc(100% - 3.5rem))` }}
     >
-      <p className="text-[11px] font-medium">{formatDayLong(row.day)}</p>
+      <p className="text-[0.6875rem] font-medium">{formatDayLong(row.day)}</p>
       {entries.length === 0 ? (
-        <p className="text-[11px] opacity-70">Nothing recorded</p>
+        <p className="text-[0.6875rem] opacity-70">Nothing recorded</p>
       ) : (
         <ul className="mt-0.5 flex flex-col gap-0.5">
           {entries.map((series) => (
-            <li key={series.key} className="flex items-center gap-2 text-[11px]">
+            <li key={series.key} className="flex items-center gap-2 text-[0.6875rem]">
               <span
                 aria-hidden
                 className={cn("size-1.5 shrink-0 rounded-full", series.swatchClass)}
@@ -288,10 +288,10 @@ function DayDetail({ row }: { row: DailyStats }) {
 
   return (
     <div className="mt-5 flex flex-col gap-3 border-t pt-4 lg:flex-row lg:items-center lg:justify-between">
-      <h3 className="flex shrink-0 flex-wrap items-center gap-2 text-[13px] font-medium">
+      <h3 className="flex shrink-0 flex-wrap items-center gap-2 text-[0.8125rem] font-medium">
         {formatDayLong(row.day)}
         {row.closed ? (
-          <span className="rounded-md border px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
+          <span className="rounded-md border px-1.5 py-0.5 text-[0.625rem] font-normal text-muted-foreground">
             Closed
           </span>
         ) : null}
@@ -299,8 +299,8 @@ function DayDetail({ row }: { row: DailyStats }) {
       <dl className="flex flex-wrap gap-x-5 gap-y-2">
         {stats.map((stat) => (
           <div key={stat.label} className="flex flex-col gap-0.5">
-            <dt className="text-[11px] text-muted-foreground">{stat.label}</dt>
-            <dd className="text-[13px] font-medium tabular-nums">{stat.value}</dd>
+            <dt className="text-[0.6875rem] text-muted-foreground">{stat.label}</dt>
+            <dd className="text-[0.8125rem] font-medium tabular-nums">{stat.value}</dd>
           </div>
         ))}
       </dl>
@@ -380,7 +380,7 @@ export function ActivityChart({
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-2">
-          <h2 id={headingId} className="text-[13px] font-medium">
+          <h2 id={headingId} className="text-[0.8125rem] font-medium">
             Day by day
           </h2>
           <Legend config={config} />
@@ -392,7 +392,7 @@ export function ActivityChart({
         <div className="flex gap-2">
           <div
             aria-hidden
-            className="flex h-44 w-9 shrink-0 flex-col justify-between text-right text-[10px] tabular-nums text-muted-foreground"
+            className="flex h-44 w-9 shrink-0 flex-col justify-between text-right text-[0.625rem] tabular-nums text-muted-foreground"
           >
             <span>{config.axis(maxValue)}</span>
             <span>{showMid ? config.axis(midValue) : ""}</span>
@@ -477,7 +477,7 @@ export function ActivityChart({
         </div>
         <div
           aria-hidden
-          className="mt-1.5 ml-11 flex justify-between text-[10px] text-muted-foreground"
+          className="mt-1.5 ml-11 flex justify-between text-[0.625rem] text-muted-foreground"
         >
           <span>{formatDayShort(days[0]?.day ?? selectedRow.day)}</span>
           <span>{middleDay ? formatDayShort(middleDay.day) : ""}</span>

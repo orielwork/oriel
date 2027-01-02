@@ -81,7 +81,7 @@ export function TaskPicker({
 
         <div className="p-1">
           {error !== null ? (
-            <p className="px-2 py-2 text-[13px] text-destructive">{error.message}</p>
+            <p className="px-2 py-2 text-[0.8125rem] text-destructive">{error.message}</p>
           ) : isPending ? (
             <div aria-busy className="flex flex-col gap-1 py-1">
               <span className="sr-only">Loading the tasks</span>
@@ -92,7 +92,7 @@ export function TaskPicker({
               ))}
             </div>
           ) : shown.length === 0 ? (
-            <p className="px-2 py-2 text-[13px] text-muted-foreground">
+            <p className="px-2 py-2 text-[0.8125rem] text-muted-foreground">
               {tasks.length === 0 ? "There is no open task to add to." : "No task matches that."}
             </p>
           ) : (

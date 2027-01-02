@@ -22,7 +22,7 @@ export function SessionIndicator() {
   if (!session) {
     return (
       <div className="flex px-3 py-1 sm:px-1">
-        <span className="flex w-full items-center gap-2 text-[13px] text-muted-foreground sm:w-auto">
+        <span className="flex w-full items-center gap-2 text-[0.8125rem] text-muted-foreground sm:w-auto">
           <span aria-hidden className="size-2 shrink-0 rounded-full bg-muted-foreground/30" />
           No session
         </span>
@@ -35,7 +35,7 @@ export function SessionIndicator() {
     <div className="flex px-3 py-1 sm:px-1">
       <Link
         to={focusScreen.path}
-        className="flex w-full items-center gap-2 rounded-md text-[13px] outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:w-auto"
+        className="flex w-full items-center gap-2 rounded-md text-[0.8125rem] outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:w-auto"
       >
         <span className="inline-flex items-center gap-2">
           <span

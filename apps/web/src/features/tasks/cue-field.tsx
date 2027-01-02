@@ -57,7 +57,7 @@ export function CueField({
           aria-label={`Cue for ${task.title}`}
           value={cue}
           placeholder="after lunch"
-          className={cn(bareFieldClasses, "min-w-0 flex-1 text-[13px] md:text-[13px]")}
+          className={cn(bareFieldClasses, "min-w-0 flex-1 text-[0.8125rem] md:text-[0.8125rem]")}
           onChange={(event) => setCue(event.target.value)}
           onBlur={confirmable ? undefined : save}
         />

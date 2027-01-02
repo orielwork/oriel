@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
@@ -139,10 +139,12 @@ describe("the workspace settings", () => {
     await user.type(name, "Home{Enter}");
     await waitFor(() => expect(sent).toEqual([{ name: "Home" }]));
     await waitFor(() => expect(screen.getByLabelText("Time zone")).toBeEnabled());
-    await user.selectOptions(screen.getByLabelText("Time zone"), "Africa/Accra");
+    await user.click(screen.getByLabelText("Time zone"));
+    await user.click(await screen.findByRole("option", { name: "Africa/Accra" }));
     await waitFor(() => expect(sent[1]).toEqual({ time_zone: "Africa/Accra" }));
     await waitFor(() => expect(screen.getByLabelText("Day starts at")).toBeEnabled());
-    await user.selectOptions(screen.getByLabelText("Day starts at"), "06:00");
+    await user.click(screen.getByLabelText("Day starts at"));
+    await user.click(await screen.findByRole("option", { name: "06:00" }));
     await waitFor(() => expect(sent[2]).toEqual({ day_start_hour: 6 }));
   });
 
@@ -199,5 +201,97 @@ describe("the workspace settings", () => {
 
     expect(await screen.findByText("Activity log erased.")).toBeInTheDocument();
     expect(erased).toBe(1);
+  });
+});
+
+describe("what this browser prefers", () => {
+  it("opens on the chosen home view", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const user = userEvent.setup();
+    const first = renderApp(["/settings?view=general"]);
+
+    await user.click(await screen.findByLabelText("Default home view"));
+    await user.click(await screen.findByRole("option", { name: "Backlog" }));
+    first.unmount();
+
+    const { router } = renderApp(["/"]);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/tasks"));
+    expect(router.state.location.search).toBe("?view=backlog");
+  });
+
+  it("opens on Planned when the stored home is not a place it knows", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    localStorage.setItem("oriel.preferences", JSON.stringify({ home: "/nowhere" }));
+
+    const { router } = renderApp(["/"]);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/tasks"));
+  });
+
+  it("hides a sidebar row and brings it back, and never hides the inbox", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const user = userEvent.setup();
+    renderApp(["/settings?view=appearance"]);
+    const sidebar = () => within(screen.getByRole("navigation", { name: "Screens", hidden: true }));
+    expect(await screen.findByRole("button", { name: "Customise sidebar" })).toBeInTheDocument();
+    expect(sidebar().getByRole("link", { name: "Drafts", hidden: true })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Customise sidebar" }));
+    const drafts = await screen.findByRole("menuitemcheckbox", { name: "Drafts" });
+    expect(screen.getByRole("menuitemcheckbox", { name: "Inbox" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.click(drafts);
+    expect(sidebar().queryByRole("link", { name: "Drafts", hidden: true })).toBeNull();
+
+    await user.click(drafts);
+    expect(sidebar().getByRole("link", { name: "Drafts", hidden: true })).toBeInTheDocument();
+  });
+
+  it("puts the font size, the cursor and the links on the page, and remembers them", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const user = userEvent.setup();
+    renderApp(["/settings?view=appearance"]);
+
+    await user.click(await screen.findByLabelText("Font size"));
+    await user.click(await screen.findByRole("option", { name: "Large" }));
+    await user.click(screen.getByRole("switch", { name: "Use pointer cursors" }));
+    await user.click(screen.getByRole("switch", { name: "Underline links" }));
+
+    expect(document.documentElement.dataset).toMatchObject({
+      fontSize: "large",
+      pointerCursor: "true",
+      underlineLinks: "false",
+    });
+    expect(JSON.parse(localStorage.getItem("oriel.preferences") ?? "")).toMatchObject({
+      fontSize: "large",
+      pointerCursor: true,
+      underlineLinks: false,
+    });
+  });
+});
+
+describe("the about menu", () => {
+  it("leads to the documentation and the code", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const user = userEvent.setup();
+    renderApp(["/inbox"]);
+
+    await user.click(await screen.findByRole("button", { name: "About Oriel" }));
+
+    expect(await screen.findByRole("menuitem", { name: "Documentation" })).toHaveAttribute(
+      "href",
+      "https://orielwork.mintlify.site",
+    );
+    expect(screen.getByRole("menuitem", { name: "GitHub" })).toHaveAttribute(
+      "href",
+      "https://github.com/orielwork/oriel",
+    );
   });
 });

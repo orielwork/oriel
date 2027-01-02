@@ -1,4 +1,3 @@
-import { ChevronDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useSearchParams } from "react-router";
 import { ViewTransition } from "@/components/layout/view-transition";
@@ -6,17 +5,45 @@ import { type Motion, useMotion } from "@/components/motion-provider";
 import { type Theme, useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { NumberField } from "@/components/ui/number-field";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useEraseActivity } from "@/features/activity/use-erase-activity";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useUpdateWorkspace } from "@/features/workspace/use-update-workspace";
 import { useWorkspace } from "@/features/workspace/use-workspace";
 import { chimeIsOn, setChime } from "@/lib/chime";
+import { type FontSize, setPreferences, usePreferences } from "@/lib/preferences";
 import { SESSION_DURATION_MS } from "@/lib/token";
 import { cn } from "@/lib/utils";
-import { screenView, settingsScreen } from "./screens";
+import {
+  canHide,
+  homePath,
+  homeTargets,
+  isShown,
+  type NavTarget,
+  navScreens,
+  navViews,
+  screenView,
+  settingsScreen,
+  targetLabel,
+  targetPath,
+} from "./screens";
 
 const themes: { value: Theme; label: string }[] = [
   { value: "system", label: "System" },
@@ -28,6 +55,23 @@ const motions: { value: Motion; label: string }[] = [
   { value: "system", label: "System" },
   { value: "full", label: "Full" },
   { value: "reduced", label: "Reduced" },
+];
+
+const fontSizes: { value: FontSize; label: string }[] = [
+  { value: "small", label: "Small" },
+  { value: "default", label: "Default" },
+  { value: "large", label: "Large" },
+  { value: "larger", label: "Larger" },
+];
+
+const homes = homeTargets.map((target) => ({
+  value: targetPath(target),
+  label: targetLabel(target),
+}));
+
+const sidebarGroups: { label: string; targets: NavTarget[] }[] = [
+  { label: "Screens", targets: navScreens.map((screen) => ({ screen })) },
+  { label: "Views", targets: navViews },
 ];
 
 function Section({
@@ -60,11 +104,24 @@ function Group({ children }: { children: ReactNode }) {
 
 function General() {
   const { logout } = useAuth();
+  const preferences = usePreferences();
   const days = Math.round(SESSION_DURATION_MS / 86_400_000);
 
   return (
     <Section title="General">
       <Group>
+        <Row
+          label="Default home view"
+          description="What opens first in this browser."
+          htmlFor="home-view"
+        >
+          <Choice
+            id="home-view"
+            value={homePath(preferences.home)}
+            options={homes}
+            onCommit={(home) => setPreferences({ home })}
+          />
+        </Row>
         <Row
           label="This browser"
           description={`Signed in with the server's API token, which is kept here for ${days} days.`}
@@ -114,9 +171,50 @@ function Segmented<Value extends string>({
   );
 }
 
+function SidebarRows({ hiddenRows }: { hiddenRows: string[] }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm">
+          Customise sidebar
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {sidebarGroups.map((group) => (
+          <DropdownMenuGroup key={group.label}>
+            <DropdownMenuLabel className="px-2 py-1.5">{group.label}</DropdownMenuLabel>
+            {group.targets.map((target) => {
+              const path = targetPath(target);
+              return (
+                <DropdownMenuCheckboxItem
+                  key={path}
+                  className="rounded-lg py-1.5 pl-2 text-[0.8125rem]"
+                  checked={isShown(target, hiddenRows)}
+                  disabled={!canHide(target)}
+                  onSelect={(event) => event.preventDefault()}
+                  onCheckedChange={(shown) =>
+                    setPreferences({
+                      hiddenRows: shown
+                        ? hiddenRows.filter((hidden) => hidden !== path)
+                        : [...hiddenRows, path],
+                    })
+                  }
+                >
+                  {targetLabel(target)}
+                </DropdownMenuCheckboxItem>
+              );
+            })}
+          </DropdownMenuGroup>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function Appearance() {
   const { theme, setTheme } = useTheme();
   const { motion, setMotion } = useMotion();
+  const preferences = usePreferences();
 
   return (
     <Section title="Appearance" description="Applies to this browser only.">
@@ -129,6 +227,41 @@ function Appearance() {
           description="On System, Oriel follows your device. Reduced turns animations off."
         >
           <Segmented label="Motion" value={motion} options={motions} onChange={setMotion} />
+        </Row>
+        <Row
+          label="Font size"
+          description="Scales the text and the space around it."
+          htmlFor="font-size"
+        >
+          <Choice
+            id="font-size"
+            value={preferences.fontSize}
+            options={fontSizes}
+            onCommit={(fontSize) => setPreferences({ fontSize })}
+          />
+        </Row>
+        <Row
+          label="Sidebar"
+          description="Choose which rows it shows. Their shortcuts keep working."
+        >
+          <SidebarRows hiddenRows={preferences.hiddenRows} />
+        </Row>
+        <Row label="Use pointer cursors" description="Show a hand over anything you can press.">
+          <Switch
+            aria-label="Use pointer cursors"
+            checked={preferences.pointerCursor}
+            onCheckedChange={(pointerCursor) => setPreferences({ pointerCursor })}
+          />
+        </Row>
+        <Row
+          label="Underline links"
+          description="Links in captures and descriptions. Off, they are coloured instead."
+        >
+          <Switch
+            aria-label="Underline links"
+            checked={preferences.underlineLinks}
+            onCheckedChange={(underlineLinks) => setPreferences({ underlineLinks })}
+          />
         </Row>
       </Group>
     </Section>
@@ -158,7 +291,7 @@ function Row({
             {label}
           </label>
         )}
-        <p className="text-[13px] leading-snug text-muted-foreground">{description}</p>
+        <p className="text-[0.8125rem] leading-snug text-muted-foreground">{description}</p>
       </div>
       <div className="flex shrink-0 items-center">{children}</div>
     </div>
@@ -311,39 +444,32 @@ function NameSetting({
   );
 }
 
-function Choice({
+function Choice<Value extends string>({
   id,
   value,
-  busy,
+  busy = false,
   options,
   onCommit,
 }: {
   id: string;
-  value: string;
-  busy: boolean;
-  options: { value: string; label: string }[];
-  onCommit: (value: string) => void;
+  value: Value;
+  busy?: boolean;
+  options: { value: Value; label: string }[];
+  onCommit: (value: Value) => void;
 }) {
   return (
-    <div className="relative">
-      <select
-        id={id}
-        value={value}
-        disabled={busy}
-        onChange={(event) => onCommit(event.target.value)}
-        className="h-9 max-w-40 appearance-none truncate rounded-lg border border-input bg-input/30 pr-8 pl-3 text-sm outline-none transition-colors [field-sizing:content] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 sm:max-w-56 [&>option]:bg-popover [&>option]:text-popover-foreground"
-      >
+    <Select value={value} disabled={busy} onValueChange={(next) => onCommit(next as Value)}>
+      <SelectTrigger id={id} className="max-w-40 sm:max-w-56">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
         {options.map((option) => (
-          <option key={option.value} value={option.value}>
+          <SelectItem key={option.value} value={option.value}>
             {option.label}
-          </option>
+          </SelectItem>
         ))}
-      </select>
-      <ChevronDown
-        aria-hidden
-        className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-      />
-    </div>
+      </SelectContent>
+    </Select>
   );
 }
 

@@ -51,7 +51,7 @@ function MonthRail({ weeks }: { weeks: ReturnType<typeof heatmapWeeks> }) {
         return (
           <span
             key={anchor?.day ?? month}
-            className="w-4 shrink-0 text-[10px] whitespace-nowrap text-muted-foreground sm:w-5"
+            className="w-4 shrink-0 text-[0.625rem] whitespace-nowrap text-muted-foreground sm:w-5"
           >
             {show ? month : ""}
           </span>
@@ -83,7 +83,7 @@ function FocusHeatmap({
   return (
     <section ref={card} aria-labelledby={headingId} className={PATTERN_CARD}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id={headingId} className="text-[13px] font-medium">
+        <h2 id={headingId} className="text-[0.8125rem] font-medium">
           Focus calendar
         </h2>
         <p className="text-xs text-muted-foreground">
@@ -97,7 +97,7 @@ function FocusHeatmap({
           <div className="flex gap-[3px]">
             <div
               aria-hidden
-              className="mr-0.5 flex shrink-0 flex-col gap-[3px] text-[9px] leading-none text-muted-foreground"
+              className="mr-0.5 flex shrink-0 flex-col gap-[3px] text-[0.5625rem] leading-none text-muted-foreground"
             >
               {Array.from({ length: WEEKDAY_COUNT }, (_unused, index) => weekdayLabel(index)).map(
                 (label, index) => (
@@ -147,7 +147,7 @@ function FocusHeatmap({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <p aria-live="polite" className="min-h-4 text-[11px] text-muted-foreground">
+        <p aria-live="polite" className="min-h-4 text-[0.6875rem] text-muted-foreground">
           {readoutRow === undefined ? (
             ""
           ) : (
@@ -157,7 +157,10 @@ function FocusHeatmap({
             </>
           )}
         </p>
-        <div aria-hidden className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+        <div
+          aria-hidden
+          className="flex items-center gap-1.5 text-[0.625rem] text-muted-foreground"
+        >
           <span>Less</span>
           {HEAT_CLASSES.map((tone) => (
             <span key={tone} className={cn("size-2.5 rounded-[2px]", tone)} />
@@ -181,7 +184,7 @@ function WeekdayRhythm({ days }: { days: DailyStats[] }) {
   return (
     <section ref={card} aria-labelledby={headingId} className={PATTERN_CARD}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id={headingId} className="text-[13px] font-medium">
+        <h2 id={headingId} className="text-[0.8125rem] font-medium">
           Weekday rhythm
         </h2>
         <p className="text-xs text-muted-foreground">
@@ -193,7 +196,7 @@ function WeekdayRhythm({ days }: { days: DailyStats[] }) {
           const average = weekdayAverageFocusMs(stat);
           return (
             <div key={stat.index} className="flex items-center gap-2.5">
-              <dt className="w-8 shrink-0 text-[11px] text-muted-foreground">{stat.label}</dt>
+              <dt className="w-8 shrink-0 text-[0.6875rem] text-muted-foreground">{stat.label}</dt>
               <dd className="flex min-w-0 flex-1 items-center gap-2.5">
                 <span aria-hidden className="h-2 min-w-0 flex-1 rounded-full bg-muted">
                   <span
@@ -209,11 +212,11 @@ function WeekdayRhythm({ days }: { days: DailyStats[] }) {
                     }}
                   />
                 </span>
-                <span className="w-24 shrink-0 text-right text-[11px] tabular-nums">
+                <span className="w-24 shrink-0 text-right text-[0.6875rem] tabular-nums">
                   <span className="font-medium">{formatDuration(average)}</span>
                   <span className="text-muted-foreground"> avg</span>
                 </span>
-                <span className="hidden w-16 shrink-0 text-right text-[11px] text-muted-foreground tabular-nums sm:inline">
+                <span className="hidden w-16 shrink-0 text-right text-[0.6875rem] text-muted-foreground tabular-nums sm:inline">
                   {stat.focusDays}/{stat.days} {plural(stat.days, "day")}
                 </span>
               </dd>

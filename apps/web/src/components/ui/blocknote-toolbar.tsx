@@ -88,7 +88,7 @@ export function EditorToolbarButton(props: ToolbarButtonProps) {
       <TooltipContent className="flex items-center gap-1.5 whitespace-nowrap">
         <span className="whitespace-nowrap">{mainTooltip ?? label}</span>
         {secondaryTooltip ? (
-          <kbd className="rounded-sm border border-primary-foreground/25 px-1 font-sans text-[10px] text-primary-foreground/80">
+          <kbd className="rounded-sm border border-primary-foreground/25 px-1 font-sans text-[0.625rem] text-primary-foreground/80">
             {secondaryTooltip}
           </kbd>
         ) : null}
@@ -268,7 +268,7 @@ function BlockTypeMenu(props: { items: BlockTypeItem[]; separatorAfterText?: str
                 role="menuitemradio"
                 aria-checked={item.isSelected}
                 className={cn(
-                  "group relative flex w-full cursor-default items-center gap-2.5 rounded-lg px-2 py-1.5 text-[13px] outline-hidden select-none hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground",
+                  "group relative flex w-full cursor-default items-center gap-2.5 rounded-lg px-2 py-1.5 text-[0.8125rem] outline-hidden select-none hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground",
                   item.isSelected ? "bg-accent/60 text-accent-foreground" : "",
                 )}
                 onMouseDown={(event) => {

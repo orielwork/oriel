@@ -27,7 +27,7 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
       aria-labelledby={headingId}
       className="flex flex-col gap-4 rounded-xl border bg-card/40 p-4 shadow-xs"
     >
-      <h2 id={headingId} className="text-[13px] font-medium">
+      <h2 id={headingId} className="text-[0.8125rem] font-medium">
         {title}
       </h2>
       <DrawnContext.Provider value={drawn}>{children}</DrawnContext.Provider>
@@ -93,12 +93,12 @@ function SessionDonut({ summary }: { summary: ActivitySummary }) {
           <span className="text-xl leading-none font-medium">
             {sharePercent(summary.focusMs, total)}%
           </span>
-          <span className="mt-1 text-[10px] text-muted-foreground">focus</span>
+          <span className="mt-1 text-[0.625rem] text-muted-foreground">focus</span>
         </div>
       </div>
       <ul className="flex min-w-0 flex-1 flex-col gap-2">
         {segments.map((segment) => (
-          <li key={segment.key} className="flex items-center gap-2 text-[13px]">
+          <li key={segment.key} className="flex items-center gap-2 text-[0.8125rem]">
             <span
               aria-hidden
               className="size-2 shrink-0 rounded-[2px]"
@@ -120,8 +120,8 @@ function FigureRow({ items }: { items: Array<{ label: string; value: string }> }
     <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t pt-3">
       {items.map((item) => (
         <div key={item.label} className="flex flex-col gap-0.5">
-          <dt className="text-[11px] text-muted-foreground">{item.label}</dt>
-          <dd className="text-[13px] font-medium tabular-nums">{item.value}</dd>
+          <dt className="text-[0.6875rem] text-muted-foreground">{item.label}</dt>
+          <dd className="text-[0.8125rem] font-medium tabular-nums">{item.value}</dd>
         </div>
       ))}
     </dl>
@@ -167,7 +167,7 @@ function Rate({ percent, caption }: { percent: number; caption: string }) {
           style={{ width: drawn ? `${percent}%` : "0%" }}
         />
       </span>
-      <span className="w-16 shrink-0 text-right text-[11px] text-muted-foreground tabular-nums">
+      <span className="w-16 shrink-0 text-right text-[0.6875rem] text-muted-foreground tabular-nums">
         {caption}
       </span>
     </div>
@@ -183,8 +183,8 @@ export function DaysPanel({ summary }: { summary: ActivitySummary }) {
           return (
             <div key={rate.key} className="flex flex-col gap-1.5">
               <div className="flex items-baseline justify-between gap-3">
-                <dt className="text-[13px]">{rate.label}</dt>
-                <dd className="shrink-0 text-[13px] font-medium tabular-nums">{percent}%</dd>
+                <dt className="text-[0.8125rem]">{rate.label}</dt>
+                <dd className="shrink-0 text-[0.8125rem] font-medium tabular-nums">{percent}%</dd>
               </div>
               <Rate percent={percent} caption={rate.caption} />
             </div>
@@ -228,19 +228,23 @@ export function FlowPanel({ summary }: { summary: ActivitySummary }) {
           return (
             <div key={group.key} className="flex flex-col gap-2">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                <h3 className="text-[11px] font-medium text-muted-foreground">{group.label}</h3>
-                <p className="text-[11px] text-muted-foreground">{group.caption}</p>
+                <h3 className="text-[0.6875rem] font-medium text-muted-foreground">
+                  {group.label}
+                </h3>
+                <p className="text-[0.6875rem] text-muted-foreground">{group.caption}</p>
               </div>
               <dl className="flex flex-col gap-1.5">
                 {group.bars.map((bar) => (
                   <div key={bar.key} className="flex items-center gap-2.5">
-                    <dt className="w-16 shrink-0 text-[11px] text-muted-foreground">{bar.label}</dt>
+                    <dt className="w-16 shrink-0 text-[0.6875rem] text-muted-foreground">
+                      {bar.label}
+                    </dt>
                     <dd className="flex min-w-0 flex-1 items-center gap-2.5">
                       <FlowBar
                         width={max > 0 ? `${(bar.value / max) * 100}%` : "0%"}
                         tone={bar.tone}
                       />
-                      <span className="w-7 shrink-0 text-right text-[13px] font-medium tabular-nums">
+                      <span className="w-7 shrink-0 text-right text-[0.8125rem] font-medium tabular-nums">
                         {bar.value}
                       </span>
                     </dd>

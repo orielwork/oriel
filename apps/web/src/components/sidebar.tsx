@@ -1,8 +1,10 @@
 import {
+  BookOpen,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  CodeXml,
   Info,
   ListChecks,
   LogOut,
@@ -15,7 +17,7 @@ import { type ComponentProps, useRef } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useInboxCount } from "@/features/captures/use-inbox-count";
-
+import { usePreferences } from "@/lib/preferences";
 import {
   CAPTURE_SHORTCUT,
   NEW_TASK_SHORTCUT,
@@ -26,8 +28,10 @@ import {
 import { cn } from "@/lib/utils";
 import {
   activeScreen,
+  homePath,
   inboxScreen,
   isScreenActive,
+  isShown,
   isViewActive,
   navScreens,
   navViews,
@@ -37,7 +41,6 @@ import {
   targetLabel,
   targetPath,
   targetShortcut,
-  tasksScreen,
   viewPath,
 } from "@/routes/screens";
 
@@ -52,12 +55,11 @@ import {
 } from "./ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
-const row = "flex h-8 w-full items-center gap-2.5 rounded-lg px-2 text-[13px] font-medium";
+const row = "flex h-8 w-full items-center gap-2.5 rounded-lg px-2 text-[0.8125rem] font-medium";
 
 function IconAction({
   label,
   icon: Icon,
-  href,
   shortcut,
   side = "bottom",
   className,
@@ -65,36 +67,20 @@ function IconAction({
 }: ComponentProps<typeof Button> & {
   label: string;
   icon: LucideIcon;
-  href?: string | undefined;
   shortcut?: Shortcut | undefined;
   side?: "top" | "right" | "bottom" | "left" | undefined;
 }) {
-  const glyph = <Icon className="size-4 text-muted-foreground" />;
-
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className={className}
-          aria-label={label}
-          asChild={href !== undefined}
-          {...props}
-        >
-          {href === undefined ? (
-            glyph
-          ) : (
-            <a href={href} target="_blank" rel="noreferrer">
-              {glyph}
-            </a>
-          )}
+        <Button variant="ghost" size="icon-sm" className={className} aria-label={label} {...props}>
+          <Icon className="size-4 text-muted-foreground" />
         </Button>
       </TooltipTrigger>
       <TooltipContent side={side} className="flex items-center gap-1.5">
         {label}
         {shortcut ? (
-          <kbd className="rounded-sm border border-primary-foreground/25 px-1 font-sans text-[10px] text-primary-foreground/80">
+          <kbd className="rounded-sm border border-primary-foreground/25 px-1 font-sans text-[0.625rem] text-primary-foreground/80">
             {shortcutLabel(shortcut)}
           </kbd>
         ) : null}
@@ -157,7 +143,7 @@ export function NavRow({
       <TooltipTrigger asChild>{link}</TooltipTrigger>
       <TooltipContent side="right" className="flex items-center gap-1.5">
         {label}
-        <kbd className="rounded-sm border border-primary-foreground/25 px-1 font-sans text-[10px] text-primary-foreground/80">
+        <kbd className="rounded-sm border border-primary-foreground/25 px-1 font-sans text-[0.625rem] text-primary-foreground/80">
           {sequenceLabel(shortcut)}
         </kbd>
       </TooltipContent>
@@ -165,7 +151,7 @@ export function NavRow({
   );
 }
 
-function GroupLabel({ children, className }: { children: string; className?: string }) {
+export function GroupLabel({ children, className }: { children: string; className?: string }) {
   return (
     <div className={cn("px-2 pb-1 text-xs font-medium text-muted-foreground", className)}>
       {children}
@@ -199,6 +185,9 @@ export function SidebarContent({
   onMenuOpenChange,
 }: SidebarContentProps) {
   const { logout } = useAuth();
+  const preferences = usePreferences();
+  const shownScreens = navScreens.filter((screen) => isShown({ screen }, preferences.hiddenRows));
+  const shownViews = navViews.filter((target) => isShown(target, preferences.hiddenRows));
   const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
   const activeView = searchParams.get("view");
@@ -269,13 +258,13 @@ export function SidebarContent({
           {settings ? (
             <>
               <NavRow
-                to={tasksScreen.path}
+                to={homePath(preferences.home)}
                 label="Back to Oriel"
                 icon={ChevronLeft}
                 active={false}
                 onNavigate={onNavigate}
               />
-              <GroupLabel className="mt-5">Settings</GroupLabel>
+              <GroupLabel className="mt-5">Preferences</GroupLabel>
               {(settingsScreen.views ?? []).map((view) => (
                 <NavRow
                   key={view.value}
@@ -289,7 +278,7 @@ export function SidebarContent({
             </>
           ) : (
             <>
-              {navScreens.map((screen) => (
+              {shownScreens.map((screen) => (
                 <NavRow
                   key={screen.path}
                   to={screen.path}
@@ -302,45 +291,47 @@ export function SidebarContent({
                 />
               ))}
 
-              <div className="mt-5 flex flex-col gap-0.5">
-                <button
-                  type="button"
-                  aria-expanded={viewsOpen}
-                  onClick={() => onViewsOpenChange(!viewsOpen)}
-                  className="group flex h-7 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                >
-                  <span>Views</span>
-                  <ChevronRight
-                    aria-hidden
+              {shownViews.length === 0 ? null : (
+                <div className="mt-5 flex flex-col gap-0.5">
+                  <button
+                    type="button"
+                    aria-expanded={viewsOpen}
+                    onClick={() => onViewsOpenChange(!viewsOpen)}
+                    className="group flex h-7 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  >
+                    <span>Views</span>
+                    <ChevronRight
+                      aria-hidden
+                      className={cn(
+                        "size-3 opacity-0 transition-[transform,opacity] duration-200 group-hover:opacity-100 group-focus-visible:opacity-100",
+                        viewsOpen && "rotate-90",
+                      )}
+                    />
+                  </button>
+                  <div
                     className={cn(
-                      "size-3 opacity-0 transition-[transform,opacity] duration-200 group-hover:opacity-100 group-focus-visible:opacity-100",
-                      viewsOpen && "rotate-90",
+                      "grid transition-[grid-template-rows] duration-200 ease-out",
+                      viewsOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
                     )}
-                  />
-                </button>
-                <div
-                  className={cn(
-                    "grid transition-[grid-template-rows] duration-200 ease-out",
-                    viewsOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
-                  )}
-                >
-                  <div inert={!viewsOpen} className="overflow-hidden">
-                    <div className="flex flex-col gap-0.5">
-                      {navViews.map((target) => (
-                        <NavRow
-                          key={targetPath(target)}
-                          to={targetPath(target)}
-                          label={targetLabel(target)}
-                          icon={targetIcon(target)}
-                          active={isViewActive(pathname, activeView, target)}
-                          shortcut={targetShortcut(target)}
-                          onNavigate={onNavigate}
-                        />
-                      ))}
+                  >
+                    <div inert={!viewsOpen} className="overflow-hidden">
+                      <div className="flex flex-col gap-0.5">
+                        {shownViews.map((target) => (
+                          <NavRow
+                            key={targetPath(target)}
+                            to={targetPath(target)}
+                            label={targetLabel(target)}
+                            icon={targetIcon(target)}
+                            active={isViewActive(pathname, activeView, target)}
+                            shortcut={targetShortcut(target)}
+                            onNavigate={onNavigate}
+                          />
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
+              )}
             </>
           )}
         </div>
@@ -354,12 +345,12 @@ export function SidebarContent({
               variant="ghost"
               className={cn(
                 row,
-                "w-auto min-w-0 max-w-full shrink justify-start gap-2 rounded-lg px-1.5 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                "w-auto min-w-0 max-w-full shrink justify-start gap-2 rounded-full px-2.5 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
               )}
             >
               <span
                 aria-hidden
-                className="flex size-5 shrink-0 items-center justify-center rounded-md bg-foreground/90 text-[10px] font-semibold text-background"
+                className="flex size-5 shrink-0 items-center justify-center rounded-md bg-foreground/90 text-[0.625rem] font-semibold text-background"
               >
                 {initial}
               </span>
@@ -394,13 +385,32 @@ export function SidebarContent({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <IconAction
-          label="About Oriel"
-          icon={Info}
-          href="https://github.com/orielwork/oriel"
-          side="top"
-          className="ml-auto"
-        />
+        <DropdownMenu onOpenChange={onMenuOpenChange}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="About Oriel" className="ml-auto">
+                  <Info className="size-4 text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="top">About Oriel</TooltipContent>
+          </Tooltip>
+          <DropdownMenuContent side="top" align="end">
+            <DropdownMenuItem asChild>
+              <a href="https://orielwork.mintlify.site" target="_blank" rel="noreferrer">
+                <BookOpen />
+                Documentation
+              </a>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <a href="https://github.com/orielwork/oriel" target="_blank" rel="noreferrer">
+                <CodeXml />
+                GitHub
+              </a>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </footer>
     </div>
   );

@@ -23,6 +23,14 @@
         if (motion === "full" || motion === "reduced") {
           document.documentElement.setAttribute("data-motion", motion);
         }
+
+        try {
+          const preferences = JSON.parse(localStorage.getItem("oriel.preferences")) ?? {};
+          const { dataset } = document.documentElement;
+          dataset.fontSize = preferences.fontSize ?? "default";
+          dataset.pointerCursor = String(preferences.pointerCursor === true);
+          dataset.underlineLinks = String(preferences.underlineLinks !== false);
+        } catch {}
       })();
     </script>
   </head>

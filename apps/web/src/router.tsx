@@ -10,6 +10,7 @@ import { WorkspaceLayout } from "@/components/layout/workspace-layout";
 import { LoadingScreen } from "@/components/loading-screen";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useDelayed } from "@/hooks/use-delayed";
+import { readPreferences } from "@/lib/preferences";
 import { ActivityRoute } from "./routes/activity";
 import { FocusRoute } from "./routes/focus";
 import { InboxRoute } from "./routes/inbox";
@@ -18,6 +19,7 @@ import { NotFoundRoute } from "./routes/not-found";
 import { PlaceholderRoute } from "./routes/placeholder";
 import {
   focusScreen,
+  homePath,
   inboxScreen,
   screens,
   settingsScreen,
@@ -59,6 +61,10 @@ function RootLayout() {
   );
 }
 
+function HomeRedirect() {
+  return <Navigate to={homePath(readPreferences().home)} replace />;
+}
+
 function ProtectedLayout() {
   const { token } = useAuth();
 
@@ -95,7 +101,7 @@ export const routes: RouteObject[] = [
         path: "/",
         element: <ProtectedLayout />,
         children: [
-          { index: true, element: <Navigate to={tasksScreen.path} replace /> },
+          { index: true, element: <HomeRedirect /> },
           { path: "today", element: <Navigate to={tasksScreen.path} replace /> },
           ...screens.map((screen) => ({
             path: screen.path.slice(1),

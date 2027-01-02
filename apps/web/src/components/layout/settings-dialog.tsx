@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import type { Location } from "react-router";
 import { ErrorBoundary } from "@/components/error-boundary";
-import { NavRow } from "@/components/sidebar";
+import { GroupLabel, NavRow } from "@/components/sidebar";
 import { Dialog, DialogCloseButton, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { screenView, settingsScreen, viewPath } from "@/routes/screens";
 import { SettingsRoute } from "@/routes/settings";
@@ -42,7 +42,7 @@ export function SettingsDialog({
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
       <DialogContent
         aria-describedby={undefined}
-        className="h-[min(34rem,calc(100dvh-4rem))] max-w-4xl flex-row gap-0 overflow-hidden p-0"
+        className="h-[min(41rem,calc(100dvh-4rem))] max-w-[67.5rem] flex-row gap-0 overflow-hidden p-0"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           nav.current?.querySelector<HTMLElement>("[aria-current]")?.focus();
@@ -68,6 +68,7 @@ export function SettingsDialog({
             className="flex w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r p-2"
           >
             <DialogTitle className="sr-only">{settingsScreen.label}</DialogTitle>
+            <GroupLabel className="pt-1.5">Preferences</GroupLabel>
             {(settingsScreen.views ?? []).map((view) => (
               <NavRow
                 key={view.value}
