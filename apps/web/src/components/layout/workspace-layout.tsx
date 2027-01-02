@@ -9,7 +9,14 @@ import {
   useRef,
   useState,
 } from "react";
-import { type Location, matchRoutes, Outlet, useLocation, useNavigate } from "react-router";
+import {
+  type Location,
+  matchRoutes,
+  Outlet,
+  parsePath,
+  useLocation,
+  useNavigate,
+} from "react-router";
 import { toast } from "sonner";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { VIEW_ENTER } from "@/components/layout/view-transition";
@@ -28,6 +35,7 @@ import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useSequence } from "@/hooks/use-sequence";
 import { useShortcut } from "@/hooks/use-shortcut";
+import { readPreferences } from "@/lib/preferences";
 import { CAPTURE_SHORTCUT, NEW_TASK_SHORTCUT, SEQUENCE_PREFIX } from "@/lib/shortcuts";
 import {
   clampSidebarWidth,
@@ -41,12 +49,12 @@ import {
 import { cn } from "@/lib/utils";
 import {
   activeScreen,
+  homePath,
   inboxScreen,
   parentScreen,
   screenView,
   sequenceTargets,
   settingsScreen,
-  tasksScreen,
 } from "@/routes/screens";
 import { ScreenHeader } from "./screen-header";
 import { AtLocation, useShownLocation } from "./screen-location";
@@ -76,13 +84,16 @@ export function useWorkspaceChrome(): WorkspaceChrome {
 }
 
 // What stands behind Settings when its address is the first one opened.
-const HOME: Location = {
-  pathname: tasksScreen.path,
-  search: "",
-  hash: "",
-  state: null,
-  key: "default",
-};
+function homeLocation(): Location {
+  return {
+    pathname: "/",
+    search: "",
+    hash: "",
+    ...parsePath(homePath(readPreferences().home)),
+    state: null,
+    key: "default",
+  };
+}
 
 const COLLAPSE_DRAG_SLACK = 32;
 const REVEAL_CLOSE_MS = 120;
@@ -128,7 +139,7 @@ export function WorkspaceLayout({
   const routed = useLocation();
   const onSettings = matchRoutes([{ path: settingsScreen.path }], routed) !== null;
   const settingsFloat = isDesktop && onSettings;
-  const [behind, setBehind] = useState(onSettings ? HOME : routed);
+  const [behind, setBehind] = useState(() => (onSettings ? homeLocation() : routed));
   const [settingsAt, setSettingsAt] = useState(routed);
   if (!onSettings && behind !== routed) {
     setBehind(routed);

@@ -173,7 +173,7 @@ export function EditorSuggestionMenuItem(props: SuggestionMenuItemProps) {
       {item.badge ? (
         <kbd
           className={cn(
-            "rounded-sm border border-current/20 px-1 font-sans text-[10px] text-current/70",
+            "rounded-sm border border-current/20 px-1 font-sans text-[0.625rem] text-current/70",
             keyboardSelected
               ? "inline-flex"
               : nav === "mouse"
@@ -253,7 +253,7 @@ export function EditorMenuItem(props: MenuItemProps) {
       {...props}
       ref={destructive ? markDestructive : null}
       icon={props.icon ?? editorIcon(label, "size-4 text-muted-foreground")}
-      className={cn("gap-2.5 rounded-lg px-2 py-1.5 text-[13px]", props.className)}
+      className={cn("gap-2.5 rounded-lg px-2 py-1.5 text-[0.8125rem]", props.className)}
     />
   );
 }

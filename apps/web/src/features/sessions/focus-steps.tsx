@@ -49,7 +49,7 @@ export function CurrentStep({ taskId, className }: { taskId: string; className?:
   // Completing the last step leaves the task open, so this is a resting state and not an error:
   // the session goes on until it is ended.
   if (current === undefined) {
-    return <p className={cn("text-[13px] text-muted-foreground", className)}>No step left.</p>;
+    return <p className={cn("text-[0.8125rem] text-muted-foreground", className)}>No step left.</p>;
   }
 
   return (
@@ -65,7 +65,7 @@ export function CurrentStep({ taskId, className }: { taskId: string; className?:
       >
         <Circle className="size-4 text-muted-foreground/50" />
       </Button>
-      <p className="min-w-0 flex-1 text-[13px] font-medium break-words">{current.content}</p>
+      <p className="min-w-0 flex-1 text-[0.8125rem] font-medium break-words">{current.content}</p>
     </div>
   );
 }

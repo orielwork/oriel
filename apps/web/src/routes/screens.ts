@@ -218,6 +218,29 @@ export const navViews: NavTarget[] = [
   { screen: focusScreen },
 ];
 
+/** Where Oriel can open. The trash and a session are places to visit, not to start from. */
+export const homeTargets: NavTarget[] = [
+  { screen: inboxScreen },
+  { screen: tasksScreen },
+  ...navViews.filter((target) => target.view?.value === "backlog"),
+  { screen: statsScreen },
+];
+
+export function homePath(preferred: string | null): string {
+  return homeTargets.map(targetPath).find((path) => path === preferred) ?? tasksScreen.path;
+}
+
+// The count of waiting captures and the day's plan are what the sidebar is for.
+const ALWAYS_SHOWN = [inboxScreen.path, tasksScreen.path];
+
+export function canHide(target: NavTarget): boolean {
+  return !ALWAYS_SHOWN.includes(targetPath(target));
+}
+
+export function isShown(target: NavTarget, hiddenRows: string[]): boolean {
+  return !canHide(target) || !hiddenRows.includes(targetPath(target));
+}
+
 export function screenView(screen: Screen, value: string | null): ScreenView | undefined {
   return screen.views?.find((view) => view.value === value) ?? screen.views?.[0];
 }

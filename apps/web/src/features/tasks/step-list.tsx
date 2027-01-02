@@ -116,7 +116,7 @@ function StepRow({
             autoFocus
             aria-label="Step"
             value={content}
-            className="h-7 text-[13px]"
+            className="h-7 text-[0.8125rem]"
             onChange={(event) => setContent(event.target.value)}
             onBlur={() => {
               setEditing(false);
@@ -129,7 +129,7 @@ function StepRow({
           type="button"
           disabled={!editable}
           className={cn(
-            "flex-1 cursor-text px-0 py-1 text-left text-[13px] break-words",
+            "flex-1 cursor-text px-0 py-1 text-left text-[0.8125rem] break-words",
             done && "text-muted-foreground line-through",
             // The next action is what a session opens on, so it reads as the live one.
             isNext && "font-medium",
@@ -269,7 +269,7 @@ export function StepList({
               aria-label="Add a step"
               value={adding}
               placeholder="The next thing you can do"
-              className="h-7 border-transparent bg-transparent px-0 text-[13px] focus-visible:border-transparent focus-visible:ring-0 md:text-[13px]"
+              className="h-7 border-transparent bg-transparent px-0 text-[0.8125rem] focus-visible:border-transparent focus-visible:ring-0 md:text-[0.8125rem]"
               onChange={(event) => setAdding(event.target.value)}
             />
           </form>

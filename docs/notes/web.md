@@ -525,11 +525,11 @@ in the [frontend decisions](../frontend-decisions.md).
   dialog**, because the screens behind listen for it on the window to close their open record. **A screen navigates
   with `useScreenNavigate`**, never `useNavigate`: a request it made can be answered after Settings
   has opened over it, and would take the reader away from where they are.
-- **Settings reads from the left, and a limit is a stepper.** `components/ui/number-field.tsx` is
+- **Settings is a centred column of rows in a card, and a limit is a stepper.** `components/ui/number-field.tsx` is
   the control: a minus and a plus either side of the number with the unit inside the group, the
   native spinner turned off, and `type="number"` kept for the keyboard it brings up and the role it
-  already carries. One `Row` in `settings.tsx` carries every setting, label and sentence against
-  the control, centred on each other whatever height either turns out to be.
+  already carries. One `Row` in `settings.tsx`, inside a `Group`, carries every setting, label and
+  sentence against the control, centred on each other whatever height either turns out to be.
 
 ## How recent decisions fit together
 

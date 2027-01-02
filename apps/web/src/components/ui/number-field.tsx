@@ -99,7 +99,7 @@ export function NumberField({
         }}
       />
       {unit === undefined ? null : (
-        <span aria-hidden className="pr-1 text-[13px] text-muted-foreground">
+        <span aria-hidden className="pr-1 text-[0.8125rem] text-muted-foreground">
           {unit}
         </span>
       )}

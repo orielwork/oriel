@@ -31,7 +31,7 @@ export function CheckInPrompt({ session, now }: { session: Session; now: number 
       <p className="text-center text-xl leading-tight font-medium text-balance text-foreground">
         Still focusing?
       </p>
-      <p className="text-center text-[13px] text-balance">Stopped at {clockTime(dueAt)}</p>
+      <p className="text-center text-[0.8125rem] text-balance">Stopped at {clockTime(dueAt)}</p>
     </>
   );
 }

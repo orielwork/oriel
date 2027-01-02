@@ -230,7 +230,7 @@ export function CaptureRow({
   // actions are absolute, so without it the text runs underneath them. It is measured from the
   // row rather than fixed, so a wider window still spends the width on the text.
   const labelClasses = cn(
-    "min-w-0 max-w-[calc(100%_-_7rem)] flex-1 truncate rounded-sm text-left text-[13px] outline-none before:absolute before:inset-0 focus-visible:ring-[3px] focus-visible:ring-ring/50",
+    "min-w-0 max-w-[calc(100%_-_7rem)] flex-1 truncate rounded-sm text-left text-[0.8125rem] outline-none before:absolute before:inset-0 focus-visible:ring-[3px] focus-visible:ring-ring/50",
     !titled && "text-muted-foreground",
     selected && "font-medium",
   );

@@ -18,7 +18,7 @@ export function DetailPane({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="flex h-11 shrink-0 items-center gap-2 border-b px-2">
-        <h2 className="min-w-0 shrink truncate px-1 text-[13px] font-medium text-foreground">
+        <h2 className="min-w-0 shrink truncate px-1 text-[0.8125rem] font-medium text-foreground">
           {label}
         </h2>
         {actions === undefined ? null : <div className="ml-auto shrink-0">{actions}</div>}
@@ -73,7 +73,7 @@ export function DetailPage({
         {toggle}
         <nav
           aria-label="Breadcrumb"
-          className="flex min-w-0 shrink items-center gap-0.5 text-[13px]"
+          className="flex min-w-0 shrink items-center gap-0.5 text-[0.8125rem]"
         >
           {trail.map((step) => (
             <Fragment key={step.to}>

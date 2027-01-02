@@ -52,14 +52,7 @@ Either way, set `ORIEL_TRUSTED_PROXY_HOPS=1` in `.env` and run `docker compose u
 
 Every variable is in [`.env.example`](https://github.com/orielwork/oriel/blob/develop/.env.example), and section 8 of the [spec](https://github.com/orielwork/oriel/blob/develop/docs/spec/v0.1.md) explains each one. Compose sets `ORIEL_HOST`, `ORIEL_PORT`, `ORIEL_DATA_DIR` and `ORIEL_LOG_FORMAT` itself, so those four have no effect in `.env`. To use a different port on the host, change the first `8787` under `ports` in `docker-compose.yml`.
 
-Oriel starts in UTC, and the time zone decides when your day turns over. The web client shows it but cannot change it yet, so set it once through the API:
-
-```sh
-ORIEL_TOKEN=$(grep '^ORIEL_TOKEN=' .env | cut -d= -f2-)
-curl -X PATCH http://127.0.0.1:8787/v1/workspace \
-  -H "Authorization: Bearer $ORIEL_TOKEN" -H "Content-Type: application/json" \
-  -d '{"time_zone": "Europe/London"}'
-```
+Oriel starts in UTC, and the time zone decides when your day turns over. Set yours in the web client, under **Settings**, **Workspace**.
 
 ## Back up and restore
 

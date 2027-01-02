@@ -380,7 +380,7 @@ export function TaskRow({
   // The cap keeps a long line clear of the meta and of the actions that sit over it: those
   // are absolute, so without it the text runs underneath them.
   const labelClasses = cn(
-    "flex min-w-0 max-w-[calc(100%_-_8rem)] flex-1 items-baseline gap-1.5 truncate rounded-sm text-left text-[13px] outline-none before:absolute before:inset-0 focus-visible:ring-[3px] focus-visible:ring-ring/50",
+    "flex min-w-0 max-w-[calc(100%_-_8rem)] flex-1 items-baseline gap-1.5 truncate rounded-sm text-left text-[0.8125rem] outline-none before:absolute before:inset-0 focus-visible:ring-[3px] focus-visible:ring-ring/50",
     !open && "text-muted-foreground",
     selected && "font-medium",
   );

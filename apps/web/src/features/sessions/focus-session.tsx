@@ -133,7 +133,7 @@ export function FocusSession({
                 {ring.over ? "+" : ""}
                 {duration(ring.ms)}
               </p>
-              <p className="text-[13px]">{ring.caption}</p>
+              <p className="text-[0.8125rem]">{ring.caption}</p>
               {interruptions === 0 ? null : (
                 <p className="flex items-center gap-1.5 text-xs text-status-interrupted tabular-nums">
                   <span aria-hidden className="size-1.5 rounded-full bg-status-interrupted" />
@@ -150,7 +150,7 @@ export function FocusSession({
       <div className="flex flex-col items-center gap-1">
         <TaskTitle taskId={session.task_id} />
         {note === "" ? null : (
-          <p className="text-center text-[13px] text-muted-foreground text-balance">{note}</p>
+          <p className="text-center text-[0.8125rem] text-muted-foreground text-balance">{note}</p>
         )}
       </div>
 

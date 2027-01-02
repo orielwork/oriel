@@ -90,7 +90,7 @@ export function ScreenHeader({
           // the sidebar, and the two links are not the same thing to anyone navigating by them.
           <nav
             aria-label="Breadcrumb"
-            className="flex min-w-0 shrink items-center gap-0.5 text-[13px]"
+            className="flex min-w-0 shrink items-center gap-0.5 text-[0.8125rem]"
           >
             <Link
               to={crumb.path}
@@ -102,7 +102,7 @@ export function ScreenHeader({
           </nav>
         ) : null}
         {title ? (
-          <h1 className="min-w-0 shrink truncate px-1 text-[13px] font-medium text-foreground">
+          <h1 className="min-w-0 shrink truncate px-1 text-[0.8125rem] font-medium text-foreground">
             {title}
           </h1>
         ) : null}
@@ -125,7 +125,7 @@ export function ScreenHeader({
               </TooltipTrigger>
               <TooltipContent className="flex items-center gap-1.5">
                 Capture
-                <kbd className="rounded-sm border border-primary-foreground/25 px-1 font-sans text-[10px] text-primary-foreground/80">
+                <kbd className="rounded-sm border border-primary-foreground/25 px-1 font-sans text-[0.625rem] text-primary-foreground/80">
                   {shortcutLabel(CAPTURE_SHORTCUT)}
                 </kbd>
               </TooltipContent>
