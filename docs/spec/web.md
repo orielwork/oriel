@@ -103,9 +103,9 @@ actions, including the primary action (`New capture` on Inbox, `New task` on Tas
 quick-actions menu, then a row carrying the screen's views and, later, its filters [F11].
 
 The capture action opens a composer over `POST /v1/captures` from any screen, and the inbox
-queries refresh when it saves [F11]. **The composer never asks for a title**: capture has to
-take seconds and involve no decisions, so a title is something collectors set and processing
-offers, not something the composer collects [D93].
+queries refresh when it saves [F11]. **The composer opens in the text**: capture has to
+take seconds and involve no decisions, so the text is all it needs, and the title line above it is
+optional [F60, F81].
 
 **The control is a split one, and the button half never asks a question**: clicking it captures
 and the `C` shortcut captures, while a caret beside it offers Capture or New task. The phone's
@@ -126,7 +126,7 @@ carries the capture's text into the description whole** [D119]; it adds the *alr
 which empties and disables the first step behind it, and it holds each task it collects as a
 chip, since one capture is processed in one request. *Not relevant* is a row action and is not
 offered in that form. Adding to a task swaps the
-title line for a filterable picker over every open task, whatever its day [D140], and says whose description is being replaced.
+title line for a filterable picker over every open task, whatever its day [D140], and says that the text goes below the task's description [D146].
 **The picker reads as the title line it replaces**: the task's name, flush at the card's edge with
 no icon ahead of it, and a chevron at the end. Its popover is the frame, so the filter inside it
 draws no box of its own.

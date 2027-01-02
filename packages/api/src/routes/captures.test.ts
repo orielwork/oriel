@@ -545,7 +545,7 @@ describe("POST /v1/captures/{id}/process", () => {
     await expect(steps.json()).resolves.toEqual({ steps: [] });
   });
 
-  it("writes the text the user kept over a chosen task's description", async () => {
+  it("adds the text the user kept below a chosen task's description", async () => {
     const created = await app.request(
       "/v1/tasks",
       authorized({
@@ -576,7 +576,7 @@ describe("POST /v1/captures/{id}/process", () => {
     });
     const read = await app.request(`/v1/tasks/${task.id}`, authorized());
     await expect(read.json()).resolves.toMatchObject({
-      description: "Also mention the broken tap",
+      description: "The old context\n\nAlso mention the broken tap",
       next_action: "Draft it",
     });
   });
@@ -603,6 +603,8 @@ describe("POST /v1/captures/{id}/process", () => {
     await expect(res.json()).resolves.toMatchObject({
       replaced: { task_id: task.id, previous_description: null },
     });
+    const read = await app.request(`/v1/tasks/${task.id}`, authorized());
+    await expect(read.json()).resolves.toMatchObject({ description: "Some context" });
   });
 
   it("names no replaced description when processing only makes tasks", async () => {

@@ -83,7 +83,7 @@ export function CloseMenu({ day, openIds }: { day: string; openIds: string[] }) 
         <p>
           {stillOpen === 0
             ? "Nothing is still open, so closing records the day and moves nothing."
-            : `${plural(stillOpen, "task")} go back to the backlog, keeping no day. Anything you want to keep dated, move to another day first.`}
+            : `${plural(stillOpen, "task")} ${stillOpen === 1 ? "goes" : "go"} back to the backlog, keeping no day. Anything you want to keep dated, move to another day first.`}
         </p>
       </ConfirmDialog>
 

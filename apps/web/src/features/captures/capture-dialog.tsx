@@ -36,7 +36,7 @@ export function CaptureDialog({
   const queryClient = useQueryClient();
   const editor = useMarkdownEditor({
     label: "What is on your mind?",
-    placeholder: "Context worth keeping, or type '/' for commands",
+    placeholder: "What is on your mind? Type '/' for commands",
   });
 
   const capture = useMutation({
@@ -79,14 +79,14 @@ export function CaptureDialog({
       label="Capture"
       hint={hint}
       busy={capture.isPending}
+      onOpened={() => editor.focus()}
     >
       <ComposerForm onSubmit={handleSubmit}>
         <ComposerHeader>
           <ComposerTitle
             id="capture-title"
             label="Title"
-            autoFocus
-            placeholder="What is it?"
+            placeholder="Title, if you want one"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
           />

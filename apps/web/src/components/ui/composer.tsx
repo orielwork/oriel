@@ -71,6 +71,7 @@ export function Composer({
   hint,
   busy = false,
   variant = "note",
+  onOpened,
   children,
 }: {
   open: boolean;
@@ -79,6 +80,8 @@ export function Composer({
   hint: string;
   busy?: boolean;
   variant?: "note" | "form";
+  /** Takes the focus, where the first field is not the one to start in. */
+  onOpened?: () => void;
   children: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -92,7 +95,15 @@ export function Composer({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn(SURFACE, expanded ? EXPANDED : cn(COLLAPSED, FLOORS[variant]))}>
+      <DialogContent
+        className={cn(SURFACE, expanded ? EXPANDED : cn(COLLAPSED, FLOORS[variant]))}
+        onOpenAutoFocus={(event) => {
+          if (onOpened !== undefined) {
+            event.preventDefault();
+            onOpened();
+          }
+        }}
+      >
         <DialogTitle className="sr-only">{label}</DialogTitle>
         <DialogDescription className="sr-only">{hint}</DialogDescription>
         <ComposerContext.Provider value={{ expanded, setExpanded, busy, portalTarget }}>

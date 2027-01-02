@@ -354,7 +354,7 @@ describe("captures", () => {
     });
     const [task] = await db.select().from(tasks).where(eq(tasks.id, "task-1"));
     expect(task).toMatchObject({
-      description: "Also mention the broken tap",
+      description: "The old context\n\nAlso mention the broken tap",
       updatedAt: NOW + 1000,
     });
     const processed = await db

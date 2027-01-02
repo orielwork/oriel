@@ -14,7 +14,7 @@ Anything you do not want to lose, in whatever words come first:
 - a request: "Ama asked for the slides"
 - something you notice while you are working on something else
 
-Do not tidy it up. Write it in the large text area and press **Create capture**. The title above it is optional, so skip it unless one comes to mind.
+Do not tidy it up. Write it and press **Create capture**, or `Ctrl` + `Enter` (`Cmd` + `Enter` on a Mac). The title above the text is optional, so skip it unless one comes to mind.
 
 ## Capture it, or make a task?
 
@@ -34,7 +34,7 @@ Writing something down keeps it, but [research suggests](https://pubmed.ncbi.nlm
 For each capture, ask whether there is work here:
 
 - **Yes, something new.** Choose **Create task**. Write a title and a first step. The text of the capture becomes the description.
-- **Yes, and it is part of a task you have.** Choose **Add to task** if that task has no description yet, because the capture's text replaces it. If it has one you want to keep, open the task and add a step or a line there, then mark the capture **Not relevant**.
+- **Yes, and it is part of a task you have.** Choose **Add to task** and pick the task. Keep the part of the text you need, and it goes below what the description already says. If it is something to do, add a step to the task as well.
 - **Yes, and it is already finished.** Choose **Create task** and tick **Already done**. It is recorded, and needs no first step.
 - **No.** Choose **Not relevant**. It leaves the inbox, and you can still find it under Processed.
 

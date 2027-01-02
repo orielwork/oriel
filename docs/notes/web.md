@@ -58,6 +58,10 @@ in the [frontend decisions](../frontend-decisions.md).
   Opening a form uses up its offer, so **the open form is then the only copy**: it reports what it
   holds through `holding`, and the host offers that again when the form is closed unsaved, replaced
   by another, or taken away by signing out.
+- **The server adds to a description, so the client's copy has to be out of the way.** A description
+  still on its way, or refused, is saved before a capture is added below it, or its later retry would
+  overwrite the addition. The cached task is then dropped rather than marked stale, because the
+  description editor is filled once, when it opens.
 - **A retry keeps the id of the attempt before it**, because a lost reply looks the same as a refusal.
   `POST /v1/tasks` answers 200 with the task as it first landed, so `saveTask` then brings it up to
   date with the form. Processing a capture makes its own tasks and takes no ids: a draft that had

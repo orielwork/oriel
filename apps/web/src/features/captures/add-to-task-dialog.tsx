@@ -62,14 +62,12 @@ function AddToTaskForm({
       <ComposerFooter>
         <ComposerControls>
           <AttachMenu editor={editor} />
-          {/* The write is a replacement, so whatever the task already says has to be visibly at
-              stake before the button is pressed. */}
           <p className="min-w-0 truncate pl-1 text-xs text-muted-foreground">
             {chosen === null
               ? "Pick the task this belongs to."
               : chosen.description === null
                 ? "This task has no description yet."
-                : "This replaces the task's description."}
+                : "Goes below what the task already says."}
           </p>
         </ComposerControls>
         <Button type="submit" size="sm" disabled={!ready}>
