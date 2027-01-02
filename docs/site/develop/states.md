@@ -1,6 +1,8 @@
 ---
 title: "States"
-description: "What a capture, a task and a session can be, and what moves them."
+description: "What a capture, a task and a focus session can be in Oriel, and which actions move each one from one state to the next."
+"og:title": "States of captures, tasks and sessions | Oriel"
+keywords: ["state machine", "task states", "focus session states", "domain model"]
 ---
 
 These rules live in `packages/core`. A change that is not allowed answers 409.

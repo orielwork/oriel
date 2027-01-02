@@ -1,6 +1,8 @@
 ---
 title: "Using the API"
-description: "How to sign in, capture from anywhere, and what every endpoint has in common."
+description: "Use the Oriel HTTP API: sign in with a token, capture from a phone shortcut or a script, and learn what every endpoint has in common."
+"og:title": "Using the HTTP API: tokens, capture and pagination | Oriel"
+keywords: ["Oriel API", "task management API", "to-do list API", "REST API", "OpenAPI", "quick capture API", "bearer token"]
 ---
 
 Everything the web client does goes through this API. Your server describes its own version at `/v1/openapi.json`.

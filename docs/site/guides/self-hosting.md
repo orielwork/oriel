@@ -1,6 +1,8 @@
 ---
 title: "Self-hosting"
-description: "Run Oriel from the container image, reach it over HTTPS, and keep it up to date."
+description: "Self-host Oriel with Docker Compose: run the container, reach it over HTTPS, and keep it up to date on your own machine or server."
+"og:title": "Self-host Oriel with Docker Compose | Oriel"
+keywords: ["self-host task manager", "Docker Compose", "Docker to-do app", "homelab", "SQLite", "HTTPS reverse proxy"]
 ---
 
 Oriel is one container: the API and the web client on one port, with a SQLite file on a volume. It serves one person, who signs in with one token.

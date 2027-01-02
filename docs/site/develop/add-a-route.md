@@ -1,6 +1,8 @@
 ---
 title: "Add a route"
-description: "From the rule to the generated client types."
+description: "Add an API route to Oriel step by step, from the rule in the core package to the OpenAPI document and the generated client types."
+"og:title": "Add an API route, from rule to generated types | Oriel"
+keywords: ["Hono OpenAPI", "zod-openapi", "contribute to Oriel", "TypeScript API route"]
 ---
 
 1. **Check that it is decided.** Behaviour comes from the [specification](https://github.com/orielwork/oriel/blob/develop/docs/spec/v0.1.md). If it is not there, open an issue first.
