@@ -1,0 +1,53 @@
+---
+title: "Captures and tasks"
+description: "What to capture, when to make a task instead, and how to work through your inbox."
+---
+
+A **capture** is something you have not decided about yet. A **task** is work you have decided to do, with a first step.
+
+## What to capture
+
+Anything you do not want to lose, in whatever words come first:
+
+- a thought: "passport runs out in March"
+- a link you want to read
+- a request: "Ama asked for the slides"
+- something you notice while you are working on something else
+
+Do not tidy it up. A capture has no title to fill in and nothing to choose, so it takes seconds.
+
+## Capture it, or make a task?
+
+| Capture it when | Make a task when |
+| --- | --- |
+| you have not decided what it means | you know what the work is |
+| deciding now would interrupt you | you know the first step |
+
+If you are not sure, capture it. Press `C` to capture, or open the menu beside the capture button and choose **New task**.
+
+During a focus session, press **Interrupt**, then **Write it down**. The thought goes to your inbox and you can go back to what you were doing.
+
+## Work through the inbox
+
+Writing something down keeps it, but [research suggests](https://pubmed.ncbi.nlm.nih.gov/21688924/) that it is the plan that stops an unfinished thing nagging at you. Going through the inbox is where that plan gets made. Once a day is a good start.
+
+For each capture, ask whether there is work here:
+
+- **Yes, something new.** Choose **Create task**. Write a title and a first step. The text of the capture becomes the description.
+- **Yes, and it is part of a task you have.** Choose **Add to task** if that task has no description yet, because the capture's text replaces it. If it has one you want to keep, open the task and add a step or a line there, then mark the capture **Not relevant**.
+- **Yes, and it is already finished.** Choose **Create task** and tick **Already done**. It is recorded, and needs no first step.
+- **No.** Choose **Not relevant**. It leaves the inbox, and you can still find it under Processed.
+
+**When one capture holds several pieces of work,** turn on **Create more** in the task form. Each task you finish writing is set aside, and they are all saved together.
+
+Captures you do not get to move to Older after two weeks. Nothing is lost and nothing counts against you: they keep every action, and stop adding to the number beside Inbox.
+
+## When to save a draft
+
+Use **Save as draft** when you know there is work but cannot name the first step yet. A draft needs only a title. It stays in Drafts, out of your other lists, until you give it a step and press **Promote**.
+
+If you cannot tell whether there is any work, leave it as a capture.
+
+## Next
+
+[Writing good steps](/using/steps) covers the part that makes a task easy to start.
