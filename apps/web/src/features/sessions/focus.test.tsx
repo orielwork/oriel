@@ -412,6 +412,8 @@ describe("the focus screen", () => {
 
     expect(await screen.findByRole("timer", { name: "Focus" })).toBeInTheDocument();
     expect(screen.queryByText(/interrupted/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/4:12/)).not.toBeInTheDocument();
+    expect(document.querySelector('[class*="status-interrupted"]')).toBeNull();
   });
 
   it("asks whether the task is done once, when the session ends", async () => {

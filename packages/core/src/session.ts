@@ -204,11 +204,8 @@ export function sessionTiming(
       ringMs = event.type === "checkin" ? 0 : ringMs + credited;
       durations.focusMs += credited;
     } else if (state === "interrupted" || state === "break") {
-      // The sitting was over when the break began, so nothing after it belongs to this session,
-      // including the event being applied.
-      if (span > abandonedAfterMs(state, focusRunMs, limits)) {
-        return { durations, ...NO_TIMING, abandonedAt: since };
-      }
+      // A pause that an event closed was judged when that event was accepted. Judging it again
+      // would let a later change of settings take back work that has been done since.
       durations[SPAN_OF[state]] += span;
     }
     if (event.type === "interrupt") {

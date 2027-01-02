@@ -22,7 +22,11 @@ changing how the product behaves.
   pause began. `GET /v1/sessions/active` answers 404 for one the rule has finished, because
   handing it over would put a session on screen that every event is already refused on.
 - **The three focus limits are workspace columns, not constants**, because none of them came
-  from the research. Only the break ladder (5, 8, 10 minutes) stays in `packages/core`.
+  from the research. The break length is one too. Only what longer focus
+  adds to it (3 and 5 minutes) stays in `packages/core`.
+- **A pause is judged while it is open and never again.** Every write that ends or resumes a
+  session settles it first, so a stored `resume` or `end` was accepted under the limits of its
+  moment. Replaying it against today's limits would let a settings change discard work.
 - **The restore token is optional:** sent, it must match, which reverses a Clear Processed;
   omitted, it restores any deleted record, which is what the trash and a toast undo do.
 - **A day is a query context, not an entity.** The workspace computes `current_day`; the client
