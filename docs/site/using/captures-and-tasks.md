@@ -38,13 +38,15 @@ For each capture, ask whether there is work here:
 - **Yes, and it is already finished.** Choose **Create task** and tick **Already done**. It is recorded, and needs no first step.
 - **No.** Choose **Not relevant**. It leaves the inbox, and you can still find it under Processed.
 
-**When one capture holds several pieces of work,** turn on **Create more** in the task form. Each task you finish writing is set aside, and they are all saved together at the end.
+**When one capture holds several pieces of work,** turn on **Create more** in the task form. **Save and add another** sets each task aside and clears the form for the next. After the last one, the button reads **Create 3 tasks**, or however many you have. Press it to save them all and finish with the capture.
 
-Captures you do not get to move to Older after two weeks. Nothing is lost and nothing counts against you: they keep every action, and stop adding to the number beside Inbox.
+Captures you do not get to move to Older after two weeks, unless you choose another time in Settings, under Workspace. Nothing is lost and nothing counts against you: they keep every action, and stop adding to the number beside Inbox.
 
 ## When to save a draft
 
 Use **Save as draft** when you know there is work but cannot name the first step yet. A draft needs only a title. It stays in Drafts, out of your other lists, until you open it, add a step and press **Promote**.
+
+If the draft came from a capture, the capture is still in your inbox. Mark it **Not relevant** once the draft says everything you need, so that you do not make the same task twice.
 
 If you cannot tell whether there is any work, leave it as a capture.
 

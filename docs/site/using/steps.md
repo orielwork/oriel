@@ -28,13 +28,13 @@ The first step is the next thing you would do if you started now. A good one:
 | Renew passport online | Open the passport site and read what I need |
 | Call the dentist | Find the dentist's number |
 
-If you keep avoiding a task, its step is probably still too big. Make it smaller until it feels almost silly.
+[Starting with the smallest step](https://psychologytoday.com/us/blog/rethinking-adult-adhd/202007/procrastivity-or-sneaky-avoidance-and-adult-adhd-coping) is common clinical advice for work you avoid. If you keep avoiding a task, its step is probably still too big. Make it smaller until it feels almost silly.
 
 ## You do not need the whole plan
 
 One step is enough to begin. Add more as the work shows you what comes next, even in the middle of a session. Oriel takes the first step that is not ticked as the next thing to do, and a focus session opens on it.
 
-Write several steps at the start only if you already know them. Drag them into the order you will do them.
+Write several steps at the start only if you already know them. Drag them by the handle into the order you will do them, or press the handle and choose **Move up** or **Move down**.
 
 ## Step, description or a new task?
 
