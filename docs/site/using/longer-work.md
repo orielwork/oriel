@@ -1,6 +1,6 @@
 ---
 title: "Work that takes more than a day"
-description: "How to keep a longer piece of work moving, with one example from capture to done."
+description: "How to keep a longer piece of work moving, with two examples you can follow."
 ---
 
 Most things worth doing do not fit in one day. In Oriel a task can stay open for as long as it takes, and you put it on a day whenever you mean to work on it.
@@ -32,6 +32,23 @@ You are finished for today and the task is not. In the menu beside the day's nam
 **Two weeks later.** It arrives. You tick the last step and complete the task.
 
 That is one capture, one task, four steps, and only the days you worked on it.
+
+## An example: reading a book
+
+Some work has no list of different steps. It is the same thing again until it is finished, and a book is a good example.
+
+- Title: Read *Deep Work*
+- First step: Read chapter 1
+
+**Keep one step ahead.** When you finish a chapter, tick its step and add the next one, "Read chapter 2". You do not need a step for every chapter at the start. If a chapter is too much for one sitting, write a smaller step, such as "Read to page 40".
+
+**Put it on the days you will read.** A cue helps here, because reading is easy to put off: "when I get into bed". Close the day and move the task to the next day you want to read, or let it go back to the backlog until you do.
+
+**Keep notes in the description** if you want any. They stay with the task when the steps are long ticked.
+
+**Stopping is allowed.** If you have had enough of the book, choose **Cancel task**.
+
+This works for anything you do in pieces of the same kind: a course, a long report, sorting a room.
 
 ## When the day ends and it is not finished
 
