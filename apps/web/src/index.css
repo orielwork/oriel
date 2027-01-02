@@ -116,6 +116,7 @@
 }
 
 :root {
+  color-scheme: light;
   /* Focus and rest are the pair the session is made of, so they are read as opposites: blue
      while the work runs, orange while it does not. Past the suggested focus is not a failure, so
      overtime is a third hue rather than the red a deadline owns, and an interruption keeps a
@@ -160,6 +161,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --status-focus: oklch(0.72 0.15 250);
   --status-overtime: oklch(0.74 0.14 310);
   --status-break: oklch(0.78 0.15 60);

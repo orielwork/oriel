@@ -42,7 +42,7 @@ export function SettingsDialog({
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
       <DialogContent
         aria-describedby={undefined}
-        className="h-[min(40rem,calc(100dvh-4rem))] max-w-4xl flex-row gap-0 overflow-hidden p-0"
+        className="h-[min(34rem,calc(100dvh-4rem))] max-w-4xl flex-row gap-0 overflow-hidden p-0"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           nav.current?.querySelector<HTMLElement>("[aria-current]")?.focus();
@@ -65,11 +65,9 @@ export function SettingsDialog({
           <nav
             ref={nav}
             aria-label="Settings"
-            className="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r p-2"
+            className="flex w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r p-2"
           >
-            <DialogTitle className="px-2 pt-1.5 pb-3 text-[13px]">
-              {settingsScreen.label}
-            </DialogTitle>
+            <DialogTitle className="sr-only">{settingsScreen.label}</DialogTitle>
             {(settingsScreen.views ?? []).map((view) => (
               <NavRow
                 key={view.value}
