@@ -495,7 +495,8 @@ function DaysSetting({
         label={label}
         value={value}
         min={1}
-        max={3650}
+        // The API has no ceiling, so a longer time set through it must still step down by one.
+        max={Math.max(3650, value)}
         unit="days"
         disabled={busy}
         onCommit={onCommit}
@@ -588,7 +589,7 @@ function WorkspaceSettings() {
         <DaysSetting
           id="payload-retention"
           label="Keep original payloads for"
-          description="The raw data a capture arrived with, kept this long after you deal with it. The capture itself stays."
+          description="The raw data a capture arrived with, counted from when you deal with it or it moves to Older. The capture itself stays. A longer time applies only to new captures."
           value={data.payload_retention_days}
           busy={busy}
           onCommit={(payload_retention_days) => update.mutate({ payload_retention_days })}

@@ -11,7 +11,7 @@ export function useEraseActivity() {
       send(
         api.DELETE("/v1/activity", {}),
         "The activity log was not erased.",
-        "Could not reach the server. The activity log was not erased.",
+        "No answer from the server, so the activity log may or may not have been erased.",
       ),
     onSuccess: () => toast("Activity log erased."),
     onError: (reason: Error) => toast.error(reason.message),

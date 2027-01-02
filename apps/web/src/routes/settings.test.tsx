@@ -96,7 +96,7 @@ describe("the focus settings", () => {
 });
 
 describe("the workspace settings", () => {
-  function workspace() {
+  function workspace(having: Record<string, unknown> = {}) {
     const sent: Record<string, unknown>[] = [];
     let current: Record<string, unknown> = {
       id: "workspace-1",
@@ -114,6 +114,7 @@ describe("the workspace settings", () => {
       last_purged_at: null,
       created_at: 0,
       updated_at: 0,
+      ...having,
     };
     server.use(
       http.get("*/v1/workspace", () => HttpResponse.json(current)),
@@ -161,6 +162,20 @@ describe("the workspace settings", () => {
 
     await waitFor(() => expect(name).toHaveValue("My Workspace"));
     expect(sent).toEqual([]);
+  });
+
+  it("steps a longer time set through the API down by one day", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const sent = workspace({ purge_after_days: 5000 });
+    const user = userEvent.setup();
+    renderApp(["/settings?view=workspace"]);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Decrease Delete permanently after" }),
+    );
+
+    await waitFor(() => expect(sent).toEqual([{ purge_after_days: 4999 }]));
   });
 
   it("asks before the trash starts emptying itself, and not before it stops", async () => {
@@ -277,6 +292,17 @@ describe("what this browser prefers", () => {
 });
 
 describe("the about menu", () => {
+  it("catches up with a change another tab made while nothing here was listening", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    document.documentElement.dataset.fontSize = "default";
+    localStorage.setItem("oriel.preferences", JSON.stringify({ fontSize: "large" }));
+
+    renderApp(["/inbox"]);
+
+    await waitFor(() => expect(document.documentElement.dataset.fontSize).toBe("large"));
+  });
+
   it("leads to the documentation and the code", async () => {
     matchViewport(true);
     rememberToken("test-token");
