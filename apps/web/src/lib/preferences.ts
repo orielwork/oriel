@@ -83,6 +83,8 @@ export function setPreferences(changes: Partial<Preferences>): void {
 function subscribe(listener: () => void): () => void {
   if (listeners.size === 0) {
     window.addEventListener("storage", changed);
+    // Another tab may have changed them while nothing here was listening, as on the sign-in page.
+    applyPreferences();
   }
   listeners.add(listener);
   return () => {
