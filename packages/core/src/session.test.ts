@@ -293,12 +293,12 @@ describe("a forgotten break", () => {
     expect(timing.durations.breakMs).toBe(20 * MINUTE);
   });
 
-  it("does not let a late resume revive the sitting", () => {
-    const events = [event("start", 0), event("break", 25), event("resume", 120)];
-    const timing = sessionTiming(events, START + 180 * MINUTE, LIMITS);
+  it("does not judge a break again once it was come back from", () => {
+    const events = [event("start", 0), event("break", 25), event("resume", 85)];
+    const timing = sessionTiming(events, START + 100 * MINUTE, LIMITS);
 
-    expect(timing.abandonedAt).toBe(START + 25 * MINUTE);
-    expect(timing.durations.focusMs).toBe(25 * MINUTE);
+    expect(timing.abandonedAt).toBeNull();
+    expect(timing.durations).toMatchObject({ focusMs: 40 * MINUTE, breakMs: 60 * MINUTE });
   });
 
   it("leaves an ended session alone however long its last break was", () => {
