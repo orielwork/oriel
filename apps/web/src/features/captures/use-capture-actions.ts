@@ -140,7 +140,7 @@ export function useProcessCapture(view: CaptureView) {
   return useMutation({
     mutationFn: async ({ capture, processing }: ProcessCapture) => {
       if ("task_id" in processing) {
-        await saveWaitingDescription(processing.task_id);
+        await saveWaitingDescription(client, processing.task_id);
       }
       await send(
         api.POST("/v1/captures/{id}/process", {

@@ -1,8 +1,8 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
-import { receive, send } from "@/api/send";
+import { receive } from "@/api/send";
 import { invalidateTasks } from "./invalidate";
 import type { TaskChanges } from "./use-plan";
 
@@ -24,26 +24,36 @@ let attempts = 0;
  * The server adds to the description it has, so one that is still on its way, or that was refused,
  * has to land first. Left for later, it would overwrite what was added.
  */
-export async function saveWaitingDescription(taskId: string): Promise<void> {
-  await queues.get(taskId);
+export async function saveWaitingDescription(client: QueryClient, taskId: string): Promise<void> {
   const field = `${taskId}.description`;
-  const waiting = unsavedDescriptions.get(taskId);
-  if (waiting === undefined) {
-    return;
-  }
-  const before = latest.get(field);
-  await send(
-    api.PATCH("/v1/tasks/{id}", {
-      params: { path: { id: taskId } },
-      body: { description: waiting === "" ? null : waiting },
-    }),
-    "The task's own description has not saved yet, so nothing was added to it.",
+  const before = queues.get(taskId) ?? Promise.resolve();
+  const written = before.then(async () => {
+    const waiting = unsavedDescriptions.get(taskId);
+    if (waiting === undefined) {
+      return;
+    }
+    const attempt = latest.get(field);
+    const task = await receive(
+      api.PATCH("/v1/tasks/{id}", {
+        params: { path: { id: taskId } },
+        body: { description: waiting === "" ? null : waiting },
+      }),
+      "The task's own description has not saved yet, so nothing was added to it.",
+    );
+    await client.cancelQueries({ queryKey: ["task", taskId] });
+    if (latest.get(field) === attempt) {
+      client.setQueryData(["task", taskId], task);
+      latest.set(field, ++attempts);
+      unsavedDescriptions.delete(taskId);
+      toast.dismiss(`task-${taskId}-description`);
+    }
+  });
+  // A refusal stops the addition, and must not stop the saves queued behind it.
+  queues.set(
+    taskId,
+    written.catch(() => {}),
   );
-  if (latest.get(field) === before) {
-    latest.set(field, ++attempts);
-    unsavedDescriptions.delete(taskId);
-    toast.dismiss(`task-${taskId}-description`);
-  }
+  await written;
 }
 
 export interface TaskEdits {

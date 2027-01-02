@@ -1269,6 +1269,81 @@ describe("a refused save", () => {
     );
   });
 
+  it("keeps a description written while an older one is being sent again", async () => {
+    rememberToken("test-token");
+    const landed: string[] = [];
+    let refusing = true;
+    server.use(
+      http.patch("*/v1/tasks/:id", async ({ request }) => {
+        const { description } = (await request.json()) as { description: string };
+        if (refusing) {
+          return refusal();
+        }
+        if (description === "Older") {
+          await delay(80);
+        }
+        landed.push(description);
+        return HttpResponse.json(taskFixture({ id: "t8", description }));
+      }),
+      http.post("*/v1/captures/:id/process", refusal),
+    );
+    const { result } = renderHook(
+      () => ({
+        process: useProcessCapture("inbox"),
+        edits: useTaskEdits("t8"),
+        client: useQueryClient(),
+      }),
+      { wrapper: Providers },
+    );
+    result.current.edits.save({ description: "Older" });
+    await screen.findByRole("button", { name: "Try again" });
+    refusing = false;
+    result.current.process.mutate({
+      capture: captureFixture({ id: "a" }),
+      processing: { task_id: "t8", description: "From the capture" },
+      task: taskFixture({ id: "t8" }),
+    });
+    await delay(20);
+    result.current.edits.save({ description: "Newer" });
+
+    await waitFor(() => expect(landed).toEqual(["Older", "Newer"]));
+    await waitFor(() => expect(unsavedDescription("t8")).toBeUndefined());
+  });
+
+  it("caches a description that was sent again, even when the addition is then refused", async () => {
+    rememberToken("test-token");
+    let refusing = true;
+    server.use(
+      http.patch("*/v1/tasks/:id", () =>
+        refusing
+          ? refusal()
+          : HttpResponse.json(taskFixture({ id: "t9", description: "Written today" })),
+      ),
+      http.post("*/v1/captures/:id/process", refusal),
+    );
+    const { result } = renderHook(
+      () => ({
+        process: useProcessCapture("inbox"),
+        edits: useTaskEdits("t9"),
+        client: useQueryClient(),
+      }),
+      { wrapper: Providers },
+    );
+    const { client, edits, process } = result.current;
+    client.setQueryData(["task", "t9"], taskFixture({ id: "t9", description: "Yesterday" }));
+    edits.save({ description: "Written today" });
+    await screen.findByRole("button", { name: "Try again" });
+    refusing = false;
+    process.mutate({
+      capture: captureFixture({ id: "a" }),
+      processing: { task_id: "t9", description: "From the capture" },
+      task: taskFixture({ id: "t9" }),
+    });
+
+    await waitFor(() => expect(result.current.process.isError).toBe(true));
+    expect(client.getQueryData(["task", "t9"])).toMatchObject({ description: "Written today" });
+  });
+
   it("refreshes the task it wrote to, which can be on screen when a form is reopened", async () => {
     rememberToken("test-token");
     server.use(http.post("*/v1/captures/:id/process", () => HttpResponse.json({})));
