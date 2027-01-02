@@ -58,7 +58,11 @@ const SessionDetailJson = z
     durations: SessionDurationsJson,
     focus_since: z.int().nullable().openapi({
       description:
-        "Where the focus ring counts from, in UTC milliseconds, or null when the session is not focusing",
+        "When the current stretch of focus began, in UTC milliseconds, or null when the session is not focusing",
+    }),
+    focus_carried_ms: z.int().openapi({
+      description:
+        "Focus already on the ring when this stretch began. An interruption keeps it; a break or an answered check-in starts again from 0. It is 0 while the session is not focusing",
     }),
     check_in_due_at: z.int().nullable().openapi({
       description:
@@ -172,6 +176,7 @@ function toSessionDetail(
       interruptions: timing.durations.interruptions,
     },
     focus_since: timing.focusSince,
+    focus_carried_ms: timing.focusCarriedMs,
     check_in_due_at: timing.checkInDueAt,
     break_due_at: timing.breakDueAt,
     abandoned_at: timing.abandonedAt,

@@ -213,6 +213,53 @@ describe("the focus check-in", () => {
   });
 });
 
+describe("the focus the ring carries", () => {
+  const carried = (events: ReturnType<typeof event>[], minute: number) =>
+    sessionTiming(events, START + minute * MINUTE, LIMITS).focusCarriedMs;
+
+  it("keeps what was worked before an interruption", () => {
+    const events = [event("start", 0), event("interrupt", 15), event("resume", 19)];
+    const timing = sessionTiming(events, START + 20 * MINUTE, LIMITS);
+
+    expect(timing.focusCarriedMs).toBe(15 * MINUTE);
+    expect(timing.focusSince).toBe(START + 19 * MINUTE);
+    // Pressing Resume is an answer, so the question waits its full hour again.
+    expect(timing.checkInDueAt).toBe(START + 79 * MINUTE);
+  });
+
+  it("adds up over several interruptions", () => {
+    const events = [
+      event("start", 0),
+      event("interrupt", 5),
+      event("resume", 6),
+      event("interrupt", 10),
+      event("resume", 12),
+    ];
+
+    expect(carried(events, 13)).toBe(9 * MINUTE);
+  });
+
+  it("is nothing at the start, after a break and after a check-in", () => {
+    expect(carried([event("start", 0)], 5)).toBe(0);
+    expect(carried([event("start", 0), event("break", 20), event("resume", 25)], 26)).toBe(0);
+    expect(carried([event("start", 0), event("checkin", 62)], 63)).toBe(0);
+  });
+
+  it("forgets what came before a break even when an interruption came first", () => {
+    const events = [
+      event("start", 0),
+      event("interrupt", 5),
+      event("resume", 6),
+      event("break", 20),
+      event("resume", 25),
+      event("interrupt", 28),
+      event("resume", 29),
+    ];
+
+    expect(carried(events, 30)).toBe(3 * MINUTE);
+  });
+});
+
 describe("a forgotten break", () => {
   it("ends the sitting where the break began", () => {
     const events = [event("start", 0), event("break", 25)];
