@@ -159,9 +159,9 @@ already-done entry is written with `status = done`, because a draft cannot be fi
 | Settings | Workspace menu | Sections, each a view in the URL: General, Appearance, Focus, Workspace and Activity |
 | Settings, General | Settings | The browser's session and its token, and logging out |
 | Settings, Appearance | Settings | Theme and motion for this browser, each system, or set by hand [F12] |
-| Settings, Focus | Settings | The four focus limits as steppers, a minus and a plus either side of the number, each written on the way out of its field and never emptied, plus a Chime switch belonging to this browser alone. The only editable workspace settings in the client [F58, F68] |
-| Settings, Workspace | Settings | Workspace name, day settings, retention settings and `last_purged_at` |
-| Settings, Activity | Settings | Explains the activity log behind the stats and erases it, the only client surface for `DELETE /v1/activity` |
+| Settings, Focus | Settings | The four focus limits as steppers, a minus and a plus either side of the number, each written on the way out of its field and never emptied, plus a Chime switch belonging to this browser alone [F58, F68] |
+| Settings, Workspace | Settings | The workspace's name, time zone, day start, when the inbox ages out, how long payloads are kept and whether the trash empties itself, all editable, with `last_purged_at` beside the last one. Turning the last one on asks first, because it deletes permanently [F77] |
+| Settings, Activity | Settings | Explains the activity log behind the stats and erases it, behind a confirmation, the only client surface for `DELETE /v1/activity` [F77] |
 
 A record's details open as a **second panel beside its list**, never as a sheet over it: the
 list is one card, the details another on the trailing edge, and a divider resizes the pair. The

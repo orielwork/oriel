@@ -27,13 +27,7 @@ pnpm --filter @oriel/worker exec wrangler secret put ORIEL_TOKEN
 node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))'
 ```
 
-Open the address and sign in with the token. Oriel starts in UTC, and the time zone decides when your day turns over, so set yours:
-
-```sh
-curl -X PATCH https://oriel.<your-subdomain>.workers.dev/v1/workspace \
-  -H "Authorization: Bearer <your token>" -H "Content-Type: application/json" \
-  -d '{"time_zone": "Europe/London"}'
-```
+Open the address and sign in with the token. Oriel starts in UTC, and the time zone decides when your day turns over, so set yours under **Settings**, **Workspace**.
 
 ## Upgrade
 

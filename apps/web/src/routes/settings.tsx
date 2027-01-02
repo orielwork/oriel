@@ -4,8 +4,11 @@ import { ViewTransition } from "@/components/layout/view-transition";
 import { type Motion, useMotion } from "@/components/motion-provider";
 import { type Theme, useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Input } from "@/components/ui/input";
 import { NumberField } from "@/components/ui/number-field";
 import { Switch } from "@/components/ui/switch";
+import { useEraseActivity } from "@/features/activity/use-erase-activity";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useUpdateWorkspace } from "@/features/workspace/use-update-workspace";
 import { useWorkspace } from "@/features/workspace/use-workspace";
@@ -45,15 +48,6 @@ function Section({
       </div>
       {children}
     </section>
-  );
-}
-
-function Field({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-6 border-b py-2.5 last:border-b-0">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 truncate text-right text-sm">{value}</dd>
-    </div>
   );
 }
 
@@ -129,10 +123,6 @@ function Appearance() {
       </div>
     </Section>
   );
-}
-
-function days(value: number): string {
-  return value === 1 ? "1 day" : `${value} days`;
 }
 
 // One row shape for everything a setting can be: a label and its sentence on the left, the control
@@ -268,8 +258,129 @@ function FocusSettings() {
   );
 }
 
+function NameSetting({
+  value,
+  busy,
+  onCommit,
+}: {
+  value: string;
+  busy: boolean;
+  onCommit: (name: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const [editing, setEditing] = useState(false);
+
+  if (!editing && draft !== value) {
+    setDraft(value);
+  }
+
+  return (
+    <Row label="Name" description="Shown at the foot of the sidebar." htmlFor="workspace-name">
+      <Input
+        id="workspace-name"
+        className="w-40 sm:w-56"
+        maxLength={100}
+        disabled={busy}
+        value={draft}
+        onFocus={() => setEditing(true)}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => {
+          setEditing(false);
+          const name = draft.trim();
+          if (name !== "" && name !== value) {
+            onCommit(name);
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.currentTarget.blur();
+          }
+        }}
+      />
+    </Row>
+  );
+}
+
+function Choice({
+  id,
+  value,
+  busy,
+  options,
+  onCommit,
+}: {
+  id: string;
+  value: string;
+  busy: boolean;
+  options: { value: string; label: string }[];
+  onCommit: (value: string) => void;
+}) {
+  return (
+    <select
+      id={id}
+      value={value}
+      disabled={busy}
+      onChange={(event) => onCommit(event.target.value)}
+      className="h-9 w-40 rounded-lg border border-input bg-input/30 px-2 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 sm:w-56 [&>option]:bg-popover [&>option]:text-popover-foreground"
+    >
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function DaysSetting({
+  id,
+  label,
+  description,
+  value,
+  busy,
+  onCommit,
+}: {
+  id: string;
+  label: string;
+  description: string;
+  value: number;
+  busy: boolean;
+  onCommit: (days: number) => void;
+}) {
+  return (
+    <Row label={label} description={description} htmlFor={id}>
+      <NumberField
+        id={id}
+        label={label}
+        value={value}
+        min={1}
+        max={3650}
+        unit="days"
+        disabled={busy}
+        onCommit={onCommit}
+      />
+    </Row>
+  );
+}
+
+const dayStarts = Array.from({ length: 24 }, (_, hour) => ({
+  value: String(hour),
+  label: `${String(hour).padStart(2, "0")}:00`,
+}));
+
+// The browser's list leaves out names it treats as older spellings, UTC among them, and the one in
+// use has to be there or the control would show a zone the workspace is not in.
+function zoneOptions(current: string, device: string) {
+  return [...new Set([device, current, "UTC", ...Intl.supportedValuesOf("timeZone")])]
+    .sort()
+    .map((zone) => ({ value: zone, label: zone.replaceAll("_", " ") }));
+}
+
+const TRASH_DAYS = 30;
+
 function WorkspaceSettings() {
   const workspace = useWorkspace();
+  const update = useUpdateWorkspace();
+  const [askingTrash, setAskingTrash] = useState(false);
 
   if (!workspace.data) {
     return (
@@ -280,47 +391,132 @@ function WorkspaceSettings() {
   }
 
   const data = workspace.data;
+  const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const busy = update.isPending;
+  const lastPurged =
+    data.last_purged_at === null
+      ? ""
+      : ` Last removed something on ${new Date(data.last_purged_at).toLocaleDateString(undefined, { dateStyle: "medium" })}.`;
 
   return (
     <Section
       title="Workspace"
-      description="Editing these arrives with the rest of the Settings screen."
+      description="These belong to the workspace, so they apply on every device."
     >
-      <dl className="rounded-lg border px-3">
-        <Field label="Name" value={data.name} />
-        <Field label="Time zone" value={data.time_zone} />
-        <Field label="Day starts at" value={`${String(data.day_start_hour).padStart(2, "0")}:00`} />
-        <Field label="Inbox ages out after" value={days(data.older_after_days)} />
-        <Field
-          label="Trash empties after"
-          value={data.purge_after_days === null ? "Never" : days(data.purge_after_days)}
-        />
-        <Field label="Captured payloads kept for" value={days(data.payload_retention_days)} />
-        <Field
-          label="Last purge"
-          value={
-            data.last_purged_at === null
-              ? "Never"
-              : new Date(data.last_purged_at).toLocaleString(undefined, {
-                  timeStyle: "short",
-                  dateStyle: "medium",
-                })
+      <div className="rounded-lg border px-3">
+        <NameSetting value={data.name} busy={busy} onCommit={(name) => update.mutate({ name })} />
+        <Row
+          label="Time zone"
+          description={
+            device === data.time_zone
+              ? "Decides when your day begins and ends. It matches this device."
+              : `Decides when your day begins and ends. This device is in ${device.replaceAll("_", " ")}.`
           }
+          htmlFor="time-zone"
+        >
+          <Choice
+            id="time-zone"
+            value={data.time_zone}
+            busy={busy}
+            options={zoneOptions(data.time_zone, device)}
+            onCommit={(time_zone) => update.mutate({ time_zone })}
+          />
+        </Row>
+        <Row
+          label="Day starts at"
+          description="Work past midnight still counts for the day before, until this hour."
+          htmlFor="day-start"
+        >
+          <Choice
+            id="day-start"
+            value={String(data.day_start_hour)}
+            busy={busy}
+            options={dayStarts}
+            onCommit={(hour) => update.mutate({ day_start_hour: Number(hour) })}
+          />
+        </Row>
+        <DaysSetting
+          id="older-after"
+          label="Inbox ages out after"
+          description="Captures you have not dealt with by then move to Older, where they stay."
+          value={data.older_after_days}
+          busy={busy}
+          onCommit={(older_after_days) => update.mutate({ older_after_days })}
         />
-      </dl>
+        <DaysSetting
+          id="payload-retention"
+          label="Keep original payloads for"
+          description="The raw data a capture arrived with, kept this long after you deal with it. The capture itself stays."
+          value={data.payload_retention_days}
+          busy={busy}
+          onCommit={(payload_retention_days) => update.mutate({ payload_retention_days })}
+        />
+        <Row
+          label="Empty the trash by itself"
+          description={
+            data.purge_after_days === null
+              ? `Off. What you delete stays in the trash until you empty it.${lastPurged}`
+              : `On. What has been in the trash too long is deleted permanently.${lastPurged}`
+          }
+        >
+          <Switch
+            aria-label="Empty the trash by itself"
+            checked={data.purge_after_days !== null}
+            disabled={busy}
+            onCheckedChange={(on) =>
+              on ? setAskingTrash(true) : update.mutate({ purge_after_days: null })
+            }
+          />
+        </Row>
+        {data.purge_after_days === null ? null : (
+          <DaysSetting
+            id="purge-after"
+            label="Delete permanently after"
+            description="Counted from when it was deleted. This cannot be undone."
+            value={data.purge_after_days}
+            busy={busy}
+            onCommit={(purge_after_days) => update.mutate({ purge_after_days })}
+          />
+        )}
+      </div>
+      <ConfirmDialog
+        open={askingTrash}
+        onOpenChange={setAskingTrash}
+        title="Empty the trash by itself?"
+        confirmLabel="Turn on"
+        onConfirm={() => update.mutate({ purge_after_days: TRASH_DAYS })}
+      >
+        Anything that has been in the trash for more than {TRASH_DAYS} days is deleted permanently,
+        including what is there now. You can change the number of days afterwards.
+      </ConfirmDialog>
     </Section>
   );
 }
 
 function Activity() {
+  const erase = useEraseActivity();
+  const [asking, setAsking] = useState(false);
+
   return (
     <Section
       title="Activity"
       description="Every capture, plan, session and close is logged here, and the daily stats are counted from it. Erasing the log keeps your tasks and clears the history behind the numbers."
     >
-      <p className="text-sm text-muted-foreground">
-        The erase action arrives with the rest of the Settings screen, behind a confirmation.
-      </p>
+      <div>
+        <Button variant="destructive" disabled={erase.isPending} onClick={() => setAsking(true)}>
+          Erase the activity log
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title="Erase the activity log?"
+        confirmLabel="Erase"
+        onConfirm={() => erase.mutate()}
+      >
+        The log and every daily stat are deleted permanently. Your captures, tasks and sessions
+        stay.
+      </ConfirmDialog>
     </Section>
   );
 }
