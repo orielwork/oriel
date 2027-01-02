@@ -21,11 +21,11 @@ If a task has been open for a while and its next step is always clear, leave it 
 
 - Title: Renew my passport
 - First step: Open the passport site and read what I need
-- Deadline: 1 March
+- Deadline: 1 March, before it runs out
 
-**Tuesday.** You choose **Plan for today** and give it a cue, "When I sit down with coffee". In one short session you read the page and tick the step. Now you know more, so you add two steps: "Get two passport photos" and "Fill in the form". You paste the link into the description.
+**Tuesday.** You choose **Plan for today** and, from the same menu, **Set a cue...**. The cue finishes the sentence "Start...", so you write "when I sit down with coffee". In one short session you read the page and tick the step. Now you know more, so you add two steps: "Get two passport photos" and "Fill in the form". You paste the link into the description.
 
-You are finished for today and the task is not. In the menu beside Planned you choose **Close and move...** and pick Thursday, the day you will be in town. That moves everything still open today. To move only this task, choose **Move to another day...** in its own menu.
+You are finished for today and the task is not. In the menu beside the day's name you choose **Close and move...** and pick Thursday, the day you will be in town. That moves everything still open today. To move only this task, choose **Move to another day...** in its own menu.
 
 **Thursday.** You get the photos, tick the step, and fill in the form in a session that evening. You add one more step: "Check that the passport has arrived". Nothing else can happen until it does, so you take the task off the day, and it waits in the backlog.
 
@@ -55,7 +55,7 @@ Oriel has no projects, tags, reminders or repeating tasks. This is what works to
 ## Plan a day you can finish
 
 - **Start with one to three tasks.** This is a suggestion, not a rule. You can always add another from the backlog.
-- **Give the important one a cue.** Tie it to something that will happen anyway: "When I sit down with coffee", "After I drop the kids off". [Plans of this kind](https://eprints.whiterose.ac.uk/id/eprint/94825/3/WRRO_94825.pdf) are among the best supported ways to follow through.
+- **Give the important one a cue.** Tie it to something that will happen anyway: "when I sit down with coffee", "after I drop the kids off". [Plans of this kind](https://eprints.whiterose.ac.uk/id/eprint/94825/3/WRRO_94825.pdf) are among the best supported ways to follow through.
 
 **If a task keeps moving from day to day,** change something about it. Make the next step smaller, split the task, or choose **Cancel task**. Deciding not to do it is a good result too.
 

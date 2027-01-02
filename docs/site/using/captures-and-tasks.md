@@ -14,7 +14,7 @@ Anything you do not want to lose, in whatever words come first:
 - a request: "Ama asked for the slides"
 - something you notice while you are working on something else
 
-Do not tidy it up. A capture has no title to fill in and nothing to choose, so it takes seconds.
+Do not tidy it up. Write it in the large text area and press **Create capture**. The title above it is optional, so skip it unless one comes to mind.
 
 ## Capture it, or make a task?
 
@@ -23,7 +23,7 @@ Do not tidy it up. A capture has no title to fill in and nothing to choose, so i
 | you have not decided what it means | you know what the work is |
 | deciding now would interrupt you | you know the first step |
 
-If you are not sure, capture it. Press `C` to capture, or open the menu beside the capture button and choose **New task**.
+If you are not sure, capture it. Press `C` to capture or `T` for a new task. Both are also in the menu beside the capture button.
 
 During a focus session, press **Interrupt**, then **Write it down**. The thought goes to your inbox and you can go back to what you were doing.
 
@@ -38,13 +38,13 @@ For each capture, ask whether there is work here:
 - **Yes, and it is already finished.** Choose **Create task** and tick **Already done**. It is recorded, and needs no first step.
 - **No.** Choose **Not relevant**. It leaves the inbox, and you can still find it under Processed.
 
-**When one capture holds several pieces of work,** turn on **Create more** in the task form. Each task you finish writing is set aside, and they are all saved together.
+**When one capture holds several pieces of work,** turn on **Create more** in the task form. Each task you finish writing is set aside, and they are all saved together at the end.
 
 Captures you do not get to move to Older after two weeks. Nothing is lost and nothing counts against you: they keep every action, and stop adding to the number beside Inbox.
 
 ## When to save a draft
 
-Use **Save as draft** when you know there is work but cannot name the first step yet. A draft needs only a title. It stays in Drafts, out of your other lists, until you give it a step and press **Promote**.
+Use **Save as draft** when you know there is work but cannot name the first step yet. A draft needs only a title. It stays in Drafts, out of your other lists, until you open it, add a step and press **Promote**.
 
 If you cannot tell whether there is any work, leave it as a capture.
 

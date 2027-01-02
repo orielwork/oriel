@@ -15,7 +15,9 @@ Go through the inbox, oldest first, and decide what each capture means:
 - **Add to task.** Use it to rewrite the description of a task you already have.
 - **Not relevant.** It leaves the inbox. You can find it under Processed.
 
-A task you have not finished shaping can be saved as a draft. Captures you leave for two weeks move to Older, so the inbox stays short. You can change how long that is [through the API](/api), with `older_after_days` on the workspace.
+A task you have not finished shaping can be saved as a draft. Captures you leave for two weeks move to Older, so the inbox stays short. You can change how long that is in Settings, under Workspace.
+
+[Captures and tasks](/using/captures-and-tasks) and [Writing good steps](/using/steps) go further.
 
 ## Plan
 
@@ -29,7 +31,7 @@ If you go quiet, Oriel asks whether you are still focusing. Time nobody confirms
 
 ## Close the day
 
-Closing sends what is left back to the backlog, or moves it to a day you pick. It is never required, and unfinished work is not marked as failed.
+Closing sends what is left back to the backlog, or moves it to a day you pick. It is never required, and unfinished work is not marked as failed. [Work that takes more than a day](/using/longer-work) follows one task through several days.
 
 ## When something goes wrong
 
