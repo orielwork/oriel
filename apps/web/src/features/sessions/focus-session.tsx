@@ -32,12 +32,14 @@ function useNow(active: boolean): number {
 }
 
 // A chime announces a change, so arriving at a session that is already in overtime makes no
-// sound: there is nothing to announce to someone who has just looked at it.
-function useChimeOnChange(phase: Phase) {
+// sound: there is nothing to announce to someone who has just looked at it. Coming back from an
+// interruption to a ring that had already run out is the same.
+export function useChimeOnChange(phase: Phase) {
   const previous = useRef<Phase | null>(null);
 
   useEffect(() => {
-    if (previous.current !== null && previous.current !== phase && CHIMES.has(phase)) {
+    const from = previous.current;
+    if (from !== null && from !== "interrupted" && from !== phase && CHIMES.has(phase)) {
       chime();
     }
     previous.current = phase;
