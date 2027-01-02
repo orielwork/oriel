@@ -1,10 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CornerDownRight } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { v7 as uuidv7 } from "uuid";
-import { api } from "@/api/client";
-import { send } from "@/api/send";
 import { Button } from "@/components/ui/button";
 import {
   Composer,
@@ -19,8 +17,10 @@ import {
 import { DateToken } from "@/components/ui/date-token";
 import { AttachMenu, useMarkdownEditor } from "@/components/ui/markdown-editor";
 import { Switch } from "@/components/ui/switch";
+import type { RefusedWork } from "@/features/recovery/refused-work";
 import { useWorkspace } from "@/features/workspace/use-workspace";
 import { invalidateTasks } from "./invalidate";
+import { saveTask } from "./save-task";
 import { type ParkedTask, useSaveDrafts } from "./use-save-drafts";
 
 interface Submission {
@@ -37,11 +37,13 @@ export function TaskDialog({
   restored,
   onOpenChange,
   onSetAside,
+  holding,
 }: {
   open: boolean;
   restored?: ParkedTask;
   onOpenChange: (open: boolean) => void;
   onSetAside?: (task: ParkedTask, reason?: string) => void;
+  holding?: RefObject<(() => RefusedWork | null) | null>;
 }) {
   const [initialDescription] = useState(restored?.description ?? "");
   const [title, setTitle] = useState(restored?.title ?? "");
@@ -58,17 +60,18 @@ export function TaskDialog({
   const titleInput = useRef<HTMLInputElement>(null);
   const today = useWorkspace().data?.current_day;
   // The API accepts a client-supplied id on create and returns the existing task when it is
-  // reused, so a lost reply cannot turn a retry into a second task. A new one is minted only once
-  // a create has landed, and the session tells a late success from a composer since reopened.
+  // reused, so a lost reply cannot turn a retry into a second task. A form brought back keeps the
+  // id it was refused under. A new one is minted only once a create has landed, and the session tells a late success from a composer since reopened.
   const session = useRef(0);
-  const id = useRef(uuidv7());
+  const restoredId = restored?.id;
+  const id = useRef(restoredId ?? uuidv7());
 
   useEffect(() => {
     if (open) {
       session.current += 1;
-      id.current = uuidv7();
+      id.current = restoredId ?? uuidv7();
     }
-  }, [open]);
+  }, [open, restoredId]);
 
   useEffect(() => {
     if (initialDescription !== "") {
@@ -87,17 +90,15 @@ export function TaskDialog({
 
   const create = useMutation({
     mutationFn: (task: Submission) =>
-      send(
-        api.POST("/v1/tasks", {
-          body: {
-            id: task.id,
-            title: task.title,
-            first_step: task.first_step,
-            ...(task.description === undefined ? {} : { description: task.description }),
-            ...(task.deadline === undefined ? {} : { deadline: task.deadline }),
-            status: "open",
-          },
-        }),
+      saveTask(
+        {
+          id: task.id,
+          title: task.title,
+          first_step: task.first_step,
+          ...(task.description === undefined ? {} : { description: task.description }),
+          ...(task.deadline === undefined ? {} : { deadline: task.deadline }),
+          status: "open",
+        },
         "The task was not created.",
       ),
     onSuccess: (_data, submitted) => {
@@ -132,6 +133,7 @@ export function TaskDialog({
 
   function written(): ParkedTask {
     return {
+      id: id.current,
       title: name,
       ...(body === "" ? {} : { description: body }),
       ...(step === "" ? {} : { first_step: step }),
@@ -139,9 +141,16 @@ export function TaskDialog({
     };
   }
 
+  const started = name !== "" || body !== "" || step !== "" || deadline !== null;
+
+  useEffect(() => {
+    if (holding !== undefined) {
+      holding.current = () => (started ? { kind: "task", task: written() } : null);
+    }
+  });
+
   function dismiss(next: boolean) {
-    const holding = name !== "" || body !== "" || step !== "" || deadline !== null;
-    if (!next && holding && !create.isPending) {
+    if (!next && started && !create.isPending) {
       onSetAside?.(written());
     }
     onOpenChange(next);
@@ -156,9 +165,9 @@ export function TaskDialog({
   // Only the button parks. Closing leaves the form as it was, which is what lets you shut the
   // composer to look something up and come back to what you were writing.
   function park() {
-    const holding = parked();
-    if (holding.length > 0 && !create.isPending) {
-      drafts.mutate({ tasks: holding });
+    const tasks = parked();
+    if (tasks.length > 0 && !create.isPending) {
+      drafts.mutate({ tasks });
       // The composer outlives its own closing, so what it parked has to leave the form with it:
       // reopening would otherwise offer the draft back and file a second copy on the next close.
       reset();

@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Composer,
@@ -16,10 +16,12 @@ import type { Capture } from "./use-captures";
 function AddToTaskForm({
   capture,
   restored,
+  written,
   onAdd,
 }: {
   capture: Capture;
   restored: { task: Task; description: string } | undefined;
+  written: RefObject<(() => { task: Task | null; description: string }) | null>;
   onAdd: (task: Task, description: string) => void;
 }) {
   const [initial] = useState(restored?.description ?? capture.text.trim());
@@ -37,6 +39,10 @@ function AddToTaskForm({
       editor.replaceBlocks(editor.document, editor.tryParseMarkdownToBlocks(initial));
     }
   }, [editor, initial]);
+
+  useEffect(() => {
+    written.current = () => ({ task: chosen, description: description.trim() });
+  });
 
   const ready = chosen !== null && description.trim() !== "";
 
@@ -78,11 +84,16 @@ export function AddToTaskDialog({
   capture,
   restored,
   onClose,
+  onDismiss = onClose,
+  holding,
   onAdd,
 }: {
   capture: Capture | null;
   restored?: { task: Task; description: string };
   onClose: () => void;
+  /** Closed with nothing sent, where that is not the same as being finished with. */
+  onDismiss?: () => void;
+  holding?: RefObject<(() => { task: Task; description: string } | null) | null>;
   onAdd: (capture: Capture, task: Task, description: string) => void;
 }) {
   const shown = useRef<Capture | null>(null);
@@ -90,13 +101,23 @@ export function AddToTaskDialog({
     shown.current = capture;
   }
   const subject = shown.current;
+  const written = useRef<(() => { task: Task | null; description: string }) | null>(null);
+  useEffect(() => {
+    if (holding !== undefined) {
+      holding.current = () => {
+        const { task, description } = written.current?.() ?? { task: null, description: "" };
+        const target = task ?? restored?.task;
+        return target === undefined || description === "" ? null : { task: target, description };
+      };
+    }
+  });
 
   return (
     <Composer
       open={capture !== null}
       onOpenChange={(open) => {
         if (!open) {
-          onClose();
+          onDismiss();
         }
       }}
       label="Add to task"
@@ -108,6 +129,7 @@ export function AddToTaskDialog({
           key={subject.id}
           capture={subject}
           restored={restored}
+          written={written}
           onAdd={(task, description) => {
             onClose();
             onAdd(subject, task, description);

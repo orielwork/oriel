@@ -1,6 +1,5 @@
 import { CircleCheck, CornerDownRight, X } from "lucide-react";
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from "react";
-import type { components } from "@/api/schema";
 import { Button } from "@/components/ui/button";
 import {
   Composer,
@@ -16,19 +15,19 @@ import { DateToken } from "@/components/ui/date-token";
 import { AttachMenu, useMarkdownEditor } from "@/components/ui/markdown-editor";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import type { RefusedWork } from "@/features/recovery/refused-work";
 import { type ParkedTask, useSaveDrafts } from "@/features/tasks/use-save-drafts";
 import { useWorkspace } from "@/features/workspace/use-workspace";
 
-import type { Processing } from "./use-capture-actions";
 import type { Capture, CaptureView } from "./use-captures";
-
-type TaskDraft = components["schemas"]["TaskDraft"];
 
 // What the form would park, and how much of it the user had already set aside behind "create
 // more". The second decides whether closing rescues anything at all.
 interface Holding {
   tasks: ParkedTask[];
   collected: number;
+  /** Everything typed, including a task with no name yet, which cannot be parked. */
+  typed: ParkedTask[];
 }
 
 // The processing route caps one capture's tasks, and the whole batch is refused past it.
@@ -49,8 +48,8 @@ function ProcessForm({
   onPark,
 }: {
   capture: Capture;
-  restored: TaskDraft[] | undefined;
-  onProcess: (processing: Processing) => void;
+  restored: ParkedTask[] | undefined;
+  onProcess: (tasks: ParkedTask[]) => void;
   onAbandon: RefObject<(() => Holding) | null>;
   onPark: () => void;
 }) {
@@ -66,8 +65,9 @@ function ProcessForm({
   const [firstStep, setFirstStep] = useState(last?.first_step ?? "");
   const [deadline, setDeadline] = useState<string | null>(last?.deadline ?? null);
   const [alreadyDone, setAlreadyDone] = useState(last?.already_done ?? false);
+  const [id, setId] = useState(last?.id);
   const [createMore, setCreateMore] = useState(false);
-  const [queued, setQueued] = useState<{ key: number; draft: TaskDraft }[]>(() =>
+  const [queued, setQueued] = useState<{ key: number; draft: ParkedTask }[]>(() =>
     (restored ?? []).slice(0, -1).map((draft, index) => ({ key: index, draft })),
   );
   const stepInput = useRef<HTMLInputElement>(null);
@@ -97,8 +97,9 @@ function ProcessForm({
   // Submitting past a half-written task would drop it without saying so.
   const blocked = pending === 0 || (started && (!ready || full));
 
-  function current(): TaskDraft {
+  function current(): ParkedTask {
     return {
+      ...(id === undefined ? {} : { id }),
       title: name,
       ...(body === "" ? {} : { description: body }),
       ...(step === "" ? {} : { first_step: step }),
@@ -127,10 +128,14 @@ function ProcessForm({
   // the moment the dialog closes, and react-query drops an unmounted observer's callbacks, so a
   // save started from here would go through with nothing to say it had.
   useEffect(() => {
-    onAbandon.current = () => ({ tasks: parked(), collected: queued.length });
-    return () => {
-      onAbandon.current = null;
-    };
+    onAbandon.current = () => ({
+      tasks: parked(),
+      collected: queued.length,
+      typed: [
+        ...queued.map((entry) => entry.draft),
+        ...(started || deadline !== null ? [current()] : []),
+      ],
+    });
   });
 
   function clear() {
@@ -139,6 +144,7 @@ function ProcessForm({
     setFirstStep("");
     setDeadline(null);
     setAlreadyDone(false);
+    setId(undefined);
     editor.replaceBlocks(editor.document, [{ type: "paragraph" }]);
     stepInput.current?.focus();
   }
@@ -159,7 +165,7 @@ function ProcessForm({
     }
 
     const held = queued.map((entry) => entry.draft);
-    onProcess({ tasks: ready && !full ? [...held, current()] : held });
+    onProcess(ready && !full ? [...held, current()] : held);
   }
 
   return (
@@ -280,12 +286,17 @@ export function ProcessDialog({
   restored,
   onProcess,
   onClose,
+  onDismiss = onClose,
+  holding,
 }: {
   capture: Capture | null;
   view: CaptureView;
-  restored?: TaskDraft[];
-  onProcess: (capture: Capture, processing: Processing) => void;
+  restored?: ParkedTask[];
+  onProcess: (capture: Capture, processing: { tasks: ParkedTask[] }) => void;
   onClose: () => void;
+  /** Closed with nothing sent or saved, where that is not the same as being finished with. */
+  onDismiss?: () => void;
+  holding?: RefObject<(() => RefusedWork | null) | null>;
 }) {
   const shown = useRef<Capture | null>(null);
   if (capture !== null) {
@@ -294,22 +305,32 @@ export function ProcessDialog({
   const subject = shown.current;
   const drafts = useSaveDrafts();
   const abandon = useRef<(() => Holding) | null>(null);
-  const save = (holding: Holding) => {
-    if (holding.tasks.length > 0 && subject !== null) {
-      drafts.mutate({ tasks: holding.tasks, from: { capture: subject, view } });
+  useEffect(() => {
+    if (holding !== undefined) {
+      holding.current = () => {
+        const tasks = abandon.current?.().typed ?? [];
+        return subject === null || tasks.length === 0
+          ? null
+          : { kind: "process", capture: subject, view, tasks };
+      };
+    }
+  });
+  const save = (held: Holding) => {
+    if (held.tasks.length > 0 && subject !== null) {
+      drafts.mutate({ tasks: held.tasks, from: { capture: subject, view } });
     }
     onClose();
   };
-  const park = () => save(abandon.current?.() ?? { tasks: [], collected: 0 });
+  const park = () => save(abandon.current?.() ?? { tasks: [], collected: 0, typed: [] });
   // Closing rescues only what "create more" has already banked. One task half-written is the
   // same as closing any other form, but a task you pressed Save and add another on reads as put
   // away, and it only ever lived in memory until the one process request went.
   const close = () => {
-    const holding = abandon.current?.() ?? { tasks: [], collected: 0 };
-    if (holding.collected > 0) {
-      save(holding);
+    const held = abandon.current?.();
+    if (held !== undefined && held.collected > 0) {
+      save(held);
     } else {
-      onClose();
+      onDismiss();
     }
   };
 
@@ -332,9 +353,9 @@ export function ProcessDialog({
           restored={restored}
           onAbandon={abandon}
           onPark={park}
-          onProcess={(processing) => {
+          onProcess={(tasks) => {
             onClose();
-            onProcess(subject, processing);
+            onProcess(subject, { tasks });
           }}
         />
       )}

@@ -1,14 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { v7 as uuidv7 } from "uuid";
-import { api } from "@/api/client";
 import type { components } from "@/api/schema";
-import { send } from "@/api/send";
 import type { Capture, CaptureView } from "@/features/captures/use-captures";
 import { offerAgain } from "@/features/recovery/refused-work";
 import { invalidateTasks } from "./invalidate";
+import { saveTask } from "./save-task";
 
-export type ParkedTask = components["schemas"]["TaskDraft"];
+/** The id is the one an earlier attempt was sent under, which that attempt may have landed on. */
+export type ParkedTask = components["schemas"]["TaskDraft"] & { id?: string };
 
 interface Parking {
   tasks: ParkedTask[];
@@ -31,20 +31,19 @@ export function useSaveDrafts() {
   const client = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ tasks }: Parking) => {
+    mutationFn: async ({ tasks: given }: Parking) => {
+      const tasks = given.map((task) => ({ ...task, id: task.id ?? uuidv7() }));
       const results = await Promise.allSettled(
         tasks.map((task) =>
-          send(
-            api.POST("/v1/tasks", {
-              body: {
-                id: uuidv7(),
-                title: task.title,
-                ...(task.description == null ? {} : { description: task.description }),
-                ...(task.first_step === undefined ? {} : { first_step: task.first_step }),
-                ...(task.deadline == null ? {} : { deadline: task.deadline }),
-                status: task.already_done === true ? "done" : "draft",
-              },
-            }),
+          saveTask(
+            {
+              id: task.id,
+              title: task.title,
+              ...(task.description == null ? {} : { description: task.description }),
+              ...(task.first_step === undefined ? {} : { first_step: task.first_step }),
+              ...(task.deadline == null ? {} : { deadline: task.deadline }),
+              status: task.already_done === true ? "done" : "draft",
+            },
             "The drafts were not saved.",
           ),
         ),
