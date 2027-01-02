@@ -354,7 +354,7 @@ export function SidebarContent({
               variant="ghost"
               className={cn(
                 row,
-                "w-auto min-w-0 max-w-full shrink justify-start gap-2 rounded-lg px-1.5 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                "w-auto min-w-0 max-w-full shrink justify-start gap-2 rounded-xl px-2 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
               )}
             >
               <span

@@ -4133,8 +4133,10 @@ export interface components {
             updated_at: number;
             events: components["schemas"]["SessionEvent"][];
             durations: components["schemas"]["SessionDurations"];
-            /** @description Where the focus ring counts from, in UTC milliseconds, or null when the session is not focusing */
+            /** @description When the current stretch of focus began, in UTC milliseconds, or null when the session is not focusing */
             focus_since: number | null;
+            /** @description Focus already on the ring when this stretch began. An interruption keeps it; a break or an answered check-in starts again from 0. It is 0 while the session is not focusing */
+            focus_carried_ms: number;
             /** @description When focus stops counting and the session asks whether it is still being worked on, or null when it is not focusing */
             check_in_due_at: number | null;
             /** @description When the suggested break is over, or null when the session is not on one. Nothing enforces the length */
