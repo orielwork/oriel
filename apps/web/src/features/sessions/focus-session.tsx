@@ -7,7 +7,7 @@ import { useTask } from "@/features/tasks/use-task";
 import { useWorkspace } from "@/features/workspace/use-workspace";
 import { chime } from "@/lib/chime";
 import { CheckInActions, CheckInPrompt, checkInNote } from "./check-in-panel";
-import { duration, type Phase, phases, plannedMs, ringReading, sessionPhase } from "./display";
+import { duration, type Phase, phases, ringReading, sessionPhase } from "./display";
 import { EndDialog } from "./end-dialog";
 import { FocusRing } from "./focus-ring";
 import { CurrentStep, StepsLink } from "./focus-steps";
@@ -94,8 +94,6 @@ export function FocusSession({
   const look = phases[phase];
   const ring = ringReading(session, phase, now);
   const paused = session.state === "break" || session.state === "interrupted";
-  // While one is running the ring is already counting it.
-  const interruptions = phase === "interrupted" ? 0 : session.durations.interrupted_ms;
 
   useChimeOnChange(phase);
 
@@ -111,11 +109,7 @@ export function FocusSession({
     // `m-auto` rather than `justify-center`, so the session sits in the middle of the pane it has
     // and still scrolls from the top when it outgrows it.
     <div className="m-auto flex w-full max-w-md flex-col items-center gap-5 px-4 py-8">
-      <FocusRing
-        fraction={ring.fraction}
-        tone={look.tone}
-        interrupted={interruptions / plannedMs(session)}
-      >
+      <FocusRing fraction={ring.fraction} tone={look.tone}>
         {/* The question takes the middle the time was being counted in, and the two cross-fade:
             the ring itself stays, because the phase's colour and its full stand are the other
             half of what the question is saying. */}
@@ -134,12 +128,6 @@ export function FocusSession({
                 {duration(ring.ms)}
               </p>
               <p className="text-[0.8125rem]">{ring.caption}</p>
-              {interruptions === 0 ? null : (
-                <p className="flex items-center gap-1.5 text-xs text-status-interrupted tabular-nums">
-                  <span aria-hidden className="size-1.5 rounded-full bg-status-interrupted" />
-                  {duration(interruptions)} interrupted
-                </p>
-              )}
             </>
           ) : (
             <CheckInPrompt session={session} now={now} />
