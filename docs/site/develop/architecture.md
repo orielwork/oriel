@@ -1,6 +1,8 @@
 ---
 title: "How Oriel is built"
-description: "The packages, what each may do, and how one codebase runs in two places."
+description: "How Oriel is built: a TypeScript monorepo with a pure core, one Hono API, and two servers, on Bun with SQLite and on Cloudflare Workers with D1."
+"og:title": "Architecture: one codebase on Bun and Cloudflare Workers | Oriel"
+keywords: ["TypeScript monorepo", "Hono", "Bun", "Drizzle", "SQLite", "Cloudflare Workers", "software architecture"]
 ---
 
 Oriel is a TypeScript monorepo. To set it up, follow [DEVELOPERS.md](https://github.com/orielwork/oriel/blob/develop/DEVELOPERS.md). The rules for contributing are in [AGENTS.md](https://github.com/orielwork/oriel/blob/develop/AGENTS.md).
