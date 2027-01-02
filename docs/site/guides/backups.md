@@ -140,7 +140,7 @@ docker compose run --rm oriel bun dist/backup.js restore <name>
 docker compose up -d
 ```
 
-The backup is opened and tested before anything is replaced. The database it replaces is kept beside it as `oriel.db.before-restore`.
+The backup is opened and tested before anything is replaced. The database it replaces is kept beside it, with `.before-restore-` and a number in its name.
 
 On a new machine, copy the backup in first, and give its whole path when you restore:
 
@@ -179,4 +179,4 @@ To go back to the version you had, run `git switch -`, `pnpm install` and `pnpm 
 
 ### Either way
 
-Sign in and look around, then delete what is left unencrypted: `restore.sql` for Cloudflare, or `oriel.db.before-restore` once you no longer want it.
+Sign in and look around, then delete what is left unencrypted: `restore.sql` for Cloudflare, or the `.before-restore-` files once you no longer want them.

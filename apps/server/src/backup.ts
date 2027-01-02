@@ -51,7 +51,8 @@ async function make(): Promise<void> {
   const { database, folder } = locations();
   const now = new Date();
   const name = backupName(now, `v${version}`, "db");
-  console.log(`Saved ${await saveBackup(folder, name, snapshot(database), settings, now)}`);
+  await saveBackup(folder, name, snapshot(database), settings, now);
+  console.log(`Saved ${name}`);
 }
 
 // What was opened is not encrypted, and has a folder to itself.
@@ -102,14 +103,15 @@ async function restore(name: string | undefined): Promise<void> {
   await writeFile(partial, await readFile(path), { mode: 0o600 });
   await discard(path);
 
-  const previous = `${database}.before-restore`;
-  if (await Bun.file(database).exists()) {
-    await writeFile(previous, snapshot(database), { mode: 0o600 });
-    console.log(`The database it replaces is kept as ${previous}`);
+  // Moved without being opened, because a damaged database is a reason to restore.
+  const suffix = `.before-restore-${Date.now()}`;
+  for (const part of ["", "-wal", "-shm"]) {
+    if (await Bun.file(`${database}${part}`).exists()) {
+      await rename(`${database}${part}`, `${database}${suffix}${part}`);
+    }
   }
-  await rm(`${database}-wal`, { force: true });
-  await rm(`${database}-shm`, { force: true });
   await rename(partial, database);
+  console.log(`What was there before is kept beside it, with ${suffix} in its name.`);
   console.log("Restored. Start Oriel again.");
 }
 
