@@ -1112,7 +1112,11 @@
               "integer",
               "null"
             ],
-            "description": "Where the focus ring counts from, in UTC milliseconds, or null when the session is not focusing"
+            "description": "When the current stretch of focus began, in UTC milliseconds, or null when the session is not focusing"
+          },
+          "focus_carried_ms": {
+            "type": "integer",
+            "description": "Focus already on the ring when this stretch began. An interruption keeps it; a break or an answered check-in starts again from 0. It is 0 while the session is not focusing"
           },
           "check_in_due_at": {
             "type": [
@@ -1150,6 +1154,7 @@
           "events",
           "durations",
           "focus_since",
+          "focus_carried_ms",
           "check_in_due_at",
           "break_due_at",
           "abandoned_at"

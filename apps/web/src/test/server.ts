@@ -93,6 +93,7 @@ const baseSession: Session = {
   events: [],
   durations: { focus_ms: 0, interrupted_ms: 0, break_ms: 0, interruptions: 0 },
   focus_since: 0,
+  focus_carried_ms: 0,
   check_in_due_at: 60 * 60_000,
   break_due_at: null,
   abandoned_at: null,
