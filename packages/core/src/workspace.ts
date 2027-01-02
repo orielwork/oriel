@@ -16,6 +16,8 @@ export interface Workspace {
   focusCheckInMinutes: number;
   checkInGraceMinutes: number;
   abandonAfterMinutes: number;
+  breakMinutes: number;
+  longerBreaks: boolean;
   lastPurgedAt: number | null;
   createdAt: number;
   updatedAt: number;

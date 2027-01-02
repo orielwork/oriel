@@ -3888,8 +3888,12 @@ export interface components {
             focus_check_in_minutes: number;
             /** @description How long after that question an answer still counts as having been there */
             check_in_grace_minutes: number;
-            /** @description How long a break can run before the sitting counts as over */
+            /** @description How long a break or interruption can run before the sitting counts as over. A break always gets at least twice its suggested length */
             abandon_after_minutes: number;
+            /** @description How long the suggested break is */
+            break_minutes: number;
+            /** @description Whether longer focus earns a longer break: 3 more minutes past 25 of focus, 5 more past 50 */
+            longer_breaks: boolean;
             /** @description When a purge last removed rows, or null if none has */
             last_purged_at: number | null;
             /** @description UTC milliseconds */
@@ -3916,6 +3920,8 @@ export interface components {
             focus_check_in_minutes?: number;
             check_in_grace_minutes?: number;
             abandon_after_minutes?: number;
+            break_minutes?: number;
+            longer_breaks?: boolean;
         };
         Capture: {
             id: string;

@@ -41,7 +41,15 @@ const WorkspaceJson = z
       description: "How long after that question an answer still counts as having been there",
     }),
     abandon_after_minutes: Minutes.openapi({
-      description: "How long a break can run before the sitting counts as over",
+      description:
+        "How long a break or interruption can run before the sitting counts as over. A break always gets at least twice its suggested length",
+    }),
+    break_minutes: Minutes.openapi({
+      description: "How long the suggested break is",
+    }),
+    longer_breaks: z.boolean().openapi({
+      description:
+        "Whether longer focus earns a longer break: 3 more minutes past 25 of focus, 5 more past 50",
     }),
     last_purged_at: z
       .int()
@@ -64,6 +72,8 @@ const WorkspacePatch = z
     focus_check_in_minutes: Minutes.optional(),
     check_in_grace_minutes: Minutes.optional(),
     abandon_after_minutes: Minutes.optional(),
+    break_minutes: Minutes.optional(),
+    longer_breaks: z.boolean().optional(),
   })
   .openapi("WorkspaceChanges");
 
@@ -81,6 +91,8 @@ function toJson(workspace: Workspace, now: number): z.infer<typeof WorkspaceJson
     focus_check_in_minutes: workspace.focusCheckInMinutes,
     check_in_grace_minutes: workspace.checkInGraceMinutes,
     abandon_after_minutes: workspace.abandonAfterMinutes,
+    break_minutes: workspace.breakMinutes,
+    longer_breaks: workspace.longerBreaks,
     last_purged_at: workspace.lastPurgedAt,
     created_at: workspace.createdAt,
     updated_at: workspace.updatedAt,
@@ -107,6 +119,8 @@ function toChanges(patch: z.infer<typeof WorkspacePatch>): WorkspaceChanges {
   if (patch.abandon_after_minutes !== undefined) {
     changes.abandonAfterMinutes = patch.abandon_after_minutes;
   }
+  if (patch.break_minutes !== undefined) changes.breakMinutes = patch.break_minutes;
+  if (patch.longer_breaks !== undefined) changes.longerBreaks = patch.longer_breaks;
   return changes;
 }
 

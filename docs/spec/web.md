@@ -159,7 +159,7 @@ already-done entry is written with `status = done`, because a draft cannot be fi
 | Settings | Workspace menu | Sections, each a view in the URL: General, Appearance, Focus, Workspace and Activity. Each is a centred column with its heading outside and its settings as rows in one card [F78] |
 | Settings, General | Settings | The default home view, the browser's session and its token, and logging out [F79] |
 | Settings, Appearance | Settings | Theme and motion for this browser, each system, or set by hand [F12], plus font size, which sidebar rows show, pointer cursors and underlined links [F79] |
-| Settings, Focus | Settings | The four focus limits as steppers, a minus and a plus either side of the number, each written on the way out of its field and never emptied, plus a Chime switch belonging to this browser alone [F58, F68] |
+| Settings, Focus | Settings | The focus limits and the break length as steppers, with a switch for longer breaks after longer focus, a minus and a plus either side of the number, each written on the way out of its field and never emptied, plus a Chime switch belonging to this browser alone [F58, F68] |
 | Settings, Workspace | Settings | The workspace's name, time zone, day start, when the inbox ages out, how long payloads are kept and whether the trash empties itself, all editable, with `last_purged_at` beside the last one. Turning the last one on asks first, because it deletes permanently [F77] |
 | Settings, Activity | Settings | Explains the activity log behind the stats and erases it, behind a confirmation, the only client surface for `DELETE /v1/activity` [F77] |
 

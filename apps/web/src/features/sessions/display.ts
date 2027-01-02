@@ -38,7 +38,7 @@ export const phases: Record<Phase, PhaseLook> = {
     note: "Focus stopped counting while nobody answered.",
     tone: "text-status-overtime",
   },
-  break: { note: "Longer work earns a longer break.", tone: "text-status-break" },
+  break: { note: "Nothing counts as focus until you resume.", tone: "text-status-break" },
   rested: { note: "The session waits here until you resume it.", tone: "text-status-break" },
   interrupted: {
     note: "Focus has stopped counting. Resume when you are back.",

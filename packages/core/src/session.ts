@@ -10,14 +10,17 @@ export const DEFAULT_FOCUS_CHECK_IN_MINUTES = 60;
 export const DEFAULT_CHECK_IN_GRACE_MINUTES = 10;
 export const DEFAULT_ABANDON_AFTER_MINUTES = 30;
 
+export const DEFAULT_BREAK_MINUTES = 5;
+export const DEFAULT_LONGER_BREAKS = true;
+
 // Flowtime's rule: more work earns more rest, so the break is read from the focus actually
 // worked, overtime included. Each step names the longest focus it covers.
-const BREAK_STEPS = [
-  { upToFocusMinutes: 25, breakMinutes: 5 },
-  { upToFocusMinutes: 50, breakMinutes: 8 },
+const EXTRA_REST = [
+  { upToFocusMinutes: 25, extraMinutes: 0 },
+  { upToFocusMinutes: 50, extraMinutes: 3 },
 ] as const;
 
-const LONGEST_BREAK_MINUTES = 10;
+const MOST_EXTRA_MINUTES = 5;
 
 export const SESSION_STATES = ["focus", "interrupted", "break", "ended"] as const;
 
@@ -68,6 +71,9 @@ export interface SessionDurations {
 export interface SessionLimits {
   checkInAfterMs: number;
   abandonAfterMs: number;
+  breakMs: number;
+  /** Whether a longer run of focus earns a longer break. */
+  longerBreaks: boolean;
 }
 
 export interface SessionTiming {
@@ -117,17 +123,39 @@ export function sessionTransition(
 export function sessionLimits(settings: {
   focusCheckInMinutes: number;
   abandonAfterMinutes: number;
+  breakMinutes: number;
+  longerBreaks: boolean;
 }): SessionLimits {
   return {
     checkInAfterMs: settings.focusCheckInMinutes * 60_000,
     abandonAfterMs: settings.abandonAfterMinutes * 60_000,
+    breakMs: settings.breakMinutes * 60_000,
+    longerBreaks: settings.longerBreaks,
   };
 }
 
-export function suggestedBreakMs(focusMs: number): number {
+export function suggestedBreakMs(
+  focusMs: number,
+  limits: Pick<SessionLimits, "breakMs" | "longerBreaks">,
+): number {
+  if (!limits.longerBreaks) {
+    return limits.breakMs;
+  }
   const minutes = focusMs / 60_000;
-  const step = BREAK_STEPS.find((candidate) => minutes <= candidate.upToFocusMinutes);
-  return (step?.breakMinutes ?? LONGEST_BREAK_MINUTES) * 60_000;
+  const step = EXTRA_REST.find((candidate) => minutes <= candidate.upToFocusMinutes);
+  return limits.breakMs + (step?.extraMinutes ?? MOST_EXTRA_MINUTES) * 60_000;
+}
+
+// A break chosen to be long is not a forgotten one, so it is given its own length over again
+// before the sitting counts as over.
+function abandonedAfterMs(
+  state: "interrupted" | "break",
+  focusRunMs: number,
+  limits: SessionLimits,
+): number {
+  return state === "break"
+    ? Math.max(limits.abandonAfterMs, 2 * suggestedBreakMs(focusRunMs, limits))
+    : limits.abandonAfterMs;
 }
 
 // A stretch of focus counts in full only where the user attested to it, which is what a check-in
@@ -178,7 +206,7 @@ export function sessionTiming(
     } else if (state === "interrupted" || state === "break") {
       // The sitting was over when the break began, so nothing after it belongs to this session,
       // including the event being applied.
-      if (span > limits.abandonAfterMs) {
+      if (span > abandonedAfterMs(state, focusRunMs, limits)) {
         return { durations, ...NO_TIMING, abandonedAt: since };
       }
       durations[SPAN_OF[state]] += span;
@@ -210,14 +238,14 @@ export function sessionTiming(
 
   if (state === "interrupted" || state === "break") {
     const span = Math.max(0, at - since);
-    if (span > limits.abandonAfterMs) {
+    if (span > abandonedAfterMs(state, focusRunMs, limits)) {
       return { durations, ...NO_TIMING, abandonedAt: since };
     }
     durations[SPAN_OF[state]] += span;
     return {
       durations,
       ...NO_TIMING,
-      breakDueAt: state === "break" ? since + suggestedBreakMs(focusRunMs) : null,
+      breakDueAt: state === "break" ? since + suggestedBreakMs(focusRunMs, limits) : null,
       abandonedAt: null,
     };
   }

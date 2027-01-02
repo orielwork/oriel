@@ -19,6 +19,8 @@ export type WorkspaceChanges = Partial<
     | "focusCheckInMinutes"
     | "checkInGraceMinutes"
     | "abandonAfterMinutes"
+    | "breakMinutes"
+    | "longerBreaks"
   >
 >;
 
