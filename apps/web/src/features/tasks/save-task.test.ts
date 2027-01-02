@@ -6,6 +6,14 @@ import { saveTask, trashLandedCopy } from "./save-task";
 
 const ID = "0193c0de-0000-7000-8000-0000000000aa";
 
+/** What the reader is told, or null when nothing went wrong. */
+function refusal(work: Promise<void>): Promise<string | null> {
+  return work.then(
+    () => null,
+    (reason: Error) => reason.message,
+  );
+}
+
 describe("saving a task that an earlier attempt may have saved already", () => {
   let calls: { method: string; path: string; body: unknown }[];
 
@@ -94,12 +102,50 @@ describe("saving a task that an earlier attempt may have saved already", () => {
 
   it("trashes a landed draft that processing has made again, and leaves one in use", async () => {
     landed({ status: "draft" });
-    await trashLandedCopy(ID);
+    await trashLandedCopy(ID, false);
     expect(calls.map(({ method }) => method)).toEqual(["DELETE"]);
 
-    calls = [];
-    landed({ status: "open" });
-    await trashLandedCopy(ID);
+    for (const status of ["open", "done", "dropped"] as const) {
+      calls = [];
+      landed({ status });
+      await trashLandedCopy(ID, false);
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it("trashes a landed copy that was sent as done", async () => {
+    landed({ status: "done" });
+    await trashLandedCopy(ID, true);
+    expect(calls.map(({ method }) => method)).toEqual(["DELETE"]);
+  });
+
+  it("says when a landed copy could not be removed, and not when there was none", async () => {
+    landed({ status: "draft" });
+    server.use(http.delete(`*/v1/tasks/${ID}`, () => new HttpResponse(null, { status: 500 })));
+    expect(await refusal(trashLandedCopy(ID, false))).toContain("not removed");
+
+    server.use(http.get(`*/v1/tasks/${ID}`, () => HttpResponse.json({}, { status: 404 })));
+    await expect(trashLandedCopy(ID, false)).resolves.toBeUndefined();
+  });
+
+  it("takes away a first step that has been cleared since", async () => {
+    landed({ title: "Ring", next_action: "Find it", status: "draft" });
+
+    await saveTask({ id: ID, title: "Ring", status: "draft" }, "Not saved.");
+
+    expect(calls.map(({ method, path }) => `${method} ${path}`)).toEqual(["DELETE /steps/s1"]);
+  });
+
+  it("does not claim a draft was recorded as done, or the other way round", async () => {
+    landed({ title: "Ring", next_action: null, status: "draft" });
+    expect(
+      await refusal(saveTask({ id: ID, title: "Ring", status: "done" }, "Not saved.")),
+    ).toContain("not as done");
+
+    landed({ title: "Ring", next_action: null, status: "done" });
+    expect(
+      await refusal(saveTask({ id: ID, title: "Ring", status: "draft" }, "Not saved.")),
+    ).toContain("already recorded");
     expect(calls).toEqual([]);
   });
 });

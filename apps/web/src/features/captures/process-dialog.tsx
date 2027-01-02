@@ -131,7 +131,10 @@ function ProcessForm({
     onAbandon.current = () => ({
       tasks: parked(),
       collected: queued.length,
-      typed: [...queued.map((entry) => entry.draft), ...(started ? [current()] : [])],
+      typed: [
+        ...queued.map((entry) => entry.draft),
+        ...(started || deadline !== null ? [current()] : []),
+      ],
     });
   });
 

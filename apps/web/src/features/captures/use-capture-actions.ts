@@ -103,9 +103,16 @@ interface ProcessCapture {
   task?: Task;
 }
 
-function landedIds(processing: ProcessCapture["processing"]): string[] {
+async function trashLandedCopies(processing: ProcessCapture["processing"]): Promise<void> {
   const tasks: ParkedTask[] = "tasks" in processing ? processing.tasks : [];
-  return tasks.flatMap((task) => (task.id === undefined ? [] : [task.id]));
+  const results = await Promise.allSettled(
+    tasks.flatMap(({ id, already_done }) =>
+      id === undefined ? [] : [trashLandedCopy(id, already_done === true)],
+    ),
+  );
+  if (results.some((result) => result.status === "rejected")) {
+    toast.error("An earlier copy of this may still be in Drafts or Done.");
+  }
 }
 
 // The route names its own tasks, and refuses a body that carries an id.
@@ -148,7 +155,7 @@ export function useProcessCapture(view: CaptureView) {
     onSuccess: async (_result, { processing }, { replaced }) => {
       replaced?.();
       toast(processedMessage(processing));
-      await Promise.allSettled(landedIds(processing).map(trashLandedCopy));
+      await trashLandedCopies(processing);
     },
     onError: (reason: Error, sent, context) => {
       const from = context?.from ?? view;
