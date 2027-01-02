@@ -6,7 +6,7 @@ import { receive, send } from "@/api/send";
 import { offerAgain } from "@/features/recovery/refused-work";
 import { invalidateTasks } from "@/features/tasks/invalidate";
 import { trashLandedCopy } from "@/features/tasks/save-task";
-import { replacingDescription } from "@/features/tasks/use-edit-task";
+import { saveWaitingDescription } from "@/features/tasks/use-edit-task";
 import type { ParkedTask } from "@/features/tasks/use-save-drafts";
 import type { Task } from "@/features/tasks/use-tasks";
 import { type Capture, type CapturePages, type CaptureView, capturesKey } from "./use-captures";
@@ -138,22 +138,29 @@ export function useProcessCapture(view: CaptureView) {
   const client = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ capture, processing }: ProcessCapture) =>
-      send(
+    mutationFn: async ({ capture, processing }: ProcessCapture) => {
+      if ("task_id" in processing) {
+        await saveWaitingDescription(processing.task_id);
+      }
+      await send(
         api.POST("/v1/captures/{id}/process", {
           params: { path: { id: capture.id } },
           body: withoutIds(processing),
         }),
         "The capture was not processed.",
-      ),
+      );
+    },
     // The host can move on to a capture from another list before this one is answered.
-    onMutate: async ({ capture, processing }) => ({
+    onMutate: async ({ capture }) => ({
       from: view,
-      replaced: "task_id" in processing ? replacingDescription(processing.task_id) : undefined,
       dropped: await dropCapture(client, view, capture.id),
     }),
-    onSuccess: async (_result, { processing }, { replaced }) => {
-      replaced?.();
+    onSuccess: async (_result, { processing }) => {
+      if ("task_id" in processing) {
+        // The editor takes the description once, when it opens. Given the cached one, its next save
+        // would drop what was just added.
+        void client.resetQueries({ queryKey: ["task", processing.task_id] });
+      }
       toast(processedMessage(processing));
       await trashLandedCopies(processing);
     },

@@ -92,6 +92,21 @@ describe("closing the day from the Planned view", () => {
     ).toBeInTheDocument();
   });
 
+  it("counts a single task as one", async () => {
+    server.use(
+      preview({ planned: 1, open: 1 }),
+      http.get("*/v1/tasks", () => theDay()),
+    );
+    const user = userEvent.setup();
+    open();
+
+    await screen.findByRole("list", { name: "Planned" });
+    await user.click(await screen.findByRole("button", { name: "Day actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Close the day" }));
+
+    expect(await screen.findByText(/1 task goes back to the backlog/)).toBeInTheDocument();
+  });
+
   it("returns what is left by naming nothing", async () => {
     const sent: unknown[] = [];
     server.use(

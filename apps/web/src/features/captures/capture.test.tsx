@@ -23,8 +23,9 @@ describe("capture", () => {
 
     await user.click(await screen.findByRole("button", { name: "Capture" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByPlaceholderText("What is it?")).toBeInTheDocument();
-    await user.type(await screen.findByLabelText("What is on your mind?"), "Buy milk");
+    expect(within(dialog).getByLabelText("Title")).toHaveValue("");
+    await waitFor(() => expect(screen.getByLabelText("What is on your mind?")).toHaveFocus());
+    await user.type(screen.getByLabelText("What is on your mind?"), "Buy milk");
     await user.click(within(dialog).getByRole("button", { name: "Create capture" }));
 
     await waitFor(() => expect(captured).toEqual(["Buy milk"]));

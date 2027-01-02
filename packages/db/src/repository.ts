@@ -386,6 +386,10 @@ function taskActivityType(action: TaskStatusAction) {
   return null;
 }
 
+function below(existing: string | null, added: string): string {
+  return existing === null || existing.trim() === "" ? added : `${existing.trimEnd()}\n\n${added}`;
+}
+
 export function createRepository(db: Database, ids: IdGenerator): Repository {
   // The transition table decides which statuses this revives: only a done task, because work left
   // means it was not finished. The rest keep the status they had.
@@ -617,7 +621,7 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
           }
           tx.update(
             tasks,
-            { description: processing.description, updatedAt: at },
+            { description: below(target.description, processing.description), updatedAt: at },
             and(eq(tasks.workspaceId, workspace.id), eq(tasks.id, processing.taskId)),
           );
           replaced = { taskId: processing.taskId, previousDescription: target.description };

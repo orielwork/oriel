@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
-import { receive } from "@/api/send";
+import { receive, send } from "@/api/send";
 import { invalidateTasks } from "./invalidate";
 import type { TaskChanges } from "./use-plan";
 
@@ -20,19 +20,30 @@ const queues = new Map<string, Promise<void>>();
 const latest = new Map<string, number>();
 let attempts = 0;
 
-/** Something else is about to replace the description. Call the answer once it has. */
-export function replacingDescription(taskId: string): () => void {
+/**
+ * The server adds to the description it has, so one that is still on its way, or that was refused,
+ * has to land first. Left for later, it would overwrite what was added.
+ */
+export async function saveWaitingDescription(taskId: string): Promise<void> {
+  await queues.get(taskId);
   const field = `${taskId}.description`;
+  const waiting = unsavedDescriptions.get(taskId);
+  if (waiting === undefined) {
+    return;
+  }
   const before = latest.get(field);
-  return () => {
-    // One written while the replacement was on its way is newer than it, and is still wanted.
-    if (latest.get(field) !== before) {
-      return;
-    }
+  await send(
+    api.PATCH("/v1/tasks/{id}", {
+      params: { path: { id: taskId } },
+      body: { description: waiting === "" ? null : waiting },
+    }),
+    "The task's own description has not saved yet, so nothing was added to it.",
+  );
+  if (latest.get(field) === before) {
     latest.set(field, ++attempts);
     unsavedDescriptions.delete(taskId);
     toast.dismiss(`task-${taskId}-description`);
-  };
+  }
 }
 
 export interface TaskEdits {

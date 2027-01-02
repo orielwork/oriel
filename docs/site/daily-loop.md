@@ -12,7 +12,7 @@ Write it down and move on. Press `C` in the web client, or [send it to the API](
 Go through the inbox, oldest first, and decide what each capture means:
 
 - **Create task.** Give it a title and a first step. The first step is the very next thing you can do, small enough to start.
-- **Add to task.** Use it to rewrite the description of a task you already have.
+- **Add to task.** It puts what you keep of the text below the description of a task you already have.
 - **Not relevant.** It leaves the inbox. You can find it under Processed.
 
 A task you have not finished shaping can be saved as a draft. Captures you leave for two weeks move to Older, so the inbox stays short. You can change how long that is in Settings, under Workspace.

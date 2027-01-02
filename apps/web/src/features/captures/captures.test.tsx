@@ -399,11 +399,10 @@ describe("processing", () => {
 
     await user.click(screen.getByRole("button", { name: "Reply to the landlord" }));
 
-    // The capture's full text is offered for the user to keep or trim, never appended silently.
+    // The capture's full text is offered for the user to keep or trim before it is added.
     expect(within(dialog).getByLabelText("Description")).toHaveTextContent(
       "Also mention the broken tap",
     );
-    // The write replaces the description, so the task it replaces has to be named before it goes.
     expect(dialog).toHaveTextContent("This task has no description yet.");
     await user.click(within(dialog).getByRole("button", { name: "Add to task" }));
 
@@ -1227,11 +1226,19 @@ describe("a refused save", () => {
     expect(ids[1]).toBe(ids[0]);
   });
 
-  it("forgets an older refused description once add to task replaces it", async () => {
+  it("saves a refused description before adding below it, so neither is lost", async () => {
     rememberToken("test-token");
+    const order: unknown[] = [];
+    let refusing = true;
     server.use(
-      http.patch("*/v1/tasks/:id", refusal),
-      http.post("*/v1/captures/:id/process", () => HttpResponse.json({})),
+      http.patch("*/v1/tasks/:id", async ({ request }) => {
+        order.push(await request.json());
+        return refusing ? refusal() : HttpResponse.json(taskFixture({ id: "t7" }));
+      }),
+      http.post("*/v1/captures/:id/process", async ({ request }) => {
+        order.push(await request.json());
+        return HttpResponse.json({});
+      }),
     );
     const { result } = renderHook(
       () => ({ process: useProcessCapture("inbox"), edits: useTaskEdits("t7") }),
@@ -1241,13 +1248,22 @@ describe("a refused save", () => {
     expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(unsavedDescription("t7")).toBe("The older words");
 
-    result.current.process.mutate({
+    const adding = {
       capture: captureFixture({ id: "a" }),
       processing: { task_id: "t7", description: "The newer words" },
       task: taskFixture({ id: "t7" }),
-    });
+    };
+    result.current.process.mutate(adding);
+    await waitFor(() => expect(result.current.process.isError).toBe(true));
+    expect(order).toEqual([{ description: "The older words" }, { description: "The older words" }]);
+
+    refusing = false;
+    result.current.process.mutate(adding);
 
     await waitFor(() => expect(unsavedDescription("t7")).toBeUndefined());
+    await waitFor(() =>
+      expect(order.slice(2)).toEqual([{ description: "The older words" }, adding.processing]),
+    );
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument(),
     );
@@ -1272,7 +1288,8 @@ describe("a refused save", () => {
 
     await waitFor(() => {
       expect(client.getQueryState(["tasks", "backlog"])?.isInvalidated).toBe(true);
-      expect(client.getQueryState(["task", "t1"])?.isInvalidated).toBe(true);
+      // Dropped rather than marked stale: the description editor is filled once, when it opens.
+      expect(client.getQueryData(["task", "t1"])).toBeUndefined();
     });
   });
 

@@ -3997,7 +3997,7 @@ export interface components {
             created_at: number;
             updated_at: number;
         };
-        /** @description The description that adding the capture's text wrote over, for an undo to put back */
+        /** @description The task's description from before the capture's text was added, for an undo to put back */
         CaptureReplacedDescription: {
             task_id: string;
             previous_description: string | null;
@@ -4006,7 +4006,7 @@ export interface components {
         CaptureIntoTask: {
             /** Format: uuid */
             task_id: string;
-            /** @description What the user kept of the capture's text, written over the task's description */
+            /** @description What the user kept of the capture's text, added below the task's description */
             description: string;
         };
         CaptureIntoTasks: {

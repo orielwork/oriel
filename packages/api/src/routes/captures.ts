@@ -63,7 +63,7 @@ const ProcessedJson = z
     tasks: z.array(TaskJson),
     replaced: ReplacedJson.nullable().openapi({
       description:
-        "The description that adding the capture's text wrote over, for an undo to put back",
+        "The task's description from before the capture's text was added, for an undo to put back",
     }),
   })
   .openapi("CaptureProcessed");
@@ -129,7 +129,7 @@ const AddToTask = z
   .strictObject({
     task_id: z.uuid({ version: "v7" }),
     description: FreeText.openapi({
-      description: "What the user kept of the capture's text, written over the task's description",
+      description: "What the user kept of the capture's text, added below the task's description",
     }),
   })
   .openapi("CaptureIntoTask");
