@@ -20,6 +20,21 @@ const queues = new Map<string, Promise<void>>();
 const latest = new Map<string, number>();
 let attempts = 0;
 
+/** Something else is about to replace the description. Call the answer once it has. */
+export function replacingDescription(taskId: string): () => void {
+  const field = `${taskId}.description`;
+  const before = latest.get(field);
+  return () => {
+    // One written while the replacement was on its way is newer than it, and is still wanted.
+    if (latest.get(field) !== before) {
+      return;
+    }
+    latest.set(field, ++attempts);
+    unsavedDescriptions.delete(taskId);
+    toast.dismiss(`task-${taskId}-description`);
+  };
+}
+
 export interface TaskEdits {
   save: (changes: TaskChanges) => void;
 }

@@ -8,7 +8,6 @@ engine=${ENGINE:-docker}
 port=${PORT:-18787}
 name=oriel-smoke-$$
 token=smoke-token
-backup=$(mktemp)
 base=http://127.0.0.1:$port
 
 finish() {
@@ -16,7 +15,7 @@ finish() {
   [ "$code" -eq 0 ] || "$engine" logs "$name" 2>&1 | tail -40
   "$engine" rm -f "$name" >/dev/null 2>&1 || true
   "$engine" volume rm "$name" >/dev/null 2>&1 || true
-  rm -f "$backup"
+  rm -rf "${copy:-}"
   exit "$code"
 }
 trap finish EXIT
@@ -59,10 +58,18 @@ id=01900000-0000-7000-8000-000000000001
   -H 'Content-Type: application/json' -d "{\"id\":\"$id\",\"text\":\"kept\"}")" = 201 ] ||
   fail "could not create a capture"
 
-"$engine" exec "$name" bun -e \
-  'new (require("bun:sqlite").Database)("/data/oriel.db").run("VACUUM INTO \"/data/backup.db\"")' ||
+keys=$("$engine" run --rm "$image" bun dist/backup.js keys)
+private=$(echo "$keys" | grep -o 'AGE-SECRET-KEY-[0-9A-Z]*')
+public=$(echo "$keys" | grep -o 'age1[0-9a-z]*')
+"$engine" exec -e ORIEL_BACKUP_KEY="$public" "$name" bun dist/backup.js ||
   fail "could not back up the database"
-"$engine" cp "$name:/data/backup.db" "$backup" >/dev/null
+backup=$("$engine" exec "$name" ls /data/backups)
+echo "$private" | "$engine" exec -i "$name" bun dist/backup.js check "$backup" ||
+  fail "the backup does not check out"
+# Out and back in, the way a backup reaches a new machine.
+copy=$(mktemp -d)
+"$engine" cp "$name:/data/backups/$backup" "$copy/" >/dev/null
+"$engine" cp "$copy/$backup" "$name:/data/" >/dev/null
 
 "$engine" stop "$name" >/dev/null
 [ "$("$engine" inspect -f '{{.State.ExitCode}}' "$name")" = 0 ] || fail "it did not stop cleanly"
@@ -79,8 +86,8 @@ wait_until_up
   fail "the deleted capture is still served"
 
 "$engine" stop "$name" >/dev/null
-"$engine" run --rm -i -v "$name:/data" "$image" sh -c \
-  'cat > /data/restore.partial && rm -f /data/oriel.db-* && mv /data/restore.partial /data/oriel.db' <"$backup"
+echo "$private" | "$engine" run --rm -i -e ORIEL_TOKEN="$token" -v "$name:/data" "$image" \
+  bun dist/backup.js restore "/data/$backup" || fail "could not restore the backup"
 "$engine" start "$name" >/dev/null
 wait_until_up
 [ "$(status "$base/v1/captures/$id" -H "Authorization: Bearer $token")" = 200 ] ||

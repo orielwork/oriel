@@ -55,6 +55,13 @@ in the [frontend decisions](../frontend-decisions.md).
 - **A refused save gives back what was typed.** `features/recovery` holds it: the toast keeps the work
   and never times out, and `RefusedWorkHost` in the shell reopens the form from any screen. The task
   panel retries from its toast instead, and shows a refused description when the task is reopened.
+  Opening a form uses up its offer, so **the open form is then the only copy**: it reports what it
+  holds through `holding`, and the host offers that again when the form is closed unsaved, replaced
+  by another, or taken away by signing out.
+- **A retry keeps the id of the attempt before it**, because a lost reply looks the same as a refusal.
+  `POST /v1/tasks` answers 200 with the task as it first landed, so `saveTask` then brings it up to
+  date with the form. Processing a capture makes its own tasks and takes no ids: a draft that had
+  landed goes to the trash once the sweep succeeds, unless it has been opened since.
 - **Every BlockNote surface is overridden**, in `blocknote-view.tsx` and the three modules beside
   it: both toolbars, the slash, block and side menus, the table handles and extend buttons, the
   file panel and the link form. Icons are matched back to lucide from the one string BlockNote
