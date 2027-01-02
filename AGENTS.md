@@ -166,7 +166,8 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   `release.yml` always raises the version. The `v0.1.0` tag and release are from before the product
   was built, and can stay.
 - **Docs site:** https://orielwork.mintlify.site, built by Mintlify from `docs/site/` on every push to
-  `develop`. The three guides live there and nowhere else.
+  `develop`. The three guides and the three **Using Oriel**
+  pages live there and nowhere else.
 - **Backups:** made, checked and restored by commands that come with Oriel, with no shell script or
   extra program. `scripts/smoke-image.sh` does the whole round trip on every pull request.
 - **Open questions, each an issue, none to be settled in code:** the undo-to-delete tie (#68), where

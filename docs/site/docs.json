@@ -64,6 +64,10 @@
             "pages": ["index", "daily-loop", "faq"]
           },
           {
+            "group": "Using Oriel",
+            "pages": ["using/captures-and-tasks", "using/steps", "using/longer-work"]
+          },
+          {
             "group": "Run it",
             "pages": ["guides/self-hosting", "guides/cloudflare", "guides/backups"]
           }
