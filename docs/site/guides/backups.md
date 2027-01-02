@@ -79,17 +79,21 @@ Something you delete in Oriel stays in every backup made before that, until the 
 
 ## Do it every day
 
-Have your system run the same commands on a schedule: cron or a systemd timer on Linux, launchd or cron on macOS, Task Scheduler on Windows. With cron, `crontab -e` and a line like this one runs at 03:15 every night and keeps a log:
+Have your system run the same commands on a schedule: cron or a systemd timer on Linux, launchd or cron on macOS, Task Scheduler on Windows. With cron, `crontab -e` and a line like this one runs at 03:15 every night, copies the backups out of the container and keeps a log:
 
 ```
-15 3 * * * cd $HOME/oriel && docker compose exec -T oriel bun dist/backup.js > backup.log 2>&1
+15 3 * * * cd $HOME/oriel && docker compose exec -T oriel bun dist/backup.js > backup.log 2>&1 && docker compose cp oriel:/data/backups/. ./backups >> backup.log 2>&1
 ```
 
-Change the folder to yours, and for Cloudflare change the command to `pnpm backup:cloudflare`. Cron looks for programs in fewer places than your shell does. If the log says `command not found`, add a `PATH=` line above it with the output of `echo $PATH`.
+Change the folder to yours. For Cloudflare, `cd` to your clone and run `pnpm backup:cloudflare > backup.log 2>&1` instead. Copying the backups to another machine needs a schedule too, so add that command to the end in the same way. Cron looks for programs in fewer places than your shell does. If the log says `command not found`, add a `PATH=` line above it with the output of `echo $PATH`.
 
 **On Cloudflare, the job needs an API token**, because it cannot sign in through a browser. In the Cloudflare dashboard, under **Manage account**, **Account API tokens**, create one for the entire account with one permission: **D1**, **Edit**. Reading is not enough to export. Add it to `.env` as `CLOUDFLARE_API_TOKEN`. It can change every D1 database in the account, so guard it, and note when it expires, because the backups stop that day.
 
-**Find out when it stops.** A job that fails, or a machine that is off, says nothing. A service such as [Healthchecks](https://healthchecks.io), which you can also host yourself, warns you when a daily signal does not arrive.
+**Find out when it stops.** A job that fails, or a machine that is off, says nothing. A service such as [Healthchecks](https://healthchecks.io), which you can also host yourself, warns you when a daily signal does not arrive. It gives you an address to call. Put it at the very end of the line, so that it is only called when everything before it worked:
+
+```
+&& curl -fsS -m 10 https://hc-ping.com/<your check>
+```
 
 ## Check a backup
 
@@ -135,22 +139,26 @@ Open the address it prints and sign in with the token `check`. Stop it with Ctrl
 Stop Oriel, restore, and start it again:
 
 ```sh
-docker compose stop
-docker compose run --rm oriel bun dist/backup.js restore <name>
+docker compose stop &&
+docker compose run --rm oriel bun dist/backup.js restore <name> &&
 docker compose up -d
 ```
+
+The `&&` keeps Oriel stopped if the restore fails. If your shell does not accept it, run the commands one at a time and stop at the first error.
 
 The backup is opened and tested before anything is replaced. The database it replaces is kept beside it, with `.before-restore-` and a number in its name.
 
 On a new machine, copy the backup in first, and give its whole path when you restore:
 
 ```sh
-docker compose up -d
-docker compose cp ./backups/<name> oriel:/data/
-docker compose stop
-docker compose run --rm oriel bun dist/backup.js restore /data/<name>
+docker compose up -d &&
+docker compose cp ./backups/<name> oriel:/data/ &&
+docker compose stop &&
+docker compose run --rm oriel bun dist/backup.js restore /data/<name> &&
 docker compose up -d
 ```
+
+A backup made with the older script is private to your user, and the container cannot read it. Run `chmod 644 ./backups/<name>` before you copy it in. It is still encrypted.
 
 Use the version of Oriel the backup came from, or a newer one, which updates the database when it starts. An older one cannot read it.
 

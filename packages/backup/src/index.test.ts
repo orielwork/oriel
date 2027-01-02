@@ -2,7 +2,16 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { backupName, newKeys, readSettings, saveBackup, seal, staleBackups, unseal } from "./index";
+import {
+  backupName,
+  moveTogether,
+  newKeys,
+  readSettings,
+  saveBackup,
+  seal,
+  staleBackups,
+  unseal,
+} from "./index";
 
 const NOW = new Date("2027-01-02T03:15:09Z");
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -79,5 +88,35 @@ describe("saving a backup", () => {
     ).rejects.toThrow("not a public key");
     expect(await readdir(folder)).toEqual([old]);
     expect(staleBackups([old], NOW, 30)).toEqual([old]);
+  });
+
+  it("keeps two saves of the same name apart", async () => {
+    const { privateKey, publicKey } = await newKeys();
+    const settings = { publicKey, keepDays: 30 };
+
+    const [path] = await Promise.all([
+      saveBackup(folder, "same", bytes("kept"), settings, NOW),
+      saveBackup(folder, "same", bytes("kept"), settings, NOW),
+    ]);
+
+    expect(await readdir(folder)).toEqual(["same"]);
+    expect(Buffer.from(await unseal(await readFile(path), privateKey)).toString()).toBe("kept");
+  });
+
+  it("puts back what it moved when a later move fails", async () => {
+    const at = (name: string) => join(folder, name);
+    await writeFile(at("db"), "old");
+    await writeFile(at("db-wal"), "log");
+
+    await expect(
+      moveTogether([
+        [at("db"), at("db.before")],
+        [at("db-wal"), at("db.before-wal")],
+        [at("missing"), at("db")],
+      ]),
+    ).rejects.toThrow("ENOENT");
+
+    expect((await readdir(folder)).sort()).toEqual(["db", "db-wal"]);
+    expect(await readFile(at("db"), "utf8")).toBe("old");
   });
 });

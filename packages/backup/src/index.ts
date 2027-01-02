@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -90,7 +91,7 @@ export async function saveBackup(
   const sealed = await seal(data, publicKey);
   await mkdir(folder, { recursive: true, mode: 0o700 });
   const path = join(folder, name);
-  const partial = `${path}.partial`;
+  const partial = `${path}.${randomUUID()}.partial`;
   try {
     // Readable, because a copy brought into a container arrives owned by root. It is encrypted, and
     // the folder is not open to others.
@@ -104,6 +105,22 @@ export async function saveBackup(
     await rm(join(folder, stale), { force: true });
   }
   return path;
+}
+
+/** Renames every file, or puts back the ones it had renamed when one of them fails. */
+export async function moveTogether(moves: readonly (readonly [string, string])[]): Promise<void> {
+  const done: (readonly [string, string])[] = [];
+  try {
+    for (const move of moves) {
+      await rename(...move);
+      done.unshift(move);
+    }
+  } catch (error) {
+    for (const [from, to] of done) {
+      await rename(to, from);
+    }
+    throw error;
+  }
 }
 
 /** Reads the private key without showing it, or from a pipe when nobody is at the keyboard. */

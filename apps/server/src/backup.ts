@@ -1,11 +1,12 @@
 import { Database } from "bun:sqlite";
-import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
   askPrivateKey,
   BackupError,
   backupName,
+  moveTogether,
   printKeys,
   readSettings,
   run,
@@ -105,12 +106,18 @@ async function restore(name: string | undefined): Promise<void> {
 
   // Moved without being opened, because a damaged database is a reason to restore.
   const suffix = `.before-restore-${Date.now()}`;
+  const moves: [string, string][] = [];
   for (const part of ["", "-wal", "-shm"]) {
     if (await Bun.file(`${database}${part}`).exists()) {
-      await rename(`${database}${part}`, `${database}${suffix}${part}`);
+      moves.push([`${database}${part}`, `${database}${suffix}${part}`]);
     }
   }
-  await rename(partial, database);
+  try {
+    await moveTogether([...moves, [partial, database]]);
+  } catch (error) {
+    await rm(partial, { force: true });
+    throw error;
+  }
   console.log(`What was there before is kept beside it, with ${suffix} in its name.`);
   console.log("Restored. Start Oriel again.");
 }
