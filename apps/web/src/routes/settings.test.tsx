@@ -193,7 +193,7 @@ describe("the workspace settings", () => {
     const user = userEvent.setup();
     renderApp(["/settings?view=activity"]);
 
-    await user.click(await screen.findByRole("button", { name: "Erase the activity log" }));
+    await user.click(await screen.findByRole("button", { name: "Erase log" }));
     expect(erased).toBe(0);
     await user.click(await screen.findByRole("button", { name: "Erase" }));
 

@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useSearchParams } from "react-router";
 import { ViewTransition } from "@/components/layout/view-transition";
@@ -35,19 +36,25 @@ function Section({
   children,
 }: {
   title: string;
-  description: string;
+  description?: string;
   children?: ReactNode;
 }) {
   return (
-    // The heading and the sentence under it are one thing and sit tight; what the section is for
-    // doing stands clear of them.
     <section className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1.5">
-        <h2 className="font-heading text-base font-medium">{title}</h2>
-        <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">{description}</p>
+      <div className="flex flex-col gap-1.5 px-4">
+        <h2 className="font-heading text-xl font-medium">{title}</h2>
+        {description === undefined ? null : (
+          <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>
+        )}
       </div>
       {children}
     </section>
+  );
+}
+
+function Group({ children }: { children: ReactNode }) {
+  return (
+    <div className="rounded-xl border bg-muted/40 px-4 dark:bg-foreground/[0.03]">{children}</div>
   );
 }
 
@@ -56,15 +63,17 @@ function General() {
   const days = Math.round(SESSION_DURATION_MS / 86_400_000);
 
   return (
-    <Section
-      title="General"
-      description={`Oriel signs in with the server's API token. This browser keeps it for ${days} days.`}
-    >
-      <div>
-        <Button variant="destructive" onClick={logout}>
-          Log out of this browser
-        </Button>
-      </div>
+    <Section title="General">
+      <Group>
+        <Row
+          label="This browser"
+          description={`Signed in with the server's API token, which is kept here for ${days} days.`}
+        >
+          <Button variant="destructive" size="sm" onClick={logout}>
+            Log out
+          </Button>
+        </Row>
+      </Group>
     </Section>
   );
 }
@@ -81,8 +90,8 @@ function Segmented<Value extends string>({
   onChange: (value: Value) => void;
 }) {
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="text-sm font-medium">{label}</legend>
+    <fieldset>
+      <legend className="sr-only">{label}</legend>
       <div className="flex w-fit items-center gap-0.5 rounded-lg bg-muted/60 p-0.5">
         {options.map((option) => (
           <button
@@ -111,16 +120,17 @@ function Appearance() {
 
   return (
     <Section title="Appearance" description="Applies to this browser only.">
-      <div className="flex flex-col gap-6">
-        <Segmented label="Theme" value={theme} options={themes} onChange={setTheme} />
-        <div className="flex flex-col gap-2">
+      <Group>
+        <Row label="Theme" description="On System, Oriel matches your device.">
+          <Segmented label="Theme" value={theme} options={themes} onChange={setTheme} />
+        </Row>
+        <Row
+          label="Motion"
+          description="On System, Oriel follows your device. Reduced turns animations off."
+        >
           <Segmented label="Motion" value={motion} options={motions} onChange={setMotion} />
-          <p className="max-w-prose text-[13px] leading-snug text-muted-foreground">
-            On System, Oriel follows the reduced motion setting of your device. Reduced turns off
-            the sidebar, drawer and screen animations here whatever the device says.
-          </p>
-        </div>
-      </div>
+        </Row>
+      </Group>
     </Section>
   );
 }
@@ -139,7 +149,7 @@ function Row({
   children: ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between gap-6 border-b py-3 last:border-b-0">
+    <div className="flex items-center justify-between gap-6 border-b py-3.5 last:border-b-0">
       <div className="flex min-w-0 flex-col gap-1">
         {htmlFor === undefined ? (
           <span className="text-sm font-medium">{label}</span>
@@ -205,9 +215,9 @@ function FocusSettings() {
   return (
     <Section
       title="Focus"
-      description="The ring suggests a break and never takes one, and a session that stops being answered stops counting. None of these lengths came from research, so all of them move."
+      description="The ring suggests a break and never takes one. None of these lengths came from research, so change any that do not suit you."
     >
-      <div className="rounded-lg border px-3">
+      <Group>
         <MinutesSetting
           id="focus-minutes"
           label="The ring"
@@ -253,7 +263,7 @@ function FocusSettings() {
             }}
           />
         </Row>
-      </div>
+      </Group>
     </Section>
   );
 }
@@ -315,19 +325,25 @@ function Choice({
   onCommit: (value: string) => void;
 }) {
   return (
-    <select
-      id={id}
-      value={value}
-      disabled={busy}
-      onChange={(event) => onCommit(event.target.value)}
-      className="h-9 w-40 rounded-lg border border-input bg-input/30 px-2 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 sm:w-56 [&>option]:bg-popover [&>option]:text-popover-foreground"
-    >
-      {options.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
+    <div className="relative">
+      <select
+        id={id}
+        value={value}
+        disabled={busy}
+        onChange={(event) => onCommit(event.target.value)}
+        className="h-9 max-w-40 appearance-none truncate rounded-lg border border-input bg-input/30 pr-8 pl-3 text-sm outline-none transition-colors [field-sizing:content] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 sm:max-w-56 [&>option]:bg-popover [&>option]:text-popover-foreground"
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <ChevronDown
+        aria-hidden
+        className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+      />
+    </div>
   );
 }
 
@@ -403,7 +419,7 @@ function WorkspaceSettings() {
       title="Workspace"
       description="These belong to the workspace, so they apply on every device."
     >
-      <div className="rounded-lg border px-3">
+      <Group>
         <NameSetting value={data.name} busy={busy} onCommit={(name) => update.mutate({ name })} />
         <Row
           label="Time zone"
@@ -478,7 +494,7 @@ function WorkspaceSettings() {
             onCommit={(purge_after_days) => update.mutate({ purge_after_days })}
           />
         )}
-      </div>
+      </Group>
       <ConfirmDialog
         open={askingTrash}
         onOpenChange={setAskingTrash}
@@ -498,15 +514,22 @@ function Activity() {
   const [asking, setAsking] = useState(false);
 
   return (
-    <Section
-      title="Activity"
-      description="Every capture, plan, session and close is logged here, and the daily stats are counted from it. Erasing the log keeps your tasks and clears the history behind the numbers."
-    >
-      <div>
-        <Button variant="destructive" disabled={erase.isPending} onClick={() => setAsking(true)}>
-          Erase the activity log
-        </Button>
-      </div>
+    <Section title="Activity">
+      <Group>
+        <Row
+          label="Activity log"
+          description="Every capture, plan, session and close is logged, and the daily stats are counted from it. Erasing it keeps your tasks and clears the history behind the numbers."
+        >
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={erase.isPending}
+            onClick={() => setAsking(true)}
+          >
+            Erase log
+          </Button>
+        </Row>
+      </Group>
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
@@ -534,10 +557,11 @@ export function SettingsRoute() {
   const view = screenView(settingsScreen, searchParams.get("view"));
   const Active = view ? sections[view.value] : undefined;
 
-  // Left, not centred: a settings section is read as a column of rows, and a column floating in
-  // the middle of a wide window reads as a card that has lost its edges.
   return (
-    <ViewTransition id={view?.value ?? "none"} className="w-full max-w-2xl p-4 sm:p-6">
+    <ViewTransition
+      id={view?.value ?? "none"}
+      className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-10 sm:py-8"
+    >
       {Active ? <Active /> : null}
     </ViewTransition>
   );
