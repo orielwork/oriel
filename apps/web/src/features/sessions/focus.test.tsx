@@ -390,7 +390,7 @@ describe("the focus screen", () => {
     expect(ids[2]).not.toBe(ids[0]);
   });
 
-  it("keeps showing interrupted time on the ring once focus is back", async () => {
+  it("says nothing about the interruption once focus is back", async () => {
     matchViewport(true);
     rememberToken("test-token");
     server.use(
@@ -408,10 +408,12 @@ describe("the focus screen", () => {
       ),
       ...running([stepFixture({ id: "s2", content: "Draft it" })]),
     );
-    const { container } = renderApp(["/focus"]);
+    renderApp(["/focus"]);
 
-    expect(await screen.findByText("4:12 interrupted")).toBeInTheDocument();
-    expect(container.querySelector("[data-slot=interrupted-arc]")).not.toBeNull();
+    expect(await screen.findByRole("timer", { name: "Focus" })).toBeInTheDocument();
+    expect(screen.queryByText(/interrupted/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/4:12/)).not.toBeInTheDocument();
+    expect(document.querySelector('[class*="status-interrupted"]')).toBeNull();
   });
 
   it("asks whether the task is done once, when the session ends", async () => {

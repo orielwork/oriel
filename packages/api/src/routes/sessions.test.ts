@@ -588,6 +588,45 @@ describe("a session left on a break", () => {
     });
   });
 
+  it("keeps what was done since a long break when breaks are made shorter", async () => {
+    const limits = { break_minutes: 45, longer_breaks: false };
+    expect((await jsonRequest("/v1/workspace", "PATCH", limits)).status).toBe(200);
+    const session = await startedSession(await createdTask());
+    now = TEST_NOW + 25 * MINUTE;
+    await sendEvent(session.id, { type: "break" });
+    now = TEST_NOW + 85 * MINUTE;
+    expect((await sendEvent(session.id, { type: "resume" })).status).toBe(200);
+
+    expect((await jsonRequest("/v1/workspace", "PATCH", { break_minutes: 5 })).status).toBe(200);
+    now = TEST_NOW + 100 * MINUTE;
+    const res = await sendEvent(session.id, { type: "end" });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      ended_at: now,
+      durations: { focus_ms: 40 * MINUTE, break_ms: 60 * MINUTE },
+    });
+  });
+
+  it("is ended where the break began when its task is completed much later", async () => {
+    const taskId = await createdTask();
+    const session = await startedSession(taskId);
+    now = TEST_NOW + 25 * MINUTE;
+    await sendEvent(session.id, { type: "break" });
+
+    now = TEST_NOW + 58 * MINUTE;
+    const res = await app.request(`/v1/tasks/${taskId}/complete`, authorized({ method: "POST" }));
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({ completed_at: now });
+    const detail = await app.request(`/v1/sessions/${session.id}`, authorized());
+    await expect(detail.json()).resolves.toMatchObject({
+      state: "ended",
+      ended_at: TEST_NOW + 25 * MINUTE,
+      durations: { focus_ms: 25 * MINUTE, break_ms: 0 },
+    });
+  });
+
   it("does not stand in the way of the next session", async () => {
     const taskId = await createdTask();
     const session = await startedSession(taskId);

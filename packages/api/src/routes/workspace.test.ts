@@ -36,6 +36,8 @@ describe("GET /v1/workspace", () => {
       focus_check_in_minutes: 60,
       check_in_grace_minutes: 10,
       abandon_after_minutes: 30,
+      break_minutes: 5,
+      longer_breaks: true,
       last_purged_at: null,
       created_at: TEST_NOW,
       updated_at: TEST_NOW,
@@ -65,6 +67,8 @@ describe("PATCH /v1/workspace", () => {
       focus_check_in_minutes: 45,
       check_in_grace_minutes: 5,
       abandon_after_minutes: 20,
+      break_minutes: 12,
+      longer_breaks: false,
     });
 
     expect(res.status).toBe(200);
@@ -73,6 +77,8 @@ describe("PATCH /v1/workspace", () => {
       focus_check_in_minutes: 45,
       check_in_grace_minutes: 5,
       abandon_after_minutes: 20,
+      break_minutes: 12,
+      longer_breaks: false,
     });
   });
 
@@ -103,6 +109,7 @@ describe("PATCH /v1/workspace", () => {
     [{ purge_after_days: 1.5 }, "purge_after_days"],
     [{ focus_minutes: 0 }, "focus_minutes"],
     [{ abandon_after_minutes: 1441 }, "abandon_after_minutes"],
+    [{ break_minutes: 0 }, "break_minutes"],
     [{ admin: true }, "admin"],
   ])("refuses %j", async (body, field) => {
     const res = await patch(body);

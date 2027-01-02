@@ -131,6 +131,8 @@ export const handlers = [
       focus_check_in_minutes: 60,
       check_in_grace_minutes: 10,
       abandon_after_minutes: 30,
+      break_minutes: 5,
+      longer_breaks: true,
       last_purged_at: null,
       created_at: 0,
       updated_at: 0,

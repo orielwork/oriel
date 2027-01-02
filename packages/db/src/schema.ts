@@ -1,9 +1,11 @@
 import {
   ACTIVITY_TYPES,
   DEFAULT_ABANDON_AFTER_MINUTES,
+  DEFAULT_BREAK_MINUTES,
   DEFAULT_CHECK_IN_GRACE_MINUTES,
   DEFAULT_DAY_START_HOUR,
   DEFAULT_FOCUS_CHECK_IN_MINUTES,
+  DEFAULT_LONGER_BREAKS,
   DEFAULT_OLDER_AFTER_DAYS,
   DEFAULT_PAYLOAD_RETENTION_DAYS,
   DEFAULT_PLANNED_FOCUS_MINUTES,
@@ -52,6 +54,12 @@ export const workspaces = sqliteTable(
     abandonAfterMinutes: integer("abandon_after_minutes")
       .notNull()
       .default(DEFAULT_ABANDON_AFTER_MINUTES),
+    // Not in the checks below: changing one rebuilds this table, and on D1 that deletes everything
+    // in the workspace.
+    breakMinutes: integer("break_minutes").notNull().default(DEFAULT_BREAK_MINUTES),
+    longerBreaks: integer("longer_breaks", { mode: "boolean" })
+      .notNull()
+      .default(DEFAULT_LONGER_BREAKS),
     lastPurgedAt: integer("last_purged_at"),
     revision: integer("revision").notNull().default(0),
     createdAt: integer("created_at").notNull(),

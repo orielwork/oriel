@@ -360,6 +360,25 @@ function FocusSettings() {
           onCommit={(focus_minutes) => update.mutate({ focus_minutes })}
         />
         <MinutesSetting
+          id="break-minutes"
+          label="Break length"
+          description="How long a break is before it says it is up. Nothing ends by itself."
+          value={data.break_minutes}
+          busy={update.isPending}
+          onCommit={(break_minutes) => update.mutate({ break_minutes })}
+        />
+        <Row
+          label="Longer breaks after longer focus"
+          description="Adds 3 minutes past 25 minutes of focus, and 5 past 50."
+        >
+          <Switch
+            aria-label="Longer breaks after longer focus"
+            checked={data.longer_breaks}
+            disabled={update.isPending}
+            onCheckedChange={(longer_breaks) => update.mutate({ longer_breaks })}
+          />
+        </Row>
+        <MinutesSetting
           id="focus-check-in-minutes"
           label="Check in after"
           description="How long focus counts for without an answer, before the session asks."
@@ -378,7 +397,7 @@ function FocusSettings() {
         <MinutesSetting
           id="abandon-after-minutes"
           label="End a forgotten break after"
-          description="A break or interruption this long ends the session, back at the moment it began."
+          description="A break or interruption this long ends the session, back at the moment it began. A break always gets twice its length."
           value={data.abandon_after_minutes}
           busy={update.isPending}
           onCommit={(abandon_after_minutes) => update.mutate({ abandon_after_minutes })}

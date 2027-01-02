@@ -16,6 +16,8 @@ const MINUTE = 60_000;
 const LIMITS: SessionLimits = sessionLimits({
   focusCheckInMinutes: 60,
   abandonAfterMinutes: 30,
+  breakMinutes: 5,
+  longerBreaks: true,
 });
 
 const event = (
@@ -291,12 +293,12 @@ describe("a forgotten break", () => {
     expect(timing.durations.breakMs).toBe(20 * MINUTE);
   });
 
-  it("does not let a late resume revive the sitting", () => {
-    const events = [event("start", 0), event("break", 25), event("resume", 120)];
-    const timing = sessionTiming(events, START + 180 * MINUTE, LIMITS);
+  it("does not judge a break again once it was come back from", () => {
+    const events = [event("start", 0), event("break", 25), event("resume", 85)];
+    const timing = sessionTiming(events, START + 100 * MINUTE, LIMITS);
 
-    expect(timing.abandonedAt).toBe(START + 25 * MINUTE);
-    expect(timing.durations.focusMs).toBe(25 * MINUTE);
+    expect(timing.abandonedAt).toBeNull();
+    expect(timing.durations).toMatchObject({ focusMs: 40 * MINUTE, breakMs: 60 * MINUTE });
   });
 
   it("leaves an ended session alone however long its last break was", () => {
@@ -308,11 +310,34 @@ describe("a forgotten break", () => {
 
 describe("the suggested break", () => {
   it("grows with the focus it follows", () => {
-    expect(suggestedBreakMs(20 * MINUTE)).toBe(5 * MINUTE);
-    expect(suggestedBreakMs(25 * MINUTE)).toBe(5 * MINUTE);
-    expect(suggestedBreakMs(40 * MINUTE)).toBe(8 * MINUTE);
-    expect(suggestedBreakMs(50 * MINUTE)).toBe(8 * MINUTE);
-    expect(suggestedBreakMs(90 * MINUTE)).toBe(10 * MINUTE);
+    expect(suggestedBreakMs(20 * MINUTE, LIMITS)).toBe(5 * MINUTE);
+    expect(suggestedBreakMs(25 * MINUTE, LIMITS)).toBe(5 * MINUTE);
+    expect(suggestedBreakMs(40 * MINUTE, LIMITS)).toBe(8 * MINUTE);
+    expect(suggestedBreakMs(50 * MINUTE, LIMITS)).toBe(8 * MINUTE);
+    expect(suggestedBreakMs(90 * MINUTE, LIMITS)).toBe(10 * MINUTE);
+  });
+
+  it("starts from the length the workspace chose", () => {
+    const chosen = { breakMs: 15 * MINUTE, longerBreaks: true };
+
+    expect(suggestedBreakMs(25 * MINUTE, chosen)).toBe(15 * MINUTE);
+    expect(suggestedBreakMs(90 * MINUTE, chosen)).toBe(20 * MINUTE);
+  });
+
+  it("stays one length when longer breaks are off", () => {
+    expect(suggestedBreakMs(90 * MINUTE, { breakMs: 5 * MINUTE, longerBreaks: false })).toBe(
+      5 * MINUTE,
+    );
+  });
+
+  it("does not take a long break for a forgotten one", () => {
+    const limits = { ...LIMITS, breakMs: 45 * MINUTE, longerBreaks: false };
+    const events = [event("start", 0), event("break", 25)];
+
+    expect(sessionTiming(events, START + 80 * MINUTE, limits).abandonedAt).toBeNull();
+    expect(sessionTiming(events, START + 116 * MINUTE, limits).abandonedAt).toBe(
+      START + 25 * MINUTE,
+    );
   });
 
   it("is read from the focus actually worked, so overtime is not taken out of the rest", () => {

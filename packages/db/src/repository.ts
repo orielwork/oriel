@@ -464,8 +464,12 @@ export function createRepository(db: Database, ids: IdGenerator): Repository {
     return abandonedAt === null ? running : endSession(tx, workspace, running, abandonedAt, now);
   }
 
-  // A session cannot end before the last thing that happened in it.
+  // A session cannot end before the last thing that happened in it, and one that was already over
+  // ends where its pause began, whatever the task it was on is doing now.
   function endNow(tx: Unit, workspace: Workspace, running: RunningSession, at: number): number {
+    if (endIfAbandoned(tx, workspace, running, at).session.endedAt !== null) {
+      return at;
+    }
     const endedAt = Math.max(at, lastEventAt(running.events) ?? at);
     endSession(tx, workspace, running, endedAt, endedAt);
     return endedAt;

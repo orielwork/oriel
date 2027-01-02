@@ -6,6 +6,40 @@ import { rememberToken } from "@/lib/token";
 import { matchViewport, renderApp } from "@/test/render";
 import { server } from "@/test/server";
 
+function workspace(having: Record<string, unknown> = {}) {
+  const sent: Record<string, unknown>[] = [];
+  let current: Record<string, unknown> = {
+    id: "workspace-1",
+    name: "My Workspace",
+    time_zone: "UTC",
+    current_day: "2026-12-19",
+    day_start_hour: 4,
+    older_after_days: 14,
+    purge_after_days: null,
+    payload_retention_days: 30,
+    focus_minutes: 25,
+    focus_check_in_minutes: 60,
+    check_in_grace_minutes: 10,
+    abandon_after_minutes: 30,
+    break_minutes: 5,
+    longer_breaks: true,
+    last_purged_at: null,
+    created_at: 0,
+    updated_at: 0,
+    ...having,
+  };
+  server.use(
+    http.get("*/v1/workspace", () => HttpResponse.json(current)),
+    http.patch("*/v1/workspace", async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      sent.push(body);
+      current = { ...current, ...body };
+      return HttpResponse.json(current);
+    }),
+  );
+  return sent;
+}
+
 describe("the focus settings", () => {
   it("writes a limit on the way out of its field", async () => {
     matchViewport(true);
@@ -28,6 +62,8 @@ describe("the focus settings", () => {
           focus_check_in_minutes: 60,
           check_in_grace_minutes: 10,
           abandon_after_minutes: 30,
+          break_minutes: 5,
+          longer_breaks: true,
           ...body,
           last_purged_at: null,
           created_at: 0,
@@ -96,38 +132,6 @@ describe("the focus settings", () => {
 });
 
 describe("the workspace settings", () => {
-  function workspace(having: Record<string, unknown> = {}) {
-    const sent: Record<string, unknown>[] = [];
-    let current: Record<string, unknown> = {
-      id: "workspace-1",
-      name: "My Workspace",
-      time_zone: "UTC",
-      current_day: "2026-12-19",
-      day_start_hour: 4,
-      older_after_days: 14,
-      purge_after_days: null,
-      payload_retention_days: 30,
-      focus_minutes: 25,
-      focus_check_in_minutes: 60,
-      check_in_grace_minutes: 10,
-      abandon_after_minutes: 30,
-      last_purged_at: null,
-      created_at: 0,
-      updated_at: 0,
-      ...having,
-    };
-    server.use(
-      http.get("*/v1/workspace", () => HttpResponse.json(current)),
-      http.patch("*/v1/workspace", async ({ request }) => {
-        const body = (await request.json()) as Record<string, unknown>;
-        sent.push(body);
-        current = { ...current, ...body };
-        return HttpResponse.json(current);
-      }),
-    );
-    return sent;
-  }
-
   it("saves the name, the time zone and when the day starts", async () => {
     matchViewport(true);
     rememberToken("test-token");
@@ -219,6 +223,24 @@ describe("the workspace settings", () => {
   });
 });
 
+describe("the break settings", () => {
+  it("saves the length of a break, and whether longer focus earns a longer one", async () => {
+    matchViewport(true);
+    rememberToken("test-token");
+    const sent = workspace();
+    const user = userEvent.setup();
+    renderApp(["/settings?view=focus"]);
+
+    await user.click(await screen.findByRole("button", { name: "Increase Break length" }));
+    await waitFor(() => expect(sent).toEqual([{ break_minutes: 10 }]));
+    const longer = screen.getByRole("switch", { name: "Longer breaks after longer focus" });
+    expect(longer).toBeChecked();
+    await waitFor(() => expect(longer).toBeEnabled());
+    await user.click(longer);
+    await waitFor(() => expect(sent[1]).toEqual({ longer_breaks: false }));
+  });
+});
+
 describe("what this browser prefers", () => {
   it("opens on the chosen home view", async () => {
     matchViewport(true);
@@ -289,9 +311,7 @@ describe("what this browser prefers", () => {
       underlineLinks: false,
     });
   });
-});
 
-describe("the about menu", () => {
   it("catches up with a change another tab made while nothing here was listening", async () => {
     matchViewport(true);
     rememberToken("test-token");
@@ -302,7 +322,9 @@ describe("the about menu", () => {
 
     await waitFor(() => expect(document.documentElement.dataset.fontSize).toBe("large"));
   });
+});
 
+describe("the about menu", () => {
   it("leads to the documentation and the code", async () => {
     matchViewport(true);
     rememberToken("test-token");

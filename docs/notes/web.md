@@ -400,8 +400,8 @@ in the [frontend decisions](../frontend-decisions.md).
   the pressure the screen exists not to apply. **Interrupt sends the event with no form first**,
   because time at a form was being counted as focus. The note is an ordinary `POST /v1/captures`
   with `source: "interruption"`, so the `interrupt` event of a session run from this client has no
-  `capture_id`. After Resume the total stays on the ring as an inner arc, read from
-  `durations.interrupted_ms`.
+  `capture_id`. The time is on the ring only while the interruption lasts. After Resume
+  this screen says nothing about it, and Activity still counts it.
 - **One reading drives the ring, the number and the caption.** `ringReading` returns the fraction,
   the time, whether it is counting up and what it is counting, all from the same branch, so the
   ring cannot drain while the words say something else. Every phase whose anchoring instant is
