@@ -19,6 +19,7 @@
     "lint:fix": "biome check --write .",
     "check": "pnpm lint && turbo run typecheck test && turbo run test:d1 --concurrency=1",
     "deploy:cloudflare": "turbo run build --filter=@oriel/web && pnpm --filter @oriel/worker run deploy",
+    "backup:cloudflare": "pnpm --silent --filter @oriel/worker run backup",
     "db:generate": "pnpm --filter @oriel/db db:generate",
     "openapi": "turbo run openapi",
     "branches:tidy": "sh scripts/tidy-branches.sh"

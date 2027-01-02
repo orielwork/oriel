@@ -7,13 +7,14 @@
   "scripts": {
     "dev": "bun --watch --env-file=../../.env src/index.ts",
     "start": "bun --env-file=../../.env src/index.ts",
-    "build": "bun build src/index.ts --target=bun --outdir=dist --external @libsql/client && rm -rf dist/drizzle dist/web && cp -R ../../packages/db/drizzle dist/drizzle && cp -R ../web/dist dist/web",
+    "build": "bun build src/index.ts src/backup.ts --target=bun --outdir=dist --external @libsql/client && rm -rf dist/drizzle dist/web && cp -R ../../packages/db/drizzle dist/drizzle && cp -R ../web/dist dist/web",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@libsql/client": "0.18.0",
     "@oriel/api": "workspace:*",
+    "@oriel/backup": "workspace:*",
     "@oriel/core": "workspace:*",
     "@oriel/db": "workspace:*",
     "hono": "5.0.6",

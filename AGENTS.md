@@ -51,6 +51,7 @@ Full reasoning is in the decision logs. Versions are pinned exactly; bumping one
 packages/core     domain types, state machines, day/duration logic. Pure, no I/O
 packages/db       Drizzle schema, migrations, SQLite repository
 packages/api      Hono routes, Zod schemas, OpenAPI, createApp(adapters)
+packages/backup   encrypting, naming and keeping backups, shared by both deployments
 apps/web          React web client: screens, forms, generated API types
 apps/server       Bun entry: config, logging, libSQL client, migrations on start
 apps/worker       Cloudflare entry: Workers bindings, D1, rate limiting, scheduled clean-up
@@ -79,6 +80,7 @@ pnpm lint         # biome check
 pnpm lint:fix     # biome check --write
 pnpm build        # bundle apps/server and apps/worker, each into its own dist
 pnpm deploy:cloudflare   # migrate and deploy the instance on Cloudflare
+pnpm backup:cloudflare   # an encrypted backup of the instance on Cloudflare
 pnpm db:generate  # drizzle-kit: SQL migrations from the schema
 pnpm openapi      # regenerate packages/api/openapi.json from the routes
 pnpm --filter @oriel/web api:types   # regenerate the web client's types from that document
@@ -165,8 +167,8 @@ _Rewrite this section (don't append) at the end of each task. Keep it under one 
   was built, and can stay.
 - **Docs site:** https://orielwork.mintlify.site, built by Mintlify from `docs/site/` on every push to
   `develop`. The three guides live there and nowhere else.
-- **Backups:** the guide was run for real on 2027-01-01, on Cloudflare and in a container, through to a
-  restored instance whose data matched.
+- **Backups:** made, checked and restored by commands that come with Oriel, with no shell script or
+  extra program. `scripts/smoke-image.sh` does the whole round trip on every pull request.
 - **Open questions, each an issue, none to be settled in code:** the undo-to-delete tie (#68), where
   urgency comes from (#116), ordering (#44 to #46), whether starting a session plans the task (#159),
   whether a dropped task records when (#160), and whether closing the day can be prompted.

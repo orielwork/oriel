@@ -5,11 +5,12 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
+    "backup": "node --env-file-if-exists=../../.env scripts/backup.ts",
     "build": "wrangler deploy --dry-run --outdir dist",
     "dev:worker": "wrangler dev",
     "deploy": "wrangler d1 migrations apply DB --remote --force && wrangler deploy",
     "test": "vitest run --passWithNoTests",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.scripts.json"
   },
   "dependencies": {
     "@oriel/api": "workspace:*",
@@ -19,7 +20,9 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261223.1",
+    "@oriel/backup": "workspace:*",
     "@oriel/web": "workspace:*",
+    "@types/node": "26.6.12",
     "wrangler": "4.177.0"
   }
 }
