@@ -72,8 +72,10 @@ export interface SessionLimits {
 
 export interface SessionTiming {
   durations: SessionDurations;
-  /** Where the ring counts from while the session is focusing. */
+  /** When the current stretch of focus began, while the session is focusing. */
   focusSince: number | null;
+  /** Focus already on the ring before this stretch, which an interruption does not clear. */
+  focusCarriedMs: number;
   /** When focus stops counting and the session asks whether it is still being worked on. */
   checkInDueAt: number | null;
   /** When the suggested break is over. The break runs on past it; nothing enforces a length. */
@@ -135,7 +137,12 @@ function creditedFocus(span: number, closedBy: SessionEventType | null, limits: 
   return closedBy === "checkin" ? span : Math.min(span, limits.checkInAfterMs);
 }
 
-const NO_TIMING = { focusSince: null, checkInDueAt: null, breakDueAt: null } as const;
+const NO_TIMING = {
+  focusSince: null,
+  focusCarriedMs: 0,
+  checkInDueAt: null,
+  breakDueAt: null,
+} as const;
 
 export function sessionTiming(
   events: readonly TimedEvent[],
@@ -154,6 +161,8 @@ export function sessionTiming(
   // interruption splits a stretch without resting anybody, so only coming back from a break
   // starts the count again.
   let focusRunMs = 0;
+  // Apart from the run, because answering a check-in starts a fresh ring and rests nobody.
+  let ringMs = 0;
 
   for (const event of [...events].sort((a, b) => a.at - b.at)) {
     const next = sessionTransition(state, event.type);
@@ -164,6 +173,7 @@ export function sessionTiming(
     if (state === "focus") {
       const credited = creditedFocus(span, event.type, limits);
       focusRunMs += credited;
+      ringMs = event.type === "checkin" ? 0 : ringMs + credited;
       durations.focusMs += credited;
     } else if (state === "interrupted" || state === "break") {
       // The sitting was over when the break began, so nothing after it belongs to this session,
@@ -178,6 +188,7 @@ export function sessionTiming(
     }
     if (event.type === "resume" && state === "break") {
       focusRunMs = 0;
+      ringMs = 0;
     }
     state = next.state;
     // A check-in says "I worked until `at`" and arrives at its own receipt time, so the gap
@@ -190,6 +201,7 @@ export function sessionTiming(
     return {
       durations,
       focusSince: since,
+      focusCarriedMs: ringMs,
       checkInDueAt: since + limits.checkInAfterMs,
       breakDueAt: null,
       abandonedAt: null,
