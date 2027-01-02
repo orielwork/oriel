@@ -52,6 +52,12 @@ export function plannedMs(session: Session): number {
   return Math.max(60_000, session.planned_focus_minutes * 60_000);
 }
 
+// An interruption stops the ring without starting it again, so the ring drains from before this
+// stretch began by however much was already on it.
+function ringSince(session: Session): number | null {
+  return session.focus_since === null ? null : session.focus_since - session.focus_carried_ms;
+}
+
 export function sessionPhase(session: Session, now: number): Phase {
   if (session.state === "ended") {
     return "ended";
@@ -67,9 +73,8 @@ export function sessionPhase(session: Session, now: number): Phase {
   if (session.check_in_due_at !== null && now >= session.check_in_due_at) {
     return "checkin";
   }
-  return session.focus_since !== null && now >= session.focus_since + plannedMs(session)
-    ? "overtime"
-    : "focus";
+  const since = ringSince(session);
+  return since !== null && now >= since + plannedMs(session) ? "overtime" : "focus";
 }
 
 export interface RingReading {
@@ -156,19 +161,20 @@ export function ringReading(session: Session, phase: Phase, now: number): RingRe
       caption: "since the question",
     };
   }
-  if (session.focus_since === null) {
+  const since = ringSince(session);
+  if (since === null) {
     return wholeSession(session, now, "in this session");
   }
   const planned = plannedMs(session);
   if (phase === "overtime") {
     return {
       fraction: 1,
-      ms: Math.max(0, now - session.focus_since - planned),
+      ms: Math.max(0, now - since - planned),
       over: true,
       caption: "over",
     };
   }
-  const left = held(session.focus_since + planned - now, planned);
+  const left = held(since + planned - now, planned);
   return { fraction: left / planned, ms: left, over: false, caption: "left" };
 }
 

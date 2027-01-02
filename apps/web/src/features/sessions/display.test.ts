@@ -61,6 +61,15 @@ describe("what the ring reads", () => {
     expect(reading.fraction).toBeCloseTo(0.6);
   });
 
+  it("carries on from before an interruption", () => {
+    const session = running({ focus_since: NOW - 2 * MINUTE, focus_carried_ms: 15 * MINUTE });
+
+    expect(ringReading(session, "focus", NOW).ms).toBe(8 * MINUTE);
+    expect(sessionPhase(session, NOW + 7 * MINUTE)).toBe("focus");
+    expect(sessionPhase(session, NOW + 8 * MINUTE)).toBe("overtime");
+    expect(ringReading(session, "overtime", NOW + 9 * MINUTE).ms).toBe(MINUTE);
+  });
+
   it("stands full and counts up once it is past", () => {
     const session = running({ focus_since: NOW - 27 * MINUTE });
     const reading = ringReading(session, "overtime", NOW);
