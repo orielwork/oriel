@@ -5,12 +5,15 @@ import type { components } from "@/api/schema";
 import { receive, send } from "@/api/send";
 import { offerAgain } from "@/features/recovery/refused-work";
 import { invalidateTasks } from "@/features/tasks/invalidate";
+import { trashLandedCopy } from "@/features/tasks/save-task";
+import { replacingDescription } from "@/features/tasks/use-edit-task";
+import type { ParkedTask } from "@/features/tasks/use-save-drafts";
 import type { Task } from "@/features/tasks/use-tasks";
 import { type Capture, type CapturePages, type CaptureView, capturesKey } from "./use-captures";
 
 export type Processing = components["schemas"]["CaptureProcessing"];
 
-function processedMessage(processing: Processing): string {
+function processedMessage(processing: ProcessCapture["processing"]): string {
   if ("task_id" in processing) {
     return "Added to the task.";
   }
@@ -96,8 +99,20 @@ function putBack(
 
 interface ProcessCapture {
   capture: Capture;
-  processing: Processing;
+  processing: Processing | { tasks: ParkedTask[] };
   task?: Task;
+}
+
+function landedIds(processing: ProcessCapture["processing"]): string[] {
+  const tasks: ParkedTask[] = "tasks" in processing ? processing.tasks : [];
+  return tasks.flatMap((task) => (task.id === undefined ? [] : [task.id]));
+}
+
+// The route names its own tasks, and refuses a body that carries an id.
+function withoutIds(processing: ProcessCapture["processing"]): Processing {
+  return "tasks" in processing
+    ? { tasks: processing.tasks.map(({ id: _id, ...task }: ParkedTask) => task) }
+    : processing;
 }
 
 function sayRefused(reason: Error, view: CaptureView, sent: ProcessCapture): void {
@@ -120,16 +135,21 @@ export function useProcessCapture(view: CaptureView) {
       send(
         api.POST("/v1/captures/{id}/process", {
           params: { path: { id: capture.id } },
-          body: processing,
+          body: withoutIds(processing),
         }),
         "The capture was not processed.",
       ),
     // The host can move on to a capture from another list before this one is answered.
-    onMutate: async ({ capture }) => ({
+    onMutate: async ({ capture, processing }) => ({
       from: view,
+      replaced: "task_id" in processing ? replacingDescription(processing.task_id) : undefined,
       dropped: await dropCapture(client, view, capture.id),
     }),
-    onSuccess: (_result, { processing }) => toast(processedMessage(processing)),
+    onSuccess: async (_result, { processing }, { replaced }) => {
+      replaced?.();
+      toast(processedMessage(processing));
+      await Promise.allSettled(landedIds(processing).map(trashLandedCopy));
+    },
     onError: (reason: Error, sent, context) => {
       const from = context?.from ?? view;
       putBack(client, from, context?.dropped);

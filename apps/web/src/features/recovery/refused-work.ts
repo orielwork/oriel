@@ -1,14 +1,12 @@
 import { toast } from "sonner";
-import type { components } from "@/api/schema";
 import type { Capture, CaptureView } from "@/features/captures/use-captures";
+import type { ParkedTask } from "@/features/tasks/use-save-drafts";
 import type { Task } from "@/features/tasks/use-tasks";
 
-type TaskDraft = components["schemas"]["TaskDraft"];
-
 export type RefusedWork =
-  | { kind: "process"; capture: Capture; view: CaptureView; tasks: TaskDraft[] }
+  | { kind: "process"; capture: Capture; view: CaptureView; tasks: ParkedTask[] }
   | { kind: "add"; capture: Capture; view: CaptureView; task: Task; description: string }
-  | { kind: "task"; task: TaskDraft };
+  | { kind: "task"; task: ParkedTask };
 
 let reopen: ((work: RefusedWork) => void) | null = null;
 
