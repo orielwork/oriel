@@ -1,9 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { onReopen } from "@/features/recovery/refused-work";
+import { ThemeProvider } from "@/components/theme-provider";
+import { AuthProvider } from "@/features/auth/auth-provider";
+import { offerAgain, onReopen } from "@/features/recovery/refused-work";
+import { RefusedWorkHost } from "@/features/recovery/refused-work-host";
+import { unsavedDescription, useTaskEdits } from "@/features/tasks/use-edit-task";
 import { rememberToken } from "@/lib/token";
 import { matchViewport, Providers, renderApp } from "@/test/render";
 import { captureFixture, captureList, server, taskFixture, taskList } from "@/test/server";
@@ -1094,6 +1098,159 @@ describe("a refused save", () => {
 
     await waitFor(() => expect(bodies).toHaveLength(2));
     expect(bodies[1]).toEqual({ task_id: "t1", description: "Mention the tap" });
+  });
+
+  async function reopenedSweep(user: ReturnType<typeof userEvent.setup>) {
+    const dialog = await sweep(user, "Create task");
+    await user.type(within(dialog).getByLabelText("Task"), "Sort the kitchen");
+    await user.type(within(dialog).getByLabelText("First step"), "Clear the counter");
+    await user.click(within(dialog).getByRole("button", { name: "Create task" }));
+    await user.click(await screen.findByRole("button", { name: "Open again" }));
+    return screen.findByRole("dialog");
+  }
+
+  it("offers a reopened sweep again, with its edits, when it is closed unsaved", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    server.use(
+      listOf([{ id: "a", text: "Kitchen" }]),
+      http.post("*/v1/captures/:id/process", refusal),
+    );
+    renderApp(["/inbox"]);
+
+    const dialog = await reopenedSweep(user);
+    await user.type(within(dialog).getByLabelText("First step"), " first");
+    await user.keyboard("{Escape}");
+
+    expect(await screen.findByText("That work is still not saved.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Open again" })).toHaveLength(1),
+    );
+    await user.click(screen.getByRole("button", { name: "Open again" }));
+    const again = await screen.findByRole("dialog");
+    expect(within(again).getByLabelText("First step")).toHaveValue("Clear the counter first");
+  });
+
+  it("offers a reopened sweep again when signing out takes it away", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    server.use(
+      listOf([{ id: "a", text: "Kitchen" }]),
+      http.post("*/v1/captures/:id/process", refusal),
+    );
+    const { rerender } = render(
+      <Providers>
+        <ThemeProvider>
+          <AuthProvider>
+            <RefusedWorkHost />
+          </AuthProvider>
+        </ThemeProvider>
+      </Providers>,
+    );
+    act(() =>
+      offerAgain("Not saved.", {
+        kind: "process",
+        capture: captureFixture({ id: "a" }),
+        view: "inbox",
+        tasks: [{ title: "Sort the kitchen" }],
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Open again" }));
+    await user.type(await screen.findByLabelText("First step"), "Clear the counter");
+    rerender(<Providers>{null}</Providers>);
+
+    expect(await screen.findByText("That work is still not saved.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Open again" })).toHaveLength(1),
+    );
+    const opened = vi.fn();
+    const stop = onReopen(opened);
+    await user.click(screen.getByRole("button", { name: "Open again" }));
+    stop();
+    expect(opened).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tasks: [{ title: "Sort the kitchen", first_step: "Clear the counter" }],
+      }),
+    );
+  });
+
+  it("offers a reopened add to task again when it is closed unsaved", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    server.use(listOf([]));
+    renderApp(["/inbox"]);
+    await screen.findByRole("button", { name: "Create options" });
+    act(() =>
+      offerAgain("Not saved.", {
+        kind: "add",
+        capture: captureFixture({ id: "a" }),
+        view: "inbox",
+        task: taskFixture({ id: "t1", title: "Reply to the landlord" }),
+        description: "Mention the tap",
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Open again" }));
+    await screen.findByRole("dialog");
+    await user.keyboard("{Escape}");
+
+    expect(await screen.findByText("That work is still not saved.")).toBeInTheDocument();
+  });
+
+  it("sends a draft again under the id it was refused with", async () => {
+    matchViewport(true);
+    const user = userEvent.setup();
+    rememberToken("test-token");
+    const ids: string[] = [];
+    server.use(
+      listOf([{ id: "a", text: "Kitchen" }]),
+      http.post("*/v1/tasks", async ({ request }) => {
+        ids.push(((await request.json()) as { id: string }).id);
+        return ids.length === 1
+          ? refusal()
+          : HttpResponse.json(taskFixture({ id: "t9" }), { status: 201 });
+      }),
+    );
+    renderApp(["/inbox"]);
+
+    const dialog = await sweep(user, "Create task");
+    await user.type(within(dialog).getByLabelText("Task"), "Sort the kitchen");
+    await user.click(within(dialog).getByRole("button", { name: "Save as draft" }));
+    await user.click(await screen.findByRole("button", { name: "Open again" }));
+    const again = await screen.findByRole("dialog");
+    await user.click(within(again).getByRole("button", { name: "Save as draft" }));
+
+    await waitFor(() => expect(ids).toHaveLength(2));
+    expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ids[1]).toBe(ids[0]);
+  });
+
+  it("forgets an older refused description once add to task replaces it", async () => {
+    rememberToken("test-token");
+    server.use(
+      http.patch("*/v1/tasks/:id", refusal),
+      http.post("*/v1/captures/:id/process", () => HttpResponse.json({})),
+    );
+    const { result } = renderHook(
+      () => ({ process: useProcessCapture("inbox"), edits: useTaskEdits("t7") }),
+      { wrapper: Providers },
+    );
+    result.current.edits.save({ description: "The older words" });
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(unsavedDescription("t7")).toBe("The older words");
+
+    result.current.process.mutate({
+      capture: captureFixture({ id: "a" }),
+      processing: { task_id: "t7", description: "The newer words" },
+      task: taskFixture({ id: "t7" }),
+    });
+
+    await waitFor(() => expect(unsavedDescription("t7")).toBeUndefined());
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument(),
+    );
   });
 
   it("refreshes the task it wrote to, which can be on screen when a form is reopened", async () => {

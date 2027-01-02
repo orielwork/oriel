@@ -56,7 +56,7 @@ Oriel starts in UTC, and the time zone decides when your day turns over. Set you
 
 ## Back up and restore
 
-With the default database, everything is in the `data` volume, and nothing backs it up for you. [Backups](/guides/backups) has a script that makes an encrypted copy while Oriel runs, and the steps to schedule, check and restore it.
+With the default database, everything is in the `data` volume, and nothing backs it up for you. [Backups](/guides/backups) has the command that makes an encrypted copy while Oriel runs, and the steps to schedule, check and restore it.
 
 ## Upgrade
 
